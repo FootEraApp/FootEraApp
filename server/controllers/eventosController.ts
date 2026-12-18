@@ -935,8 +935,6 @@ export async function criar(req: any, res: Response) {
       requisitosArr = requisitos.split(",").map((r: string) => r.trim()).filter(Boolean);
     }
 
-    // LIVE e AULA_AO_VIVO utilizam a MESMA transmissão.
-    // Outros tipos continuam como eventos convencionais.
     const tipoSolicitado = String(tipo ?? "EVENTO").trim().toUpperCase();
     const aulaAoVivoSelecionada =
       tipoSolicitado === "AULA_AO_VIVO" || tipoSolicitado === "LIVE";
@@ -957,8 +955,6 @@ export async function criar(req: any, res: Response) {
         return res.status(401).json({ error: "Usuário não autenticado." });
       }
 
-      // Não permite que uma rota administrativa crie transmissão
-      // em nome de outra organização sem estar no contexto dela.
       const contexto = await getActiveContext(usuarioId);
       const tipoEsperado = ownerClubeId ? "CLUBE" : "ESCOLA";
       const idEsperado = String(ownerClubeId || ownerEscolinhaId);
@@ -1255,7 +1251,6 @@ export async function atualizarEventoOrganizacao(req: any, res: Response) {
 
     const aula = evento.aulaAoVivo;
     if (aula) {
-      // Não permitir mudar dados que já estão associados a transmissão/replay.
       if (aula.status !== "AGENDADA" || aula.iniciouEm) return res.status(409).json({
         code: "LIVE_JA_INICIADA", message: "Esta aula já começou; não altere a agenda pelo evento.",
       });
@@ -1263,7 +1258,6 @@ export async function atualizarEventoOrganizacao(req: any, res: Response) {
         code: "DATA_EVENTO_PASSADO", message: "A nova data deve estar no futuro.",
       });
     }
-    // Protege contra troca indevida de tipo, vínculo e organização.
     if (req.body?.tipo && String(req.body.tipo).toUpperCase() !== evento.tipo)
       return res.status(400).json({ code: "TIPO_IMUTAVEL", message: "Não altere o tipo do evento após criá-lo." });
     if (req.body?.aulaAoVivoId !== undefined)
@@ -1330,7 +1324,6 @@ export async function atualizarEventoOrganizacao(req: any, res: Response) {
       evento.aulaAoVivo?.dataFim
     );
 
-    // Não aceitar uma data inválida como se fosse uma remoção.
     for (const nome of ["dataFim", "inscricaoInicio", "inscricaoFim"] as const) {
       const valor = req.body?.[nome];
 
@@ -1378,7 +1371,6 @@ export async function atualizarEventoOrganizacao(req: any, res: Response) {
       });
     }
 
-    // Live paga continua usando checkout interno.
     if (
       evento.aulaAoVivo?.acessoPago &&
       linkInscricao
@@ -2401,9 +2393,6 @@ export async function participarEvento(
       });
     }
 
-
-    // Serializa inscricoes do mesmo evento no PostgreSQL.
-    // A contagem e a inscricao ocorrem na mesma transacao.
     const resultado = await prisma.$transaction(
       async (tx) => {
         const linhas = await tx.$queryRaw<
@@ -2522,7 +2511,6 @@ export async function participarEvento(
             },
           });
 
-        // Repetir a solicitacao nao cria outra inscricao.
         if (
           existenteAtual &&
           existenteAtual.status !== "CANCELADA"
@@ -2605,8 +2593,6 @@ export async function participarEvento(
           eventoAtual.valorInscricao ?? 0
         );
 
-        // Eventos pagos nunca geram inscricao gratuita.
-        // Validade financeira continua a cargo do billing.
         if (
           !Number.isFinite(valorAtual) ||
           valorAtual < 0

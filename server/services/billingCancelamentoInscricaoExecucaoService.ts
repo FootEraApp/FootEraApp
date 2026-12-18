@@ -93,7 +93,6 @@ async function contexto(pagamentoId: string, ambiente: AmbienteIndividual, envio
 }
 
 async function executar(pagamentoId:string, executorId:string, confirmacao:string, ambiente:AmbienteIndividual, cenario?:Cenario) {
-  // Validação local e externa antes de adquirir a única autorização.
   const base = await prisma.$transaction(tx=>obterPreparo(tx,pagamentoId,executorId,ambiente),opts);
   const ctx = await contexto(pagamentoId,ambiente,true,cenario);
   if (confirmacao !== ["ESTORNAR",pagamentoId,ctx.p.valor.toFixed(2),ctx.providerRef].join(":"))
@@ -125,8 +124,6 @@ async function executar(pagamentoId:string, executorId:string, confirmacao:strin
     return t;
   },opts);
 
-  // Depois do commit, somente esta chamada possui o direito de enviar.
-  // Se o processo cair, não existe retomada de POST; somente consulta.
   await exigirAmbienteIndividualTx(prisma,ambiente,true);
   const resultado = await transportarCancelamentoUmaVez({
     providerRef:ctx.providerRef,chaveIdempotencia:tentativa.chaveIdempotencia,
@@ -177,7 +174,6 @@ export const conciliarCancelamentoInscricaoReal = (p:string,e:string) => concili
 export const executarCancelamentoInscricaoIntegradoQa = (p:string,e:string,c:string,cenario:"TIMEOUT"|"APROVADO") => executar(p,e,c,"QA",cenario);
 export const conciliarCancelamentoInscricaoIntegradoQa = (p:string,e:string,cenario:"PARCIAL"|"REEMBOLSADO",falhar=false) => conciliar(p,e,"QA",cenario,falhar);
 
-// Reconhecimento de webhook: apenas leitura e conferência de conclusão prévia.
 export async function reconhecerCancelamentoInscricaoConcluido(
   pagamentoId:string, providerRef:string,
   externo: Awaited<ReturnType<typeof consultarPagamentoMercadoPago>>,

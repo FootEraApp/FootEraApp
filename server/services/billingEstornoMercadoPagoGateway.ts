@@ -210,7 +210,6 @@ export async function testarTransporteEstornoMercadoPagoQa(
           Accept: "application/json",
         },
 
-        // Reembolso TOTAL: não informar amount.
         body: "{}",
         signal:
           AbortSignal.timeout(10000),
@@ -227,8 +226,6 @@ export async function testarTransporteEstornoMercadoPagoQa(
   }
 
   if (!response.ok) {
-    // HTTP com erro não comprova que o estorno
-    // deixou de ser executado pelo provedor.
     return {
         ...resultadoBase,
         resultado: "DESCONHECIDO",
@@ -509,8 +506,7 @@ export async function executarPostEstornoAutorizadoMercadoPago(
       ) {
         return false;
       }
-      // Apenas uma chamada concorrente pode
-      // transformar NULL em data.
+
       const consumida =
         await tx.billingCompensacaoTentativa.updateMany({
           where: {
@@ -558,8 +554,6 @@ export async function executarPostEstornoAutorizadoMercadoPago(
     );
   }
 
-  // A autorização já foi persistida.
-  // Daqui em diante, uma falha não libera novo POST.
   const base = {
     pagamentoProviderRef: args.pagamentoProviderRef,
   };

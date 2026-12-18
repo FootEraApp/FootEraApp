@@ -313,7 +313,6 @@ async function testarMotivo(
     motivo,
   };
 
-  // 1. Registro da pendência.
   const pendencia =
     await registrarPendenciaRecurso(dados);
 
@@ -326,7 +325,6 @@ async function testarMotivo(
 
   pass(`${motivo}: pendência registrada`);
 
-  // 2. Idempotência da pendência.
   const repetida =
     await registrarPendenciaRecurso(dados);
 
@@ -343,7 +341,6 @@ async function testarMotivo(
 
   pass(`${motivo}: pendência idempotente`);
 
-  // 3. Auditoria sem duplicação.
   const auditorias = await prisma.auditLog.count({
     where: {
       entidade: "Pagamento",
@@ -361,7 +358,6 @@ async function testarMotivo(
 
   pass(`${motivo}: auditoria única`);
 
-  // 4. Simular consulta ao Mercado Pago.
   configurarConsultorMercadoPagoQa(
     async (referencia) => {
       assert.equal(referencia, providerRef);
@@ -394,7 +390,6 @@ async function testarMotivo(
 
   pass(`${motivo}: preparação verificada`);
 
-  // 5. Concorrência da aquisição.
   const tentativas = await Promise.all([
     iniciarTentativaCompensacaoQa(pagamento.id),
     iniciarTentativaCompensacaoQa(pagamento.id),
@@ -407,7 +402,6 @@ async function testarMotivo(
 
   pass(`${motivo}: aquisição concorrente única`);
 
-  // 6. Reserva da chave.
   const reserva =
     await reservarChaveOperacaoCompensacaoQa(
       pagamento.id
@@ -417,7 +411,6 @@ async function testarMotivo(
 
   pass(`${motivo}: chave reservada`);
 
-  // 7. Registro da intenção.
   const intencao =
     await registrarIntencaoEnvioEstornoQa(
       pagamento.id
@@ -427,7 +420,6 @@ async function testarMotivo(
 
   pass(`${motivo}: intenção registrada`);
 
-  // 8. Retomada sem reenviar estorno.
   const retomada =
     await avaliarRetomadaCompensacaoQa(
       pagamento.id
@@ -442,7 +434,6 @@ async function testarMotivo(
 
   pass(`${motivo}: retomada protegida`);
 
-  // 9. Forçar falha para testar rollback.
   await assert.rejects(
     () =>
       finalizarCompensacaoEventoTransacionalQa(
@@ -466,7 +457,6 @@ async function testarMotivo(
 
   pass(`${motivo}: rollback financeiro`);
 
-  // 10. Finalização exclusivamente simulada.
   const finalizada =
     await finalizarCompensacaoEventoTransacionalQa(
       pagamento.id
@@ -517,7 +507,6 @@ async function testarMotivo(
 
   pass(`${motivo}: finalização transacional`);
 
-  // 11. Repetição da finalização.
   const novamente =
     await finalizarCompensacaoEventoTransacionalQa(
       pagamento.id

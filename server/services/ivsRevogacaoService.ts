@@ -153,8 +153,6 @@ export async function revogarRecursosIvs(
   }
 
   if (streamKeyArn) {
-    // Impedir uma nova conexão com
-    // a chave anteriormente registrada.
     await gateway.excluirChave(
       streamKeyArn
     );
@@ -185,7 +183,6 @@ export async function revogarRecursosIvs(
     );
   }
 
-  // Confirmar novamente após interromper.
   if (!streamKeyArn) {
     await gateway.confirmarCanalSemChaves!(
       channelArn

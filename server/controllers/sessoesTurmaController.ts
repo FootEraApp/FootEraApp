@@ -118,9 +118,6 @@ async function resolverEscopoSessao(
     throw err;
   }
 
-  /*
-   * Professor pessoal.
-   */
   if (
     contexto.kind ===
       "PERSONAL" &&
@@ -145,9 +142,6 @@ async function resolverEscopoSessao(
     };
   }
 
-  /*
-   * Contexto de organização.
-   */
   if (
     contexto.kind ===
       "ORGANIZATION" &&
@@ -593,8 +587,6 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
     });
 
     const sessaoId = await prisma.$transaction(async (tx) => {
-    // Serializa tentativas concorrentes para a mesma turma,
-    // treino e horário, evitando agendamentos duplicados.
     await tx.$queryRaw`
       SELECT pg_advisory_xact_lock(
         hashtext(${`sessao:${turmaId}:${treinoProgramadoId}`}),
@@ -602,8 +594,6 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
       )::text AS lock_result
     `;
 
-    // Verifica novamente dentro da transação,
-    // depois de adquirir o bloqueio.
     const sessaoExistente = await tx.sessaoTreinoTurma.findFirst({
       where: {
         turmaId,
@@ -828,9 +818,6 @@ export async function listarSessoesInstrutor(req: AuthenticatedRequest, res: Res
     if (
       escopo.isAdmin
     ) {
-      // Admin:
-      // mantém somente os filtros
-      // de data existentes.
     } else if (
       escopo.professorId
     ) {
@@ -1801,7 +1788,6 @@ export async function remarcarSessao(
           throw new Error("TREINO_FORA_DO_ESCOPO");
         }
 
-        // 1. Verificar se os agendamentos vinculados estão intactos.
         const agendamentosAtuais = await tx.treinoAgendado.findMany({
           where: {
             sessaoTreinoTurmaId: id,
@@ -1834,7 +1820,6 @@ export async function remarcarSessao(
           throw new Error("TREINOS_JA_REALIZADOS");
         }
 
-        // 2. Impedir alteração quando já houver exercícios concluídos.
         const exerciciosConcluidos = await tx.sessaoTreinoTurmaExercicio.count({
           where: {
             sessaoId: id,
@@ -1857,7 +1842,6 @@ export async function remarcarSessao(
           throw new Error("TREINOS_JA_REALIZADOS");
         }
 
-        // 3. Buscar os atletas da turma de destino.
         const turmaDestino = await tx.turma.findUnique({
           where: {
             id: turmaDestinoId,
@@ -1892,7 +1876,6 @@ export async function remarcarSessao(
           )
         );
 
-        // 4. Buscar o treino de destino.
         const treinoDestino = await tx.treinoProgramado.findUnique({
           where: {
             id: treinoDestinoId,
@@ -1907,7 +1890,6 @@ export async function remarcarSessao(
           throw new Error("TREINO_NAO_ENCONTRADO");
         }
 
-        // 5. Buscar exercícios do treino de destino.
         const exerciciosDestino = await tx.treinoProgramadoExercicio.findMany({
           where: {
             treinoProgramadoId: treinoDestinoId,
@@ -1979,7 +1961,6 @@ export async function remarcarSessao(
           }
         }
 
-        // 7. Substituir exercícios somente se o treino mudou.
         if (sessaoAtual.treinoProgramadoId !== treinoDestinoId) {
           await tx.sessaoTreinoTurmaExercicio.deleteMany({
             where: {
@@ -2001,7 +1982,6 @@ export async function remarcarSessao(
           }
         }
 
-        // 8. Atualizar a sessão.
         const sessaoAtualizada = await tx.sessaoTreinoTurma.update({
           where: {
             id,
@@ -2255,8 +2235,6 @@ export async function finalizarSessao(
 
     const resultadoFinalizacao = await prisma.$transaction(
       async (tx) => {
-        // Impede que a mesma sessão seja finalizada
-        // simultaneamente por duas requisições.
         await tx.$queryRaw`
           SELECT pg_advisory_xact_lock(
             hashtext('footera_training_session'),
@@ -2288,8 +2266,6 @@ export async function finalizarSessao(
           throw new Error("SESSAO_JA_FINALIZADA");
         }
 
-        // Calcula a duração oficial da sessão.
-        // O tempo pausado não entra na contagem.
         const estadoTempo = {
           tempoAtivoAcumuladoMs:
             sessaoAtual.tempoAtivoAcumuladoMs,
@@ -2309,8 +2285,6 @@ export async function finalizarSessao(
             agora
           );
 
-        // Mantém pelo menos 1 minuto para as regras
-        // antigas de pontuação que trabalham em minutos.
         const minutosReal = Math.max(
           1,
           Math.round(duracaoRealSegundos / 60)
@@ -2323,10 +2297,8 @@ export async function finalizarSessao(
             : minutosReal;
 
         let penalidadeAtraso = false;
-
         let minutosConsiderados = minutosBase;
 
-        // Mantém a regra de pontuação que já existia.
         if (minutosReal > minutosBase + 2) {
           penalidadeAtraso = true;
 
@@ -2345,8 +2317,6 @@ export async function finalizarSessao(
             : pontosBase;
 
         for (const atletaId of idsPresentes) {
-          // Mesmo bloqueio usado pelos treinos livres
-          // e pelas conclusões individuais.
           await tx.$queryRaw`
             SELECT pg_advisory_xact_lock(
               hashtext('footera_daily_training'),
@@ -2368,8 +2338,6 @@ export async function finalizarSessao(
             },
           });
 
-          // Não escolher arbitrariamente um agendamento
-          // quando há registros duplicados para o dia.
           if (agendamentos.length !== 1) {
             throw new Error(
               `AGENDAMENTO_TURMA_AMBIGUO:${atletaId}`
@@ -2433,7 +2401,6 @@ export async function finalizarSessao(
                 status: "CONCLUIDO",
                 execucaoStatus: "COMPLETED",
                 finishedAt: realizadoEm,
-                // Tempo real da sessão, sem pausas.
                 duracaoSegundos: duracaoRealSegundos,
               },
             });
@@ -2466,8 +2433,6 @@ export async function finalizarSessao(
               });
             }
 
-            // Evita creditar novamente uma submissão
-            // que já estava aprovada anteriormente.
             if (!submissaoExistente?.aprovado) {
               if (usuarioId) {
                 await tx.atividadeRecente.create({
@@ -2490,8 +2455,6 @@ export async function finalizarSessao(
             }
           }
 
-          // Persiste o consumo da vaga mesmo
-          // se o agendamento for apagado depois.
           await registrarRealizacaoDiaria(tx, {
             atletaId,
             origem: "AGENDADO",
@@ -2509,19 +2472,12 @@ export async function finalizarSessao(
             data: {
               status:
                 StatusSessaoTreinoTurma.FINALIZADO,
-
               finishedAt: agora,
-
               duracaoMinutosReal:
                 minutosReal,
-
               penalidadeAtraso,
-
-              // Salva o tempo acumulado definitivo.
               tempoAtivoAcumuladoMs:
                 tempoFinalMs,
-
-              // Encerra a contagem.
               tempoAtivoDesde: null,
             },
 

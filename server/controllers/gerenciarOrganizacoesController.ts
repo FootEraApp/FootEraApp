@@ -1,4 +1,3 @@
-// server/controllers/gerenciarOrganizacoesController.ts
 import type { Response } from "express";
 import { Prisma, TipoUsuario, FuncaoMembroOrganizacao } from "@prisma/client";
 import { prisma } from "../prisma.js";
@@ -910,7 +909,6 @@ async function revogarFuncaoAdministrativaGestor(
     return;
   }
 
-  // Nunca modificar o vínculo do proprietário.
   if (
     membership.funcao ===
     FuncaoMembroOrganizacao.PROPRIETARIO

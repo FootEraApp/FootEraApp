@@ -112,10 +112,6 @@ export async function reservarProvisionamentoIvs(
         };
       }
 
-      // Impede provisionar uma nova geracao
-      // enquanto uma operacao anterior estiver
-      // sem conclusao ou reconciliacao.
-
       const operacaoAnterior =
         await tx.liveIvsProvisionamento.findFirst({
           where: {
@@ -139,8 +135,6 @@ export async function reservarProvisionamentoIvs(
         );
       }
 
-      // Nao sobrescrever recursos legados nem gravações anteriores.
-      // Uma nova geração gravada exige integração com o replay.
       const anterior = await tx.liveIvsProvisionamento.findFirst({
         where: { aulaAoVivoId: aula.id, ivsChannelArn: aula.ivsChannelArn ?? "" },
         select: { id: true, status: true },
@@ -483,8 +477,6 @@ function recursosCompletos(r: RecursosProvisionamentoIvs) {
     .every(v => typeof v === "string" && v.trim().length > 0);
 }
 
-// Executar somente com uma resposta autenticada do gateway do servidor.
-// Não receber recursos de req.body.
 async function confirmarProvisionamentoIvs(
   params: Operacao,
   recursos: RecursosProvisionamentoIvs,
@@ -574,8 +566,6 @@ async function confirmarProvisionamentoIvs(
   });
 }
 
-// Se AWS respondeu mas a autorização mudou, guardar os ARNs no histórico,
-// sem publicar o canal nem entregar a credencial ao navegador.
 async function registrarRecursosNaoEntregues(params: Operacao, recursos: RecursosProvisionamentoIvs) {
   return executarTransacaoAutorizacao(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "AulaAoVivo" WHERE "id" = ${params.aulaId} FOR UPDATE`;
@@ -623,7 +613,6 @@ export async function provisionarTransmissaoIvs(
   const credenciais = { ...params, ...operacao };
   let recursos: RecursosProvisionamentoIvs;
   try {
-    // Fora da transação: não repetir CreateChannel automaticamente.
     recursos = await gateway.criarCanal({
       provisionamentoId: operacao.provisionamentoId,
       aulaId: operacao.aulaId,
@@ -647,7 +636,6 @@ export async function provisionarTransmissaoIvs(
       playbackUrl: recursos.playbackUrl, streamKey: recursos.streamKey,
     };
   } catch (error) {
-    // Nenhuma credencial é devolvida se o commit de autorização falhar.
     await registrarRecursosNaoEntregues(credenciais, recursos);
     if (error instanceof LiveTransmissaoError) throw error;
     throw new LiveTransmissaoError("LIVE_PROVISIONAMENTO_NAO_CONFIRMADO", 503,

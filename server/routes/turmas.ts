@@ -1,5 +1,3 @@
-// Users\carol\OneDrive\Documentos\Estagio Footera\footera_final\FootEraApp\server/routes/turmas.ts
-
 import { Router } from "express";
 import {
   listarTurmas,
@@ -24,8 +22,6 @@ router.get(
   optionalAuthenticateToken,
   getTurmaPublica
 );
-
-// Tudo abaixo continua privado.
 router.use(
   authenticateToken
 );

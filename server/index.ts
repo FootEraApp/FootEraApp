@@ -1,4 +1,3 @@
-// server/index.ts
 import express from "express";
 import cors from "cors";
 import path, { dirname } from "path";
@@ -677,7 +676,6 @@ async function revisarPagamentosMercadoPago() {
       const referencia =
         pagamento.providerRef ?? "";
 
-      // Preferencias nao sao IDs de pagamento.
       if (!/^\d+$/.test(referencia)) {
         continue;
       }
@@ -710,8 +708,6 @@ async function revisarPagamentosMercadoPago() {
           }
         );
 
-        // SOMENTE DIAGNOSTICO.
-        // Nao aprova nem cancela neste scheduler.
       } catch (error) {
         console.error(
           "[mp-conciliacao] Falha na consulta:",

@@ -1,4 +1,3 @@
-// client/src/pages/novoTreino
 import { toast } from "@/lib/toast";
 import { useContext, useEffect, useMemo, useRef, useState, ReactNode, memo, type UIEvent } from "react";
 import { Link, useLocation } from "wouter";
@@ -2534,7 +2533,6 @@ export default function NovoTreino() {
         const data = await r.json();
         const items = Array.isArray(data?.items) ? data.items : [];
 
-        // O agendamento utiliza o ID de TreinoProgramado, nunca o ID de TreinoSalvo.
         const programados = items
           .filter((item: any) =>
             item?.treinoProgramado &&

@@ -1,4 +1,3 @@
-// client/src/pages/metodologias/avaliar.tsx
 import { toast } from "@/lib/toast";
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";

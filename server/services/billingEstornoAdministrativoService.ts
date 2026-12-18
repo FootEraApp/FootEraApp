@@ -318,7 +318,6 @@ async function registrarAuditoria(
   tx: Prisma.TransactionClient, usuarioId: string, pagamentoId: string,
   acao: string, autorizacaoId: string
 ) {
-  // Obrigatório: falha de gravação desfaz a transação.
   await tx.logAuditoria.create({ data: {
     usuarioId, acao, entidade: "BillingAutorizacaoEstorno", entidadeId: autorizacaoId,
     descricao: `Pagamento ${pagamentoId}`,
@@ -393,8 +392,7 @@ export async function solicitarAutorizacaoEstorno(
         });
 
       const individual = await buscarCancelamentoIndividualAtivoTx(tx, pagamentoId);
-      // obterBaseValida já comprovou que uma solicitação individual
-      // permanece SOLICITADA e não possui tentativa.
+
       if (
         !individual && (
           !cancelamento ||
@@ -717,8 +715,6 @@ export async function validarAutorizacaoEstornoAntesDoPreparo(
     );
   }
 
-  // Confere se os dois administradores ainda possuem
-  // autorização financeira específica.
   await exigirOperador(
     autorizacao.solicitanteId,
     "SOLICITAR"

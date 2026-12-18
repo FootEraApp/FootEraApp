@@ -89,7 +89,6 @@ export async function exigirCreatorParaConteudoPagoTx(
     );
   }
 
-  // Eventos e lives gratuitos continuam permitidos.
   if (valor === 0) {
     return null;
   }

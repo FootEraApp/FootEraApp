@@ -128,7 +128,7 @@ async function main() {
           return pg;
         }
         const pg = await compra(comprador,live.id);
-        await compra(outro,live.id); // comprador sem linha de acesso
+        await compra(outro,live.id); 
         await tx.aulaAoVivoAcesso.create({data:{aulaAoVivoId:live.id,usuarioId:comprador,status:"ATIVO",origem:"PAGAMENTO",valorPago:20}});
         let ids = await destinatarios({aulaId:live.id});
         assert.ok(ids.includes(comprador) && ids.includes(outro) && ids.includes(criador));
@@ -138,7 +138,6 @@ async function main() {
         const livre = await tx.aulaAoVivo.create({data:{titulo:prefixo,dataInicio:futuro,criadorUsuarioId:criador}});
         const acesso = await tx.aulaAoVivoAcesso.create({data:{aulaAoVivoId:livre.id,usuarioId:gratuito,status:"ATIVO",origem:"GRATUITO"}});
         assert.ok((await destinatarios({aulaId:livre.id})).includes(gratuito));
-        // Simula o estado gravado pelo controller de desinscricao.
         await tx.aulaAoVivoAcesso.update({where:{id:acesso.id},data:{status:"CANCELADO_INSCRICAO"}});
         assert.ok(!(await destinatarios({aulaId:livre.id})).includes(gratuito));
         pass("Live gratuita: inscricao cancelada deixa de ser elegivel");
@@ -223,7 +222,6 @@ async function main() {
           },
         });
 
-        // TESTE 1
         assert.equal(
           (
             await obterMeuConviteLiveTx(
@@ -247,7 +245,6 @@ async function main() {
           "Convite pendente permanece elegivel"
         );
 
-        // TESTE 2
         await assert.rejects(
           () =>
             responderConviteLiveTx(
@@ -266,7 +263,6 @@ async function main() {
           "Usuario nao responde convite de outra pessoa"
         );
 
-        // TESTE 3
         await responderConviteLiveTx(
           tx,
           {
@@ -288,7 +284,6 @@ async function main() {
           "Convidado recusado nao recebe lembrete pelo convite"
         );
 
-        // TESTE 4
         const repetido =
           await responderConviteLiveTx(
             tx,
@@ -308,7 +303,6 @@ async function main() {
           "Recusa repetida e idempotente"
         );
 
-        // TESTE 5
         await tx.aulaAoVivoConvidado.deleteMany({
           where: {
             aulaAoVivoId: liveConvite.id,
@@ -338,7 +332,6 @@ async function main() {
           "Edicao da lista de convidados preserva a recusa"
         );
 
-        // TESTE 6
         const avisosConvite =
           await registrarNotificacoesAlteracaoTx(
             tx,
@@ -379,7 +372,6 @@ async function main() {
           "Convidado recusado nao recebe aviso de alteracao"
         );
 
-        // TESTE 7
         await compra(
           convidadoQA,
           liveConvite.id
@@ -397,7 +389,6 @@ async function main() {
           "Convidado recusado que comprou a live continua recebendo avisos pela compra"
         );
 
-        // TESTE 8
         await responderConviteLiveTx(
           tx,
           {

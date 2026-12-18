@@ -1,4 +1,3 @@
-// client/src/pages/creator/profile.tsx
 import { toast } from "@/lib/toast";
 import { useEffect, useMemo, useState, useContext } from "react";
 import {

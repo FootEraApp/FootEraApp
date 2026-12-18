@@ -1,4 +1,3 @@
-// client/src/components/agenda/AgendaTreinos
 import { toast } from "@/lib/toast";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -559,13 +558,6 @@ export function useAgendaTreinos({
           payload
         );
 
-      /*
-      * O fetchProgramados fornecido pela tela
-      * já vem filtrado pelo activeContext
-      * no backend.
-      *
-      * Não filtramos novamente pelo Storage.
-      */
       setTreinosMeus(
         meus
       );

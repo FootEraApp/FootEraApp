@@ -1,4 +1,3 @@
-// vite.config.ts
 import { defineConfig } from "file:///C:/Users/carol/OneDrive/Documentos/Estagio%20Footera/footera%20app/FootEraApp-app/client/node_modules/vite/dist/node/index.js";
 import react from "file:///C:/Users/carol/OneDrive/Documentos/Estagio%20Footera/footera%20app/FootEraApp-app/client/node_modules/@vitejs/plugin-react/dist/index.js";
 import { fileURLToPath, URL } from "node:url";

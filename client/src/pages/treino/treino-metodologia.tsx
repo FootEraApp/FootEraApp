@@ -1,4 +1,3 @@
-// client/src/pages/treino/treino-metodologia.tsx
 import { toast } from "@/lib/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";

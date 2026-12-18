@@ -1,4 +1,3 @@
-// client/src/pages/treino/treinos-atletas
 import { toast } from "@/lib/toast";
 import React, { useContext, useEffect, useRef, useState, type SVGProps } from "react";
 import { Link, useLocation } from "wouter";
@@ -2185,7 +2184,6 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
     return ad - bd;
   });
 
-  // ETAPA 22 — Treinos em andamento para retomada
   const treinosEmAndamento = treinosAgendados
     .filter((treino) => {
       const status = String(

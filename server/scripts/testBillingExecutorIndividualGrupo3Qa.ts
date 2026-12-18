@@ -276,8 +276,6 @@ async function main() {
           : "CONFIRMADA"
       );
 
-      // Os dados financeiros originais
-      // devem permanecer no histórico.
       assert.equal(
         Number(venda.valorBruto),
         25

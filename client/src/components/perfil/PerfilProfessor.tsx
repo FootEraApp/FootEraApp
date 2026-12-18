@@ -1,4 +1,3 @@
-// client/src/components/perfil/perfilProfessor
 import { useEffect, useMemo, useState, useCallback, ReactNode } from "react";
 import { toast } from "@/lib/toast";
 import axios from "axios";

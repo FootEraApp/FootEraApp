@@ -161,8 +161,6 @@ export async function buscarArquivoReplayS3(
     });
     }
 
-    // Sem gateway QA, a proteção real
-    // continua obrigatória.
     await exigirOperacaoIvsRealPermitida();
 
   const s3 = obterClienteS3Replay();

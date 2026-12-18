@@ -161,11 +161,7 @@ export function sanitizePublicPost(
               null,
           }
         : null,
-
-    // Não revela quem curtiu.
     curtidas: [],
-
-    // Mas informa a quantidade.
     totalCurtidas:
       Array.isArray(post.curtidas)
         ? post.curtidas.length
@@ -173,9 +169,7 @@ export function sanitizePublicPost(
             post?._count
               ?.curtidas
           ),
-
     comentarios,
-
     repostOf:
       post.repostOf
         ? sanitizePublicPost(

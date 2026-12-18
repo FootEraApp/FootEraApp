@@ -25,7 +25,6 @@ async function main(): Promise<void> {
     throw new Error("BILLING_COMANDO_AMBIENTE_NAO_AUTORIZADO");
   }
 
-  // Importar o Prisma somente após verificar o ambiente.
   const { prisma } = await import("../prisma.js");
 
   try {

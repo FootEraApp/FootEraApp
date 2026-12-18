@@ -1,4 +1,3 @@
-// server/controllers/explorarController
 import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { calcularPerfilVerificado } from "../utils/perfilVerificado.js";
@@ -332,8 +331,6 @@ async function filtrarPorPapelAtivo<T>(
           usuarioId
         ) ?? [];
 
-      // Usuário já migrado:
-      // UsuarioPapel é fonte de verdade.
       if (registros.length > 0) {
         return registros.some(
           (registro) =>
@@ -345,7 +342,6 @@ async function filtrarPorPapelAtivo<T>(
         );
       }
 
-      // Usuário legado ainda sem UsuarioPapel.
       return (
         tipoLegado.get(
           usuarioId
@@ -548,7 +544,6 @@ async function listarCreatorsParaExplorar(
     take: 200,
   });
 
-  // Creators pessoais precisam ter o papel ativo.
   const pessoais = creators.filter(
     (creator) =>
       creator.tipo === "PESSOA_FISICA" &&
@@ -562,7 +557,6 @@ async function listarCreatorsParaExplorar(
     (creator) => creator.usuarioId
   );
 
-  // Respeitar a privacidade do perfil pessoal.
   const pessoaisVisiveis = await filtrarPerfisVisiveis(
     viewerId,
     pessoaisComPapel,

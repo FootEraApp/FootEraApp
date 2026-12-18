@@ -248,7 +248,6 @@ export async function reembolsarMetodologiaAvulsaQa(
         }
       }
 
-      // Locks em ordem determinística para reduzir deadlocks.
       const acessos =
         await tx.metodologiaAssinante.findMany({
           where: {
@@ -272,7 +271,6 @@ export async function reembolsarMetodologiaAvulsaQa(
         `;
       }
 
-      // Releitura do estado atual após os locks.
       const acessosAtuais =
         await tx.metodologiaAssinante.findMany({
           where: {
@@ -399,7 +397,6 @@ export async function reembolsarMetodologiaAvulsaQa(
         );
       }
 
-      // Não devolve usos de cupons automaticamente.
       return {
         pagamentoId,
         idempotent: false,

@@ -80,8 +80,6 @@ async function buscarVendaCreatorInternaTx(
     !Array.isArray(metaPagamento) &&
     "creatorVendaRecursoV1" in metaPagamento;
 
-    // Uma compra que deveria possuir comissão,
-    // mas não possui venda registrada, exige revisão.
   if (vendas.length === 0) {
     return possuiSnapshotComissao
         ? undefined
@@ -105,8 +103,6 @@ async function buscarVendaCreatorInternaTx(
         "ENABLE_ACCOUNT_PURGE",
     ];
 
-    // undefined significa que a venda exige
-    // análise manual.
     if (
         process.env.NODE_ENV !== "test" ||
         (
@@ -302,8 +298,6 @@ async function buscarVendaCreatorInternaTx(
     return undefined;
   }
 
-  // A venda precisa corresponder exatamente
-    // à comissão registrada na compra.
     if (
     !meta ||
     typeof meta !== "object" ||
@@ -453,7 +447,6 @@ export async function finalizarVendaCreatorColetivoTx(
     );
   }
 
-  // Pagamento antigo sem comissão.
   if (venda === null) {
     return null;
   }

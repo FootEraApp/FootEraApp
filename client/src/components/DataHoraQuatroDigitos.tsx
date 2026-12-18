@@ -130,7 +130,6 @@ export default function DataHoraQuatroDigitos({
         value={partes[chave]}
         onChange={(e) => {
           const digitado = e.currentTarget.value.replace(/\D/g, "");
-          // Suporta preenchimento automático/colagem de 12 dígitos no campo Dia.
           if (indice === 0 && preencherSequencia(digitado)) return;
           const limpo = digitado.slice(0, tamanho);
           atualizar({ ...partes, [chave]: limpo });

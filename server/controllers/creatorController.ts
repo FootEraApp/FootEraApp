@@ -642,9 +642,6 @@ export const atualizarCreator = async (
 
     const body = req.body ?? {};
 
-    // Não permitir que uma edição comum converta um
-    // Creator institucional em pessoal ou vice-versa.
-    // Essa transição exige um fluxo administrativo próprio.
     if (
       body.tipo !== undefined &&
       body.tipo !== contexto.creator.tipo
@@ -1349,8 +1346,6 @@ export const getDashboardCreator = async (
       });
     }
 
-    // Resolve o Creator pessoal ou o institucional
-    // conforme o contexto ativo e suas permissões.
     const contexto = await resolverCreatorAdministravel(
       usuarioId
     );
@@ -1367,8 +1362,6 @@ export const getDashboardCreator = async (
     const ehInstitucional =
       contexto.kind === "ORGANIZATION";
 
-    // A autoria pessoal continua separada da
-    // propriedade administrativa da organização.
     let filtroAutoria:
       | { criadorUsuarioId: string }
       | { escolinhaId: string }

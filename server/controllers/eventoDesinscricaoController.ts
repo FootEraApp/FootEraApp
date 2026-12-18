@@ -127,7 +127,6 @@ async function cancelarInscricao(
               vinculo?.id ?? null;
           }
 
-          // Ordem consistente: Evento antes da Aula.
           if (eventoId) {
             await tx.$queryRaw`
               SELECT "id"

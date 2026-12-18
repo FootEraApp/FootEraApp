@@ -126,10 +126,7 @@ export async function prepararCompensacaoEventoVerificada(
 
     throw erro;
   }
-
-  // A função existente confere novamente o
-  // estado local sob bloqueio FOR UPDATE
-  // e cria somente um registro por pagamento.
+  
   const resultado =
     await prepararCompensacaoEvento(id);
 

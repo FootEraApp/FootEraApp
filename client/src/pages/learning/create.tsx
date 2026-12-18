@@ -1,4 +1,3 @@
-// client/src/pages/learning/create.tsx
 import { toast } from "@/lib/toast";
 import React, { useEffect, useMemo, useState, useContext } from "react";
 import { useLocation } from "wouter";
@@ -1792,8 +1791,6 @@ export default function LearningCreatePage() {
         })),
       };
 
-      // Em uma edição, nunca enviar o campo "ativo".
-      // A publicação é controlada pelo backend e pelo administrador.
       const { ativo: _ativoCriacao, ...payloadEdicao } = payloadBase;
 
       if (!editMetodologiaId) {

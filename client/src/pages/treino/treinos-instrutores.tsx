@@ -1,4 +1,3 @@
-// client/src/pages/treino/treinos-instrutores
 import { toast } from "@/lib/toast";
 import { useMemo, useEffect, useState, useRef, type SVGProps, useContext } from "react";
 import { Link, useLocation } from "wouter";
@@ -435,7 +434,6 @@ function prepararUrlVideo(raw: string): string {
       }
     }
   } catch {
-    // Mantém o endereço original se não for URL absoluta.
   }
 
   return raw;

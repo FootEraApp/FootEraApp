@@ -1,5 +1,3 @@
-// Transporte de uma única requisição. Não autoriza estorno nem confirma pagamento.
-// O chamador real deve consumir a autorização persistida antes de invocar.
 type Args = {
   providerRef: string;
   chaveIdempotencia: string;

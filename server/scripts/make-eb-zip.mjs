@@ -351,8 +351,6 @@ function main() {
   try {
     copiar("dist");
 
-    // Não empacotar scripts administrativos,
-    // testes e homologações locais.
     const scriptsCompilados = path.join(
       stagingDir,
       "dist",

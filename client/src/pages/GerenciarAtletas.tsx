@@ -1,8 +1,7 @@
-// client/src/pages/GerenciarAtletas
 import { toast } from "@/lib/toast";
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import {CirclePlus } from "lucide-react";
+import { CirclePlus } from "lucide-react";
 import axios from "axios";
 import {
   Users, Search, Filter, ChevronRight, ArrowUpAZ, ArrowDownZA,

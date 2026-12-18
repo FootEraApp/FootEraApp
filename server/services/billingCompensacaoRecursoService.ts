@@ -181,8 +181,6 @@ export async function consultarImpedimentosCompensacao(
       args,
     );
 
-  // O próprio pagamento nunca poderá ter
-  // concedido benefício neste fluxo.
   if (acessos.possuiBeneficio) {
     return acessos;
   }
@@ -204,9 +202,6 @@ export async function consultarImpedimentosCompensacao(
 
   return {
     possuiBeneficio: false,
-
-    // Uma compra duplicada exige comprovação
-    // da compra original.
     possuiAcesso: !outraCompraValida,
   };
 }

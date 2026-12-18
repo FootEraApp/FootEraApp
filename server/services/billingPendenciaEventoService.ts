@@ -236,7 +236,6 @@ export async function registrarPendenciaRecurso(
   );
 }
 
-// Compatibilidade com o fluxo anterior.
 export async function registrarPendenciaEventoExcedente(
   args: {
     pagamentoId: string;

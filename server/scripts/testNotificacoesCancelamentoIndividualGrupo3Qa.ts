@@ -30,7 +30,6 @@ import {
   exigirAusenciaVendaCreatorCompensacaoTx,
 } from "../services/billingCancelamentoInscricaoProtecaoService.js";
 
-// Nenhuma chamada ao Mercado Pago, AWS ou distribuicao de push.
 const url = new URL(process.env.DATABASE_URL ?? '');
 assert.equal(url.protocol, 'postgresql:');
 assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
@@ -246,8 +245,6 @@ async function main() {
           organizacaoId: organizacaoQa.id,
         };
 
-        // O proprietário possui Creator pessoal,
-        // mas a organização ainda não possui o seu.
         await assert.rejects(
           () =>
             exigirCreatorParaConteudoPagoTx(
@@ -476,8 +473,6 @@ async function main() {
           "Creator: validacao financeira real bloqueada no banco QA"
         );
 
-        // Simula uma mudança de comissão depois
-        // que as compras já foram preparadas.
         await tx.creator.update({
           where: {
             id: creatorQa.id,
@@ -1211,8 +1206,6 @@ async function main() {
         await editar({eventoId:evento.id},[outro]); pass('Finalizador QA: evento nao notifica comprador cancelado; outro preservado');
         await editar({aulaId:live.id},[outro]); pass('Finalizador QA: live nao notifica comprador revogado; outro preservado');
         assert.equal(await buscarCancelamentoIndividualAtivoTx(tx,ep.pg.id),null); pass('Solicitacao concluida deixa de bloquear outros fluxos');
-        // Testes de cancelamento coletivo de recursos
-        // com dois compradores e comissão Creator.
 
         for (const tipo of [
           "EVENTO",
@@ -1435,8 +1428,6 @@ async function main() {
             `${tipo} coletivo: registro idempotente`
           );
 
-          // O teste simula a confirmação do cancelamento
-          // do conteúdo, sem acessar uma rota HTTP.
           if (ehLive) {
             await tx.aulaAoVivo.update({
               where: {
@@ -1477,7 +1468,6 @@ async function main() {
             `${tipo} coletivo: compradores com comissao elegiveis`
           );
 
-          // Testar falha depois de alterar a venda.
           await tx.$executeRawUnsafe(
             "SAVEPOINT qa_creator_coletivo"
           );
@@ -1524,7 +1514,6 @@ async function main() {
             `${tipo} coletivo: rollback preserva pagamento e receita`
           );
 
-          // Confirmar somente o primeiro comprador.
           await finalizarCancelamentoRecursoQaTx(
             tx,
             pagamentosColetivos[0]
@@ -1548,7 +1537,6 @@ async function main() {
             `${tipo} coletivo: primeiro reembolso preserva a outra venda`
           );
 
-          // Confirmar o segundo comprador.
           await finalizarCancelamentoRecursoQaTx(
             tx,
             pagamentosColetivos[1]

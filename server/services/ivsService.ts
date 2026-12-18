@@ -300,8 +300,6 @@ export function criarGatewayProvisionamentoIvsReal():
         !chave?.arn ||
         !chave.value
       ) {
-        // Nao criar novamente.
-        // O servico registra resultado indeterminado.
 
         throw new Error(
           "IVS_RECURSOS_INCOMPLETOS"

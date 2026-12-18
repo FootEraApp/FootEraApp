@@ -1,15 +1,3 @@
-
-/**
- * server/scripts/qaAdminBillingHttp.ts
- *
- * Servidor HTTP isolado da ETAPA 4.
- *
- * Somente rotas adminBilling.
- * Nao inicializa server/index.ts.
- * Nao inicializa schedulers.
- * Nao executa estornos reais.
- */
-
 const PORTA_QA = 3107;
 
 function verificarAmbiente(): void {
@@ -48,17 +36,12 @@ function verificarAmbiente(): void {
 async function main(): Promise<void> {
   verificarAmbiente();
 
-  // Importacoes somente depois das verificacoes.
   const { default: express } = await import("express");
-
   const { default: adminBillingRoutes } =
     await import("../routes/adminBilling.js");
-
   const { prisma } =
     await import("../prisma.js");
 
-  // Revalidar depois dos imports caso alguma
-  // dependencia carregue arquivos de ambiente.
   verificarAmbiente();
 
   const banco = await prisma.$queryRaw<
@@ -89,8 +72,6 @@ async function main(): Promise<void> {
     });
   });
 
-  // Reutiliza exatamente as rotas e middlewares
-  // administrativos reais, sem server/index.ts.
   app.use("/api/admin", adminBillingRoutes);
 
   const servidor = app.listen(

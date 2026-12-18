@@ -1,4 +1,3 @@
-// client/src/pages/GerenciarOrganizacao.tsx
 import { toast } from "@/lib/toast";
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
@@ -1076,8 +1075,7 @@ export default function GerenciarOrganizacao({
                           </div>
                         )}
                       </div>
-
-                      {/* Permissões administrativas */}
+                      
                       {podeGerenciarGestores && (
                         <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                           <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-zinc-800">

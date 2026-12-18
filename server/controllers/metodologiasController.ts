@@ -1,4 +1,3 @@
-// server/controllers/metodologiasController
 import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { sendError } from "../utils/httpError.js";
@@ -1239,8 +1238,6 @@ async function validarMetodologiaDoCriador(
         ativo: true,
         geraBadge: true,
         geraCertificado: true,
-
-        // Identificação da organização proprietária.
         clubeId: true,
         escolinhaId: true,
         federacaoId: true,
@@ -1257,7 +1254,6 @@ async function validarMetodologiaDoCriador(
     };
   }
 
-  // Administrador global da FootEra.
   const isAdmin = await isAdminUser(userId);
 
   if (isAdmin) {
@@ -1289,7 +1285,6 @@ async function validarMetodologiaDoCriador(
     };
   }
 
-  // Verifica a organização ativa do usuário.
   const contexto =
     await getActiveContext(userId);
 
@@ -1306,8 +1301,6 @@ async function validarMetodologiaDoCriador(
     };
   }
 
-  // A permissão deve estar ativa no contexto
-  // organizacional selecionado.
   const podeGerenciar =
     await canPermission(
       userId,
@@ -1326,8 +1319,6 @@ async function validarMetodologiaDoCriador(
   const legacyId =
     contexto.legacyOrganizationId;
 
-  // Compara a organização ativa com a
-  // organização proprietária da metodologia.
   const pertenceOrganizacao =
     (
       contexto.organizationType === "CLUBE" &&
@@ -1387,7 +1378,6 @@ async function validarMetodologiaAvulsaDoCriador(
     };
   }
 
-  // Administrador global da FootEra.
   const isAdmin = await isAdminUser(userId);
 
   if (isAdmin) {
@@ -1404,8 +1394,6 @@ async function validarMetodologiaAvulsaDoCriador(
       metodologia.marcaId
     );
 
-  // Metodologia pessoal:
-  // somente o criador original pode gerenciar.
   if (!pertenceAOrganizacao) {
     if (
       metodologia.criadorUsuarioId === userId &&
@@ -1422,8 +1410,6 @@ async function validarMetodologiaAvulsaDoCriador(
     };
   }
 
-  // Metodologia institucional:
-  // exige o contexto da organização proprietária.
   if (
     contexto?.kind !== "ORGANIZATION" ||
     !contexto.organizationId ||
@@ -4815,7 +4801,6 @@ export async function concluirItemMetodologia(req: Request, res: Response) {
         });
       }
 
-    // A rota legada não pode conceder pontos por vídeos ou aulas ao vivo.
     if (
       item.tipo === MetodologiaItemTipo.VIDEO ||
       item.tipo === MetodologiaItemTipo.AULA ||
@@ -6015,7 +6000,6 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             )
           : [];
 
-      // Preserva idempotência de conteúdos já concluídos.
       if (!concluidosAnteriores.includes(itemId)) {
         const aula = await prisma.aulaAoVivo.findFirst({
           where: isAvulsa
@@ -6099,8 +6083,6 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
 
     const [totalItensEstrutura, totalItensConcluidosEstrutura, concluidosAtualizados] =
     await prisma.$transaction(async (tx) => {
-      // Impede duas conclusões simultâneas de atualizar
-      // a mesma assinatura com versões diferentes do JSON.
       await tx.$queryRaw`
         SELECT "id"
         FROM "MetodologiaAssinante"
@@ -9568,7 +9550,6 @@ async function validarAcessoVideoMetodologia(params: {
   return { ok: true };
 }
 
-// ETAPA 133: cobertura assistida é independente da posição de retomada.
 type IntervaloVideo = [number, number];
 
 type ChaveVideo = {
@@ -9611,8 +9592,6 @@ function percentualCoberturaVideo(trechos: unknown, duracao: number | null): num
   const segundos = intervalos.reduce((total, [a, b]) => total + (b - a), 0);
   const percentualReal = Math.min(100, Math.max(0, (segundos / duracao) * 100));
 
-  // Tolerância somente nas bordas de uma cobertura praticamente completa.
-  // Não soma trechos inexistentes nem transforma saltos em reprodução assistida.
   const toleranciaBordaSegundos = 0.5;
   const primeiro = intervalos[0];
   const ultimo = intervalos[intervalos.length - 1];
@@ -9625,7 +9604,6 @@ function percentualCoberturaVideo(trechos: unknown, duracao: number | null): num
     faltaNoInicio <= toleranciaBordaSegundos &&
     faltaNoFinal <= toleranciaBordaSegundos
   ) {
-    // Cobertura estimada como completa, com tolerância de amostragem.
     return 100;
   }
 
@@ -9641,12 +9619,6 @@ function percentualCoberturaVideo(trechos: unknown, duracao: number | null): num
   return percentualCoberturaVideo(row?.trechosAssistidos, row?.duracaoSegundos ?? null);
 }
 
-/**
- * Amostra de reprodução: NÃO confia em percentual declarado pelo cliente.
- * Usa distância percorrida + tempo real do servidor + mesma sessão.
- * Saltos e pausas nunca entram na cobertura; segmentos repetidos são unidos.
- * Não é DRM: clientes modificados ainda podem simular reprodução em tempo real.
- */
 export async function registrarReproducaoVideoMetodologia(req: Request, res: Response) {
   try {
     const usuarioId = getUserId(req);
@@ -9700,8 +9672,6 @@ export async function registrarReproducaoVideoMetodologia(req: Request, res: Res
         ? 0 : posicao - atual.ultimaAmostraPosicao;
       const duracaoValida = atual.duracaoSegundos != null &&
         Math.abs(atual.duracaoSegundos - duracao) <= Math.max(2, duracao * 0.03);
-      // Quando há uma duração de QA antiga/incompatível e nenhuma cobertura,
-      // corrigir metadados sem gerar qualquer crédito assistido.
       const novaDuracao = duracaoValida ||
         !atual.trechosAssistidos ||
         (Array.isArray(atual.trechosAssistidos) && atual.trechosAssistidos.length === 0)
@@ -9928,7 +9898,6 @@ export async function salvarProgressoVideoMetodologia(
       capturadoEm,
     };
 
-    // Uma gravação antiga não substitui outra mais recente.
     const atualizado =
       await prisma.metodologiaProgressoVideo.updateMany({
         where: {
@@ -9959,8 +9928,6 @@ export async function salvarProgressoVideoMetodologia(
             },
           });
         } catch (error: any) {
-          // Outra requisição pode ter criado o registro
-          // entre a consulta e a tentativa de criação.
           if (error?.code !== "P2002") {
             throw error;
           }

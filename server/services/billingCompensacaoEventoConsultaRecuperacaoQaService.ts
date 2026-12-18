@@ -147,9 +147,6 @@ export async function consultarRecuperacaoCompensacaoQa(
       evidencia,
     });
 
-  
-  // Registrar a evidência simulada no PostgreSQL.
-  // Nenhum status financeiro será atualizado.
   const valorEstorno =
     evidencia.tipo === "ENCONTRADO" &&
     /^\d+(?:\.\d+)?$/.test(evidencia.valor)

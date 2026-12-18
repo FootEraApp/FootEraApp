@@ -21,8 +21,6 @@ export async function prepararCompensacaoEvento(
 
   return prisma.$transaction(
     async (tx) => {
-      // Serializar tentativas de preparação
-      // do mesmo pagamento.
       const linhas = await tx.$queryRaw<
         Array<{ id: string }>
       >`

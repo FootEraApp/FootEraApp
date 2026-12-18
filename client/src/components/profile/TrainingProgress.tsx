@@ -1,4 +1,3 @@
-// client/src/components/profile/TrainingProgress
 import { useContext, useMemo, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format as formatDateFns, startOfDay } from "date-fns";
@@ -438,7 +437,6 @@ export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProg
       return;
     }
 
-    // 1. Prioriza o treino único quando houver link válido.
     const linkAtividade = String(a?.link ?? "").trim();
 
     if (
@@ -466,7 +464,6 @@ export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProg
       return;
     }
 
-    // 2. Se não houver link específico, usa o agendamento.
     const treinoAgendadoId = String(
       a?.treinoAgendadoId ??
         a?.treinoAgendado?.id ??
@@ -494,7 +491,6 @@ export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProg
       return;
     }
 
-    // 3. Sem referência, abre a lista de treinos.
     setLocation(trainingsHref);
   }
 

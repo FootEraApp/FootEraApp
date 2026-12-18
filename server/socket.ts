@@ -496,10 +496,6 @@ export function setupSocket(server: http.Server) {
             await revisarSalasGruposAtuais();
 
           } catch {
-            // Falha fechada:
-            // nao manter uma conexao cuja
-            // autorizacao nao pode ser confirmada.
-
             socket.disconnect(true);
 
           } finally {

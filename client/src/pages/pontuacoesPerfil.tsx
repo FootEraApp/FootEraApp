@@ -1,4 +1,3 @@
-// client/src/pages/pontuacoesPerfil
 import { useEffect, useMemo, useState, useRef } from "react";
 import { toast } from "@/lib/toast";
 import axios from "axios";

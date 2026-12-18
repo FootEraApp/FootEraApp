@@ -472,7 +472,6 @@ export async function criarEventoNoContextoAtivo(req: Request & { user?: any; us
   }
 }
 
-// Lista TODOS os eventos deste perfil, incluindo encerrados e cancelados.
 export async function listarEventosDoContextoAtivo(req: Request & { user?: any; userId?: string }, res: Response) {
   try {
     const userId = String(req.userId ?? req.user?.id ?? "");
@@ -1026,7 +1025,6 @@ export async function atualizarEventoNoContextoAtivo(
           }
         }
       }
-      // updateMany condicional impede substituir um evento que foi cancelado durante a edicao.
       const alterado = await tx.evento.updateMany({
         where: {
           id: evento.id,

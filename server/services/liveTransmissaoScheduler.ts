@@ -284,18 +284,11 @@ let cursorRevogacaoIvs:
   string | null = null;
 
 export async function processarRevogacoesIvsPendentes() {
-
-  // Bloqueio independente da protecao
-  // presente no gateway.
-
   if (
     process.env.NODE_ENV === "test" ||
-
     process.env.FOOTERA_QA_EVENTOS === "true" ||
-
     process.env.IVS_OPERACOES_REAIS_HABILITADAS
       !== "true" ||
-
     process.env.ENABLE_LIVE_IVS_REVOGACAO_REAL
       !== "true"
   ) {

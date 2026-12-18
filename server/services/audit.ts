@@ -59,8 +59,6 @@ export async function auditFinanceiroObrigatorio(
   const userAgent =
     String(req.headers["user-agent"] ?? "");
 
-  // Não capturar erros: a operação chamadora deve
-  // falhar se a auditoria não puder ser persistida.
   await prisma.logAuditoria.create({
     data: {
       usuarioId,

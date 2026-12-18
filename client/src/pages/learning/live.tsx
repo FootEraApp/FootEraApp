@@ -308,7 +308,6 @@ export default function LearningLivePage() {
   const replayPausadoUsuarioRef = useRef(false);
   const replayRequisicaoAmostraRef = useRef(false);
   const replayFinalizandoRef = useRef(false);
-  // Um player IVS novo para cada reprodução; não reutilizar a instância em ENDED.
   const [replayPlayerKey, setReplayPlayerKey] = useState(0);
   const replayIgnorarRetomadaRef = useRef(false);
   const replayIniciouRef = useRef(false);
@@ -571,7 +570,6 @@ export default function LearningLivePage() {
       } else {
         const dados = await resposta.json().catch(() => ({}));
         const percentual = Number(dados?.percentualAssistido);
-        // Nunca sobrescrever a porcentagem final com resposta atrasada de amostra.
         if (
           sessaoDaAmostra === replaySessaoIdRef.current &&
           !replayFinalizandoRef.current &&
@@ -614,8 +612,6 @@ export default function LearningLivePage() {
     }
 
     const json = await resposta.json();
-
-    // Ajustar ao formato exato retornado pelo controller.
     const progresso = json?.item ?? json?.progresso ?? json;
 
     replayConcluidoAnteriormenteRef.current =
@@ -724,8 +720,6 @@ export default function LearningLivePage() {
   async function assistirReplayNovamente() {
     if (!streamAtual || !ehReplay || replayCarregandoRef.current) return;
 
-    // Esconde o aviso imediatamente ao clicar, e invalida as respostas
-    // pendentes da reprodução anterior.
     replayCarregandoRef.current = true;
     replayFinalizandoRef.current = true;
     replayTerminouRef.current = false;
@@ -751,8 +745,6 @@ export default function LearningLivePage() {
       replayPausadoUsuarioRef.current = false;
       replayIgnorarRetomadaRef.current = true;
 
-      // Descarta o player que ficou em ENDED/BUFFERING. React monta um <video>
-      // novo e o effect cria uma instância IVS limpa a partir do segundo zero.
       setReplayPlayerKey((anterior) => anterior + 1);
     } catch (error: any) {
       console.error("[REPLAY] Erro ao reiniciar reprodução:", error);
@@ -1143,7 +1135,6 @@ export default function LearningLivePage() {
           }
         }
 
-        // O reinício já foi persistido como posição zero no servidor.
         replayIgnorarRetomadaRef.current = false;
         if (!playerAutorizado()) {
           return;
@@ -1192,7 +1183,6 @@ export default function LearningLivePage() {
               player.seekTo(posicao);
               console.log("[REPLAY] Posição restaurada:", posicao);
             }
-            // Também libera a tela quando a posição inicial é zero.
             replayRestauradoRef.current = true;
             setPlayerLoading(false);
           } catch (error) {
@@ -1217,9 +1207,7 @@ export default function LearningLivePage() {
             replayPausadoUsuarioRef.current = false;
             replayReproduzindoRef.current = true;
             replayIniciouRef.current = true;
-            // Registra o início da reprodução sem esperar o próximo intervalo.
             void enviarAmostraReplay(true);
-            // Qualquer aviso antigo deve desaparecer enquanto o replay toca.
             replayTerminouRef.current = false;
             setReplayTerminou(false);
             setReplayMensagem(null);
@@ -1261,9 +1249,6 @@ export default function LearningLivePage() {
           setPlayerLoading(true);
         });
 
-        // O IVS nem sempre emite ENDED quando a pessoa arrasta até o fim.
-        // Validamos também no evento ended do elemento HTML e após seeked.
-        // A API continua sendo a única autoridade para os 90% assistidos.
         const finalizarReplay = () => {
           if (
             !ehReplay || !playerAutorizado() || ivsPlayerRef.current !== player ||
@@ -1385,7 +1370,6 @@ export default function LearningLivePage() {
                 setReplayMensagem("Não foi possível validar o replay. Tente novamente.");
                 toast.error("Não foi possível validar o replay.");
               }
-              // Não grava 'fim do vídeo' como ponto de retomada em caso de rejeição.
               try {
                 await salvarProgressoReplay(0, Number.isFinite(duracao) && duracao > 0 ? duracao : null);
               } catch (e) { console.error("[REPLAY] Falha ao zerar posição:", e); }
@@ -1485,7 +1469,6 @@ export default function LearningLivePage() {
             return;
           }
 
-          // Não reinicia o temporizador a cada timeupdate.
           if (timerFimReplay !== null) {
             return;
           }
@@ -1527,7 +1510,6 @@ export default function LearningLivePage() {
               return;
             }
 
-            // O vídeo avançou: continua verificando.
             verificarFimReplay();
 
           }, 2500);
@@ -1571,9 +1553,7 @@ export default function LearningLivePage() {
             return;
           }
 
-          // Invalida respostas pendentes da reprodução anterior.
           replaySessaoIdRef.current = crypto.randomUUID();
-
           replayTerminouRef.current = false;
           replayFinalizandoRef.current = false;
           replayPausadoUsuarioRef.current = false;
@@ -1583,7 +1563,6 @@ export default function LearningLivePage() {
           setReplayConclusaoConfirmada(false);
           setReplayMensagem(null);
           setPlayerLoading(false);
-
           limparTimerFimReplay();
         };
 
@@ -1690,8 +1669,6 @@ export default function LearningLivePage() {
           aoBuscarTrechoReplay
         );
 
-        // Verificação independente dos eventos do navegador.
-        // Alguns travamentos do IVS não emitem novos eventos.
         const intervaloFimReplay = ehReplay
           ? window.setInterval(
               verificarFimReplay,
@@ -1831,7 +1808,6 @@ export default function LearningLivePage() {
       }
 
       try {
-        // Ao desmontar, o elemento de vídeo será removido pelo React.
         player?.pause?.();
         player?.delete?.();
       } catch (error) {
@@ -3102,10 +3078,6 @@ export default function LearningLivePage() {
             .includes(res.status)
         ) {
           setMessages([]);
-
-          // O chat pode estar desativado.
-          // Confirmar o acesso pela rota da aula.
-
           void carregarAula(false);
 
           return;

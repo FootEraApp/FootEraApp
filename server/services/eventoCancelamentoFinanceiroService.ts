@@ -174,7 +174,6 @@ export async function prepararCancelamentoEventoOuLiveTx(
       });
 
     if (pagamentos.length > 0) {
-      // A fixture QA nunca pode ser usada no caminho real, e vice-versa.
       for (const pg of pagamentos) {
         const meta = pg.meta;
         const simulado = !!meta && typeof meta === "object" &&
@@ -315,8 +314,6 @@ export async function prepararCancelamentoEventoOuLiveTx(
             },
         });
 
-        // Nunca revogar um acesso potencialmente
-        // financeiro pelo fluxo gratuito.
         if (
         acessos.some(
             acesso =>

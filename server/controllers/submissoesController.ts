@@ -993,8 +993,6 @@ export async function criarSubmissaoTreinoSessaoUpload(
         }
       : undefined;
 
-    // Ordena os atletas para adquirir os locks sempre
-    // na mesma ordem e reduzir risco de deadlock.
     const atletasOrdenados = [
       ...new Set(presentesIds),
     ].sort();

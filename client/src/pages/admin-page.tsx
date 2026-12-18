@@ -1,4 +1,3 @@
-// client/src/pages/admin-page
 import { toast as notify } from "@/lib/toast";
 import React, { useEffect, useState, useMemo, useContext, useRef } from "react";
 import { API, APP } from "../config.js";
@@ -1213,8 +1212,6 @@ export default function AdminDashboard() {
         [pagamentoId]: dados.autorizacao,
       }));
     } catch (erro) {
-      // Uma autorizacao ainda nao solicitada
-      // retorna 404, sem representar falha financeira.
       const mensagem =
         erro instanceof Error ? erro.message : "";
 
@@ -1415,23 +1412,18 @@ async function carregarStatusOperacionalEstornoAdmin(
               : "Autorização revogada. Nenhum estorno foi executado.",
       }));
 
-      // A consulta posterior usa a rota ja existente.
-      // Atualiza a listagem sem realizar outro POST.
       await carregarPendenciasFinanceiras(
         pendenciasPagina,
         pendenciasStatus,
         pendenciasPagamentoId
       );
 
-      // Invalida a previa antiga apos qualquer alteracao.
       setPreviasEstornoAdmin((anterior) => {
         const novo = { ...anterior };
         delete novo[pagamentoId];
         return novo;
       });
 
-      // Consulta novamente o estado persistido.
-      // Nao repete o POST administrativo.
       try {
         const atualizada = await requisicaoEstornoAdmin(
           pagamentoId,
@@ -6328,8 +6320,6 @@ async function agendarManutencaoPersonalizada() {
                             new Date(autorizacao.expiraEm).getTime() <= Date.now()))));
                     const podeAprovar = idValido && !encerrada && consultada &&
                       autorizacao?.status === "PENDENTE" && !autorizacao.consumidoEm;
-                    // Revogação continua disponível se houver uma autorização válida
-                    // para revogar, inclusive em uma pendência já encerrada.
                     const podeRevogar = idValido && consultada && !!autorizacao &&
                       !autorizacao.consumidoEm && ["PENDENTE", "APROVADA"].includes(autorizacao.status);
                     return (

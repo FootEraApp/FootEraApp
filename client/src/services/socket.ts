@@ -33,10 +33,6 @@ const socket =
       "websocket",
     ],
 
-    /*
-     * Visitante não precisa
-     * abrir Socket.
-     */
     autoConnect:
       Boolean(initialToken),
   });
@@ -108,10 +104,6 @@ export function syncSocketAuth(
     clearPresenceTimer();
 
     socket.auth = {};
-
-    // Cancela tambem tentativas
-    // de reconexao em andamento.
-
     socket.disconnect();
 
     return;

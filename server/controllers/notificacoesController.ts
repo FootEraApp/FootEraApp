@@ -313,35 +313,27 @@ export async function distribuirNotificacaoPersistida(
     process.env.NODE_ENV === "test" ||
     process.env.FOOTERA_QA_EVENTOS === "true";
 
-  // Atualiza o sininho também no QA.
   await Promise.allSettled([
     recomputeAndEmitBadge(
       notificacao.usuarioId
     ),
   ]);
 
-  // Bloqueia exclusivamente os pushes externos.
   if (ambienteQa) {
     return;
   }
 
   const payload = {
     usuarioId: notificacao.usuarioId,
-
     titulo: notificacao.titulo,
-
     mensagem: notificacao.mensagem,
-
     tipo: notificacao.tipo,
-
     link: notificacao.link,
-
     notificacaoId: notificacao.id,
   };
 
   await Promise.allSettled([
     enviarPushParaUsuario(payload),
-
     enviarPushNativoParaUsuario(payload),
   ]);
 }
@@ -372,7 +364,6 @@ export async function criarNotificacaoEEnviarPush(params: {
   let not;
 
   if (!params.agrupamentoKey) {
-    // Notificações normais continuam independentes.
     not = await prisma.notificacao.create({
       data: {
         ...dados,
@@ -383,8 +374,6 @@ export async function criarNotificacaoEEnviarPush(params: {
     const agrupamentoKey = params.agrupamentoKey;
 
     try {
-      // Primeira mensagem da conversa:
-      // cria um único aviso.
       not = await prisma.notificacao.create({
         data: {
           ...dados,
@@ -401,8 +390,6 @@ export async function criarNotificacaoEEnviarPush(params: {
         throw erro;
       }
 
-      // Se o aviso anterior já foi lido,
-      // reativa esse mesmo registro.
       const reativacao =
         await prisma.notificacao.updateMany({
           where: {
@@ -419,14 +406,9 @@ export async function criarNotificacaoEEnviarPush(params: {
           },
         });
 
-      // Só envia outro push quando começa
-      // um novo ciclo de notificação.
       enviarPush = reativacao.count > 0;
 
       if (!enviarPush) {
-        // Já existe um aviso não lido:
-        // atualiza o texto, sem criar outro
-        // e sem enviar outro push.
         await prisma.notificacao.updateMany({
           where: {
             agrupamentoKey,
@@ -459,8 +441,6 @@ export async function criarNotificacaoEEnviarPush(params: {
     );
   }
 
-  // Não repete push enquanto o mesmo
-  // aviso permanecer não lido.
   if (enviarPush) {
     const resultados = await Promise.allSettled([
       enviarPushParaUsuario({

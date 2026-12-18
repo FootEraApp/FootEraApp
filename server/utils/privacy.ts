@@ -58,11 +58,6 @@ export function readPrivacyConfig(
       c.visibilidadePerfil
     );
 
-  // Compatibilidade com o modelo antigo.
-  // Se ainda não existe visibilidadePerfil:
-  //
-  // perfilVisivel !== false -> PUBLICO
-  // perfilVisivel === false -> PRIVADO
   const visibilidadePerfil:
     VisibilidadePerfil =
       visibilidadeNova ??
@@ -647,7 +642,6 @@ export async function avaliarPrivacidadePerfil(
       priv.mostrarEmail = false;
     }
 
-    // Não expor presença por padrão para menores.
     priv.mostrarOnline = false;
   }
 
@@ -679,27 +673,15 @@ export async function avaliarPrivacidadePerfil(
 
     return {
       existe: true,
-
       podeVerPerfil,
       podeListarPerfil,
-
-      // Não expor e-mail de contas
-      // antigas automaticamente.
       podeMostrarEmail: false,
-
-      // Visitante também não recebe
-      // presença/online.
       mostrarOnline: false,
-
-      // Mensagens exigem login.
       permitirMensagens: false,
-
       visibilidadePerfil:
         priv.visibilidadePerfil,
-
       temVinculo: false,
       seguidoresMutuos: false,
-
       isOwn: false,
       isAdmin: false,
       isVisitor: true,
@@ -709,10 +691,6 @@ export async function avaliarPrivacidadePerfil(
   let temVinculo = false;
   let seguidoresMutuos = false;
 
-  /*
-   * Só precisamos consultar relações
-   * quando elas podem fazer diferença.
-   */
   const precisaConsultarRelacoes =
     !isOwn &&
     !isAdmin &&
@@ -752,28 +730,16 @@ export async function avaliarPrivacidadePerfil(
   switch (
     priv.visibilidadePerfil
   ) {
-    /*
-     * Perfil explicitamente público.
-     */
     case "PUBLICO":
       podeVerPerfil = true;
       podeListarPerfil = true;
       break;
 
-    /*
-     * Pode ser aberto por link,
-     * mas não aparece no Explorar.
-     */
     case "NAO_LISTADO":
       podeVerPerfil = true;
       podeListarPerfil = false;
       break;
 
-    /*
-     * Apenas próprio usuário,
-     * admin, vínculo ou
-     * seguimento mútuo.
-     */
     case "PRIVADO":
       podeVerPerfil =
         isOwn ||
@@ -786,13 +752,6 @@ export async function avaliarPrivacidadePerfil(
 
       break;
 
-    /*
-     * Usuário que ainda está no
-     * sistema legado.
-     *
-     * Mantém exatamente a lógica
-     * atual dentro da FootEra.
-     */
     default:
       podeVerPerfil =
         priv.perfilVisivel ||
@@ -800,7 +759,6 @@ export async function avaliarPrivacidadePerfil(
         isAdmin ||
         temVinculo ||
         seguidoresMutuos;
-
       podeListarPerfil =
         podeVerPerfil;
 

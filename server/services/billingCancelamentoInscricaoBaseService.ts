@@ -106,9 +106,6 @@ export async function bloquearRecursoCancelamentoInscricaoTx(
       },
     });
 
-  // Ordem dos bloqueios:
-  // Evento -> Aula -> Pagamento.
-
   if (referencia.eventoId) {
     await tx.$queryRaw`
       SELECT "id"
@@ -433,8 +430,6 @@ export async function processarCancelamentoInscricaoTx(
             },
           },
 
-          // Conservador: não finalizar automaticamente
-          // se existir outro bundle ativo.
           {
             plano: "BUNDLE",
           },
@@ -558,8 +553,6 @@ export async function processarCancelamentoInscricaoTx(
     );
   }
 
-  // Nesta etapa não finalizar eventos pagos
-  // vinculados a live quando o plano é EVENTO.
   if (tipoEvento && aula) {
     throw new Error(
       "QA_CANCELAMENTO_INDIVIDUAL_VINCULO_REQUER_ANALISE"
