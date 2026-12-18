@@ -49,7 +49,6 @@ async function validarArquivamentoFinanceiroTx(
   historico: Awaited<ReturnType<typeof consultarHistoricoFinanceiroRecurso>>,
   ambiente: "QA" | "REAL",
 ): Promise<boolean> {
-  // Somente conteúdo cancelado; a live não pode ter iniciado.
   if (!args.eventoId && !args.aulaAoVivoId) return false;
   const live = args.aulaAoVivoId !== null;
   const recursoId = args.aulaAoVivoId ?? args.eventoId!;
@@ -69,7 +68,6 @@ async function validarArquivamentoFinanceiroTx(
       historico.pendencias || historico.cancelamentosFinanceiros ||
       !historico.pagamentosRelacionados.length ||
       historico.pagamentosRelacionados.some(pg => pg.plano !== plano)) return false;
-  // O chamador já bloqueou o recurso. NOWAIT evita inversão de bloqueios.
   const ids = historico.pagamentosRelacionados.map(pg => pg.id).sort();
   for (const id of ids) {
     const locked = await tx.$queryRaw<Array<{id:string}>>`

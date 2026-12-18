@@ -76,8 +76,6 @@ async function validarAmbiente() {
 async function main() {
   await validarAmbiente();
 
-  // Configuração exclusiva deste processo.
-  // Não modifica .env nem permissões no banco.
   process.env.BILLING_REFUND_REQUESTER_IDS =
     SOLICITANTE;
 
@@ -193,8 +191,6 @@ async function main() {
       `${tipo}: solicitante não autorizado bloqueado`
     );
 
-    // Simular o cancelamento apenas
-    // dos conteúdos artificiais.
     if (item.eventoId) {
       const resultado =
         await prisma.evento.updateMany({

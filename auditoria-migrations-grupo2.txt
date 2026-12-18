@@ -1,0 +1,204 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 1
+Line       : CREATE TYPE "BillingCancelamentoRecursoStatus" AS ENUM (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 8
+Line       : CREATE TABLE "BillingCancelamentoRecurso" (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 17
+Line       :     "status" "BillingCancelamentoRecursoStatus"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 31
+Line       :     CONSTRAINT "BillingCancelamentoRecurso_pkey"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 34
+Line       :     CONSTRAINT 
+             "BillingCancelamentoRecurso_recurso_unico_check"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 42
+Line       :     CONSTRAINT "BillingCancelamentoRecurso_valor_check"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 47
+Line       :     "BillingCancelamentoRecurso_pagamentoId_key"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 48
+Line       : ON "BillingCancelamentoRecurso" ("pagamentoId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 51
+Line       :     "BillingCancelamentoRecurso_eventoId_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 52
+Line       : ON "BillingCancelamentoRecurso" ("eventoId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 55
+Line       :     "BillingCancelamentoRecurso_aulaAoVivoId_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 56
+Line       : ON "BillingCancelamentoRecurso" ("aulaAoVivoId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 59
+Line       :     "BillingCancelamentoRecurso_usuarioId_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 60
+Line       : ON "BillingCancelamentoRecurso" ("usuarioId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 63
+Line       :     "BillingCancelamentoRecurso_status_criadoEm_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 64
+Line       : ON "BillingCancelamentoRecurso" (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 69
+Line       : ALTER TABLE "BillingCancelamentoRecurso"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261204211500_
+             add_billing_cancelamento_recurso\migration.sql
+LineNumber : 71
+Line       :     "BillingCancelamentoRecurso_pagamentoId_fkey"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 1
+Line       : CREATE TYPE "BillingCancelamentoTentativaStatus" AS ENUM (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 9
+Line       : CREATE TABLE "BillingCancelamentoRecursoTentativa" (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 15
+Line       :     "status" "BillingCancelamentoTentativaStatus"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 40
+Line       :     CONSTRAINT "BillingCancelamentoRecursoTentativa_pkey"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 60
+Line       :     "BillingCancelamentoRecursoTentativa_cancelamentoId_key"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 61
+Line       : ON "BillingCancelamentoRecursoTentativa" ("cancelamentoId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 64
+Line       :     "BillingCancelamentoRecursoTentativa_autorizacaoId_key"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 65
+Line       : ON "BillingCancelamentoRecursoTentativa" ("autorizacaoId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 68
+Line       :     
+             "BillingCancelamentoRecursoTentativa_chaveIdempotencia_key"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 69
+Line       : ON "BillingCancelamentoRecursoTentativa" 
+             ("chaveIdempotencia");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 72
+Line       :     
+             "BillingCancelamentoRecursoTentativa_estornoProviderRef_key"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 73
+Line       : ON "BillingCancelamentoRecursoTentativa" 
+             ("estornoProviderRef");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 76
+Line       :     "BillingCancelamentoRecursoTentativa_status_criadoEm_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 77
+Line       : ON "BillingCancelamentoRecursoTentativa" (
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 83
+Line       :     "BillingCancelamentoRecursoTentativa_executorId_idx"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 84
+Line       : ON "BillingCancelamentoRecursoTentativa" ("executorId");
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 86
+Line       : ALTER TABLE "BillingCancelamentoRecursoTentativa"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 88
+Line       :     "BillingCancelamentoRecursoTentativa_cancelamentoId_fkey"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 90
+Line       : REFERENCES "BillingCancelamentoRecurso" ("id")
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 94
+Line       : ALTER TABLE "BillingCancelamentoRecursoTentativa"
+
+Path       : C:\dev\FootEraApp-app\server\prisma\migrations\20261207143500_
+             add_billing_cancelamento_tentativa\migration.sql
+LineNumber : 96
+Line       :     "BillingCancelamentoRecursoTentativa_autorizacaoId_fkey"
+
+
+

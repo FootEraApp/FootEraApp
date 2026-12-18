@@ -1,0 +1,188 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5369
+Line       :   if (beneficio.revogadoEm) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8667
+Line       :         revogadoEm: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8698
+Line       :       (beneficio) => beneficio.revogadoEm !== null
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1291
+Line       :               revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\googleAuthController.
+             ts
+LineNumber : 1323
+Line       :               revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 1489
+Line       :               revogadoEm: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2378
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2606
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2617
+Line       :             revogadoEm: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2915
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 3305
+Line       :           revogadoEm: aceitar ? null : new Date(),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4367
+Line       :           revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4375
+Line       :           revogadoEm: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4639
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4703
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4770
+Line       :             revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4890
+Line       :           revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 5064
+Line       :         data: { status: StatusResponsavelAtleta.REVOGADO, 
+             principal: false, revogadoEm: new Date() },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2432
+Line       :         revogadoEm: null,
+
+Path       : C:\dev\FootEraApp-app\server\routes\adminBilling.ts
+LineNumber : 422
+Line       :           revogadoEm: autorizacao.revogadoEm,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 175
+Line       :       PagamentoStatus.REEMBOLSADO ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 345
+Line       :               PagamentoStatus.REEMBOLSADO,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 176
+Line       :         a.solicitanteId === aprovadorId || a.consumidoEm || 
+             a.revogadoEm ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 209
+Line       :       data: { status: Status.REVOGADA, revogadoEm: new Date() 
+             },
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 244
+Line       :       consumidoEm: null, revogadoEm: null, valor, moeda: 
+             "BRL", providerRef,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 295
+Line       :     autorizacao.revogadoEm !== null ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoOperaciona
+             lService.ts
+LineNumber : 216
+Line       :           revogadoEm:
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoOperaciona
+             lService.ts
+LineNumber : 217
+Line       :             autorizacao.revogadoEm,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 158
+Line       :       if (pg.status === PagamentoStatus.REEMBOLSADO) {
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 193
+Line       :             b.revogadoEm !== null ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 297
+Line       :               revogadoEm: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 329
+Line       :           await tx.pagamentoBeneficio.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 332
+Line       :               revogadoEm: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 335
+Line       :               revogadoEm: agora,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 336
+Line       :               motivoRevogacao:
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 373
+Line       :           status: PagamentoStatus.REEMBOLSADO,
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 541
+Line       :                   revogadoEm: null,
+
+
+

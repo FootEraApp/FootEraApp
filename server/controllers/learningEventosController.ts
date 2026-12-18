@@ -2129,7 +2129,6 @@ export async function listarReplaysEmAndamento(
   }
 }
 
-// Item 133: cobertura única, independente da posição de retomada.
 type ReplayIntervalo = [number, number];
 
 function normalizarTrechosReplay(valor: unknown, duracao: number): ReplayIntervalo[] {
@@ -2185,8 +2184,6 @@ function calcularPercentualReplay(
     Math.max(0, (totalAssistido / duracao) * 100)
   );
 
-  // Tolerância limitada para o início e o final
-  // não registrados pela amostragem do player.
   const TOLERANCIA_BORDA_SEGUNDOS = 0.5;
 
   const primeiro = intervalos[0];
@@ -2198,8 +2195,6 @@ function calcularPercentualReplay(
     duracao - ultimo[1]
   );
 
-  // Exigimos cobertura contínua, de quase todo o vídeo.
-  // Não atribuímos 100% a quem pulou partes do conteúdo.
   const reproducaoPraticamenteCompleta =
     intervalos.length === 1 &&
     percentualReal >= 97 &&
@@ -2327,7 +2322,6 @@ export async function registrarReproducaoReplay(req: Request, res: Response) {
         ? 0 : posicao - atual.ultimaAmostraPosicao;
       const temTrechos = Array.isArray(atual.trechosAssistidos) && atual.trechosAssistidos.length > 0;
       const duracaoRegistrada = atual.duracaoSegundos ?? duracao;
-      // Metadados antigos de QA podem ser corrigidos enquanto não houver cobertura.
       const duracaoValida = Math.abs(duracaoRegistrada - duracao) <= Math.max(2, duracao * 0.03);
       const duracaoFinal =
         process.env.ENABLE_REPLAY_PRIVADO === "true"
@@ -2576,8 +2570,6 @@ export async function salvarProgressoVideoAula(req: Request, res: Response) {
           percentualNecessario: 90,
         });
       }
-      // A conclusão e a posição de reprodução
-      // são informações independentes.
       const concluido =
         solicitouConclusao &&
         !reiniciar &&
@@ -2907,9 +2899,6 @@ export async function obterPlaybackLivePrivado(
           "A reprodução protegida ainda não está disponível para esta transmissão.",
       });
     }
-
-    // Confirmar novamente os dados depois
-    // da consulta externa.
 
     const aulaAtual =
       await prisma.aulaAoVivo.findUnique({

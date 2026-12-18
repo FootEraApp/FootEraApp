@@ -167,9 +167,6 @@ async function main() {
       Date.now() + 7 * 86400000
     );
 
-    // Fixture artificial de conteúdo
-    // já cancelado antes da aprovação tardia.
-
     const pagamento =
       await prisma.$transaction(
         async tx => {
@@ -256,25 +253,17 @@ async function main() {
 
     const externo = {
       id: providerRef,
-
       external_reference:
         pagamento.id,
-
       metadata: {
         pagamentoId:
           pagamento.id,
       },
-
       status: "approved",
-
       status_detail: "accredited",
-
       transaction_amount: 25,
-
       currency_id: "BRL",
     };
-
-    // 1. Identidade divergente.
 
     const divergente =
       await chamarWebhook(
@@ -310,8 +299,6 @@ async function main() {
       `${tipo}: identidade divergente bloqueada`
     );
 
-    // 2. Valor divergente.
-
     const valorDivergente =
       await chamarWebhook(
         providerRef,
@@ -339,8 +326,6 @@ async function main() {
     pass(
       `${tipo}: valor divergente bloqueado`
     );
-
-    // 3. Aprovação tardia de conteúdo cancelado.
 
     const aprovado =
       await chamarWebhook(
@@ -383,8 +368,6 @@ async function main() {
       `${tipo}: aprovacao tardia gera pendencia financeira`
     );
 
-    // 4. Webhook repetido.
-
     const repetido =
       await chamarWebhook(
         providerRef,
@@ -422,8 +405,6 @@ async function main() {
     pass(
       `${tipo}: webhook duplicado nao cria outra pendencia`
     );
-
-    // 5. Nenhum benefício concedido.
 
     assert.equal(
       await prisma.pagamentoBeneficio.count({
@@ -465,8 +446,6 @@ async function main() {
       `${tipo}: nenhum acesso indevido concedido`
     );
 
-    // 6. Notificação de estorno sem conciliação.
-
     const reembolso =
       await chamarWebhook(
         providerRef,
@@ -491,8 +470,6 @@ async function main() {
       `${tipo}: estorno sem conciliacao permanece protegido`
     );
 
-    // 7. Chargeback separado.
-
     const chargeback =
       await chamarWebhook(
         providerRef,
@@ -516,8 +493,6 @@ async function main() {
     pass(
       `${tipo}: chargeback tratado separadamente`
     );
-
-    // 8. Estado financeiro preservado.
 
     const final =
       await prisma.pagamento.findUniqueOrThrow({

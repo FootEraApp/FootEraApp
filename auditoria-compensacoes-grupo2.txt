@@ -1,0 +1,327 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 5
+Line       :   BillingPendenciaEventoStatus,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 17
+Line       :   Object.values(BillingPendenciaEventoStatus)
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 59
+Line       :     const where: Prisma.BillingPendenciaEventoWhereInput = {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 63
+Line       :               statusRaw as BillingPendenciaEventoStatus,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 73
+Line       :         prisma.billingPendenciaEvento.count({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 76
+Line       :         prisma.billingPendenciaEvento.findMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 165
+Line       :       await prisma.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminBillingPendencia
+             sController.ts
+LineNumber : 185
+Line       :       pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 46
+Line       :   registrarPendenciaEventoExcedente,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 47
+Line       : } from "../services/billingPendenciaEventoService.js";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5428
+Line       : async function approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5770
+Line       :           await tx.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5842
+Line       :               "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5846
+Line       :               "BILLING_EVENT_CAPACITY_EXCEEDED";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6156
+Line       :   const pendencia = await 
+             prisma.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6166
+Line       :     pendencia.eventoId !== eventoId ||
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6175
+Line       :   return approvePaymentAndProvision(pagamentoId, [
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6635
+Line       :         await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 7467
+Line       :         await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8378
+Line       :             await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8383
+Line       :             await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8743
+Line       :       await prisma.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8978
+Line       :         await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8995
+Line       :       await approvePaymentAndProvision(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 9090
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 9128
+Line       :         await registrarPendenciaEventoExcedente({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 9161
+Line       :                   "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             ConsultaRecuperacaoQaService.ts
+LineNumber : 75
+Line       :       `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 328
+Line       :           `EVENTO:${c.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 336
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 358
+Line       :             eventoId: c.pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 581
+Line       :           `EVENTO:${c.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 589
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 614
+Line       :             eventoId: c.pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 845
+Line       :           `EVENTO:${atual.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 850
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 220
+Line       :       `EVENTO:${atual.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 225
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 306
+Line       :               atual.pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 357
+Line       :         await tx.billingPendenciaEvento.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 6
+Line       :   "BILLING_EVENT_CAPACITY_EXCEEDED";
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 51
+Line       :         await tx.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 76
+Line       :         pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 106
+Line       :             eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 85
+Line       :     pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 103
+Line       :         eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 447
+Line       :         pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 452
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 474
+Line       :           eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 31
+Line       :     await prisma.billingPendenciaEvento.findUnique({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 50
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 52
+Line       :     pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 71
+Line       :           eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 101
+Line       :     eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VinculoListaQaService.ts
+LineNumber : 89
+Line       :     pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VinculoListaQaService.ts
+LineNumber : 94
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VinculoListaQaService.ts
+LineNumber : 127
+Line       :           eventoId: pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 97
+Line       :     c.pagamento.plano !== `EVENTO:${c.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 99
+Line       :     c.pendencia.motivo !== "BILLING_EVENT_CAPACITY_EXCEEDED" 
+             ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 109
+Line       :       eventoId: c.pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 299
+Line       :     pagamento.plano !== `EVENTO:${pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoMercadoPag
+             oGateway.ts
+LineNumber : 417
+Line       :           `EVENTO:${compensacao.pendencia.eventoId}` ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoMercadoPag
+             oGateway.ts
+LineNumber : 423
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoMercadoPag
+             oGateway.ts
+LineNumber : 444
+Line       :             eventoId: compensacao.pendencia.eventoId,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 5
+Line       :   "BILLING_EVENT_CAPACITY_EXCEEDED";
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 7
+Line       : export async function registrarPendenciaEventoExcedente(
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 45
+Line       :     await prisma.billingPendenciaEvento.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 62
+Line       :     pendencia.eventoId !== args.eventoId ||
+
+
+

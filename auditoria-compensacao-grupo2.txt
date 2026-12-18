@@ -1,0 +1,147 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5571
+Line       :             "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5575
+Line       :             code: "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6253
+Line       :               "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 6257
+Line       :               "BILLING_EVENT_CAPACITY_EXCEEDED";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 9568
+Line       :             "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             ConsultaRecuperacaoQaService.ts
+LineNumber : 85
+Line       :     pendencia.motivo !== "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 338
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 373
+Line       :           "BILLING_ESTORNO_ACESSO_EXISTENTE"
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 593
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 856
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 227
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 332
+Line       :           "BILLING_COMPENSACAO_ACESSO_EXISTENTE"
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 8
+Line       : export async function prepararCompensacaoEvento(
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 118
+Line       :           "BILLING_COMPENSACAO_HAS_REGISTRATION"
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             Service.ts
+LineNumber : 24
+Line       : export function avaliarCompensacaoEvento(
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 87
+Line       :     pendencia.motivo !== "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 452
+Line       :         pendencia.motivo !== 
+             "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             TentativaQaService.ts
+LineNumber : 458
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 97
+Line       :   const avaliacao = avaliarCompensacaoEvento({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VerificadaService.ts
+LineNumber : 123
+Line       :     await prepararCompensacaoEvento(id);
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             VinculoListaQaService.ts
+LineNumber : 96
+Line       :       "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoRecurs
+             oService.ts
+LineNumber : 11
+Line       :     "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 101
+Line       :     c.pendencia.motivo !== "BILLING_EVENT_CAPACITY_EXCEEDED" 
+             ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 116
+Line       :   if (beneficios || inscricoes) throw new 
+             Error("BILLING_COMPENSACAO_ACESSO_EXISTENTE");
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 303
+Line       :     pendencia.motivo !== "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoMercadoPag
+             oGateway.ts
+LineNumber : 425
+Line       :           "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 158
+Line       :         "BILLING_EVENT_CAPACITY_EXCEEDED"
+
+Path       : C:\dev\FootEraApp-app\server\services\billingPendenciaEventoSe
+             rvice.ts
+LineNumber : 216
+Line       :     motivo: "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+Path       : C:\dev\FootEraApp-app\server\services\billingRecursoPendenciaS
+             ervice.ts
+LineNumber : 2
+Line       :   "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+
+

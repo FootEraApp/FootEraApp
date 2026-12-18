@@ -321,8 +321,6 @@ export default function ProfilePage() {
   useEffect(() => {
     let cancelled = false;
 
-    // Impede que o resultado do perfil anterior
-    // permaneça durante uma troca de contexto.
     setHasCreator(false);
 
     if (!usuarioId || !token) {

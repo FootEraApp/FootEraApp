@@ -230,9 +230,6 @@ async function main() {
     assert.equal(reservas[0].provisionamento.id, reservas[1].provisionamento.id);
     pass("Reserva de provisionamento exclusiva e idempotente");
 
-    // Testa concorrencia mantendo a primeira
-    // operacao externa em andamento.
-
     let liberarCriacao!: () => void;
     let sinalizarCriacaoIniciada!: () => void;
 
@@ -268,8 +265,6 @@ async function main() {
         gatewayConcorrente,
       );
 
-    // Registra o tratamento de rejeicao imediatamente.
-
     const primeiraObservada =
       Promise.allSettled([
         primeiraOperacao,
@@ -285,9 +280,6 @@ async function main() {
           );
         }),
       ]);
-
-      // A primeira operacao ainda esta criando
-      // os recursos externos.
 
       const segundaOperacao =
         await Promise.allSettled([
@@ -401,7 +393,6 @@ async function main() {
     await assert.rejects(() => reservar(aulaId), erroEsperado("LIVE_SESSAO_OCUPADA"));
     pass("Nova sessao bloqueada antes da revogacao");
 
-    // Simula uma reserva de worker abandonada. O canal pertence somente a esta geração.
     await prisma.liveIvsProvisionamento.update({
       where: { id: provisionamento.id },
       data: {
@@ -431,7 +422,6 @@ async function main() {
     assert.equal((await prisma.liveTransmissaoSessao.findUniqueOrThrow({ where: { id: nova.sessaoId } })).status, "ATIVA");
     pass("Nova geracao usa canal distinto e worker antigo e ignorado");
 
-    // Encerramento durante a criação: nenhum segredo deve retornar.
     const aulaTardia = await criarFixture();
     const tardia = await reservar(aulaTardia);
     await assert.rejects(() => provisionarTransmissaoIvs(tardia, {
@@ -446,7 +436,6 @@ async function main() {
     assert.equal((await prisma.aulaAoVivo.findUniqueOrThrow({ where: { id: aulaTardia } })).ivsChannelArn, null);
     pass("Perda de autorizacao durante criacao impede entrega e preserva ARNs");
 
-    // Resposta perdida: não repetir a criação nem declarar que o canal inexiste.
     const aulaIncerta = await criarFixture();
     const incerta = await reservar(aulaIncerta);
     let chamadasIncerta = 0;
@@ -470,9 +459,6 @@ async function main() {
   provisionamentoId:
     registroIncerto.id,
 };
-
-// Simula o prazo da operacao anterior
-// ja encerrado.
 
 await prisma.liveIvsProvisionamento.update({
   where: {
@@ -562,9 +548,6 @@ pass(
   "Reconciliacao respeita prazo antes de consultar novamente"
 );
 
-// Antecipar novamente o prazo apenas
-// para continuar os testes da fixture.
-
 await prisma.liveIvsProvisionamento.update({
   where: {
     id: registroIncerto.id,
@@ -612,8 +595,6 @@ assert.equal(
 pass(
   "Ausencia de canal nao confirma revogacao"
 );
-
-// Antecipar apenas o prazo da fixture QA.
 
 await prisma.liveIvsProvisionamento.update({
   where: {
@@ -736,7 +717,6 @@ const recuperacao =
     "Nova sessao permitida apos reconciliacao e revogacao"
   );
 
-    // Simula queda após aquisição, antes de receber resposta externa.
     const aulaQueda = await criarFixture();
     const queda = await reservar(aulaQueda);
     const registroQueda = (await reservarProvisionamentoIvs(queda)).provisionamento;
@@ -757,9 +737,7 @@ const recuperacao =
     assert.equal((await prisma.liveIvsProvisionamento.findUniqueOrThrow({ where: { id: registroSemCriacao.id } })).status, "REVOGADO");
     assert.equal((await prisma.liveTransmissaoSessao.findUniqueOrThrow({ where: { id: semCriacao.sessaoId } })).status, "REVOGADA");
     pass("Reserva cancelada antes da criacao e liberada sem AWS");
-    // Sessao encerrada antes de registrar
-    // qualquer provisionamento IVS.
-
+    
     const aulaSemProvisionamento =
       await criarFixture();
 
@@ -827,10 +805,6 @@ const recuperacao =
     pass(
       "Nova reserva permitida apos liberar sessao sem recursos"
     );
-
-    // ======================================================
-    // RECONCILIACAO DE CANAL SEM CHAVE IDENTIFICADA
-    // ======================================================
 
     const aulaSemChave =
       await criarFixture();
@@ -918,9 +892,6 @@ const recuperacao =
       "Canal sem chave identificada pode ser encaminhado para revogacao"
     );
 
-    // Uma revogacao sem confirmacao
-    // da ausencia de chaves precisa falhar.
-
     const revogacaoInsegura =
       await revogarProvisionamentoIvs(
         alvoSemChave,
@@ -949,8 +920,6 @@ const recuperacao =
           new Date(Date.now() - 1000),
       },
     });
-
-    // Simular que ainda existe uma chave.
 
     const revogacaoComChave =
       await revogarProvisionamentoIvs(
@@ -1082,10 +1051,6 @@ const recuperacao =
       "Nova sessao permitida apos revogacao segura de canal sem chave"
     );
 
-    // ======================================================
-    // RETOMADA DE LIVE COM GRAVACAO ATIVA
-    // ======================================================
-
     const flagsRetomada = [
       "ENABLE_LIVE_REPLAY_MULTIGERACAO",
       "ENABLE_REPLAY_PRIVADO",
@@ -1146,7 +1111,6 @@ const recuperacao =
         "Primeira geracao gravada possui configuracao persistida"
       );
 
-      // Simula aula iniciada.
       await prisma.aulaAoVivo.update({
         where: {
           id: aulaGravada,
@@ -1219,14 +1183,10 @@ const recuperacao =
         "Retomada gravada permanece bloqueada com flags desativadas"
       );
 
-      // Ativar somente as regras internas
-      // neste processo de teste.
       for (const flag of flagsRetomada) {
         process.env[flag] = "true";
       }
 
-      // Cada uma das protecoes deve ser
-      // obrigatoria individualmente.
       for (const flag of flagsRetomada) {
         process.env[flag] = "false";
 
@@ -1248,7 +1208,6 @@ const recuperacao =
         );
       }
 
-      // Todas as protecoes habilitadas.
       await provisionarTransmissaoIvs(
         segundaSessao,
         gatewayGravado,

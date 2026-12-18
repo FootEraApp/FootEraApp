@@ -1,0 +1,28 @@
+﻿
+
+FullName : C:\dev\FootEraApp-app\server\scripts\simularRenovacaoBilling.ts
+
+FullName : C:\dev\FootEraApp-app\server\scripts\testBilling.ts
+
+FullName : C:\dev\FootEraApp-app\server\scripts\testBillingSchedulerFinalQa
+           .ts
+
+FullName : C:\dev\FootEraApp-app\server\services\billingCompensacaoEventoCo
+           nsultaListaQaService.ts
+
+FullName : C:\dev\FootEraApp-app\server\services\billingCompensacaoEventoCo
+           nsultaRecuperacaoQaService.ts
+
+FullName : C:\dev\FootEraApp-app\server\services\billingCompensacaoEventoRe
+           spostaExternaQaService.ts
+
+FullName : C:\dev\FootEraApp-app\server\services\billingCompensacaoEventoTe
+           ntativaQaService.ts
+
+FullName : C:\dev\FootEraApp-app\server\services\billingCompensacaoEventoVi
+           nculoListaQaService.ts
+
+FullName : C:\dev\FootEraApp-app\testar-concorrencia-live-qa.ps1
+
+
+

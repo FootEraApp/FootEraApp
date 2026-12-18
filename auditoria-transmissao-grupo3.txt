@@ -1,0 +1,18 @@
+﻿server/controllers/aulasAoVivoController.ts:907:  await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:1104:        await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:1134:        await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:1214:        await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:1315:          return tx.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:1801:      const alterada = await tx.aulaAoVivo.updateMany({
+server/controllers/aulasAoVivoController.ts:2097:        return tx.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:2320:      const aulaAtualizada = await tx.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:2603:          await tx.aulaAoVivo.updateMany({
+server/controllers/aulasAoVivoController.ts:2992:    await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:3079:    await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:4566:      await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:4725:      await prisma.aulaAoVivo.update({
+server/controllers/aulasAoVivoController.ts:4819:    await prisma.aulaAoVivo.update({
+server/controllers/eventosController.ts:1460:        const resultado = await tx.aulaAoVivo.updateMany({
+server/controllers/eventosController.ts:1603:          await tx.aulaAoVivo.updateMany({
+server/controllers/metodologiasController.ts:1006:    aula = await tx.aulaAoVivo.update({
+server/controllers/metodologiasController.ts:1048:      aula = await tx.aulaAoVivo.update({

@@ -281,8 +281,6 @@ async function main() {
           : "CONFIRMADA"
       );
 
-      // Os dados financeiros originais
-      // devem permanecer no histórico.
       assert.equal(
         Number(venda.valorBruto),
         25
@@ -439,8 +437,6 @@ async function main() {
               `;
             }
 
-            // Simula uma inconsistência financeira
-            // exclusivamente dentro desta transação.
             await tx.creatorVenda.update({
               where: {
                 id: fixture.vendaId,
@@ -466,7 +462,6 @@ async function main() {
 
             assert.equal(permitido, false);
 
-            // Desfaz obrigatoriamente a alteração simulada.
             throw new Error(
               "QA_ROLLBACK_CREATOR_ARQUIVAMENTO"
             );

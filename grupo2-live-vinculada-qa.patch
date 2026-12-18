@@ -1,0 +1,240 @@
+diff --git a/server/services/eventoCancelamentoFinanceiroService.ts b/server/services/eventoCancelamentoFinanceiroService.ts
+--- a/server/services/eventoCancelamentoFinanceiroService.ts
++++ b/server/services/eventoCancelamentoFinanceiroService.ts
+@@ -249,7 +249,7 @@
+         if (
+         acessos.some(
+             acesso =>
+-            acesso.origem === "PAGAMENTO" ||
++            acesso.origem !== "GRATUITO" ||
+             Number(acesso.valorPago ?? 0) !== 0
+         )
+         ) {
+@@ -298,7 +298,8 @@
+         if (
+         inscricoes.some(
+             inscricao =>
+-            inscricao.status === "PRESENCA"
++            inscricao.status === "PRESENCA_OK" ||
++            inscricao.status === "FALTOU"
+         )
+         ) {
+         throw new Error(
+diff --git a/server/services/eventoArquivamentoService.ts b/server/services/eventoArquivamentoService.ts
+--- a/server/services/eventoArquivamentoService.ts
++++ b/server/services/eventoArquivamentoService.ts
+@@ -348,7 +348,12 @@
+             await tx.aulaAoVivoAcesso.count({
+               where: {
+                 aulaAoVivoId: aula.id,
+-                ...(financeiroResolvidoQa ? { status: { not: "REVOGADO" } } : {}),
++                ...(financeiroResolvidoQa
++                  ? { status: { not: "REVOGADO" } }
++                  : !possuiHistoricoFinanceiro && aula.status === "CANCELADA" &&
++                    !aula.iniciouEm && !aula.acessoPago && Number(aula.precoAcesso ?? 0) === 0
++                    ? { NOT: { status: "REVOGADO", origem: "GRATUITO", OR: [{ valorPago: null }, { valorPago: 0 }] } }
++                    : {}),
+               },
+             });
+ 
+diff --git a/server/services/billingCancelamentoLiveVinculadaService.ts b/server/services/billingCancelamentoLiveVinculadaService.ts
+new file mode 100644
+--- /dev/null
++++ b/server/services/billingCancelamentoLiveVinculadaService.ts
+@@ -0,0 +1,35 @@
++import type { Prisma } from "@prisma/client";
++
++export async function validarLiveVinculadaCancelamentoTx(
++  tx: Prisma.TransactionClient,
++  aulaAoVivoId: string,
++  usuarioId: string,
++  fase: "REGISTRO" | "PENDENTE" | "CONFIRMADO",
++) {
++  const vinculo = await tx.evento.findUnique({ where: { aulaAoVivoId }, select: { id: true } });
++  if (!vinculo) return null;
++  await tx.$queryRaw`SELECT "id" FROM "Evento" WHERE "id" = ${vinculo.id} FOR UPDATE NOWAIT`;
++  const evento = await tx.evento.findUniqueOrThrow({ where: { id: vinculo.id } });
++  if (evento.aulaAoVivoId !== aulaAoVivoId || evento.tipo !== "AULA_AO_VIVO" ||
++      evento.status !== (fase === "REGISTRO" ? "ABERTO" : "CANCELADO") ||
++      (fase !== "CONFIRMADO" && evento.arquivadoEm !== null)) {
++    throw new Error("BILLING_CANCELAMENTO_LIVE_VINCULADA_REQUER_ANALISE");
++  }
++  const pagamentosEvento = await tx.pagamento.count({ where: { plano: `EVENTO:${evento.id}` } });
++  const beneficiosEvento = await tx.pagamentoBeneficio.count({ where: { tipo: "EVENTO", recursoId: evento.id } });
++  if (pagamentosEvento || beneficiosEvento) {
++    throw new Error("BILLING_CANCELAMENTO_LIVE_VINCULADA_REQUER_ANALISE");
++  }
++  const inscricao = await tx.inscricaoEvento.findUnique({
++    where: { eventoId_usuarioId: { eventoId: evento.id, usuarioId } },
++  });
++  if (inscricao && (inscricao.convidadoPorId !== null ||
++      (fase === "CONFIRMADO" ? inscricao.status !== "CANCELADA" :
++       !["CONFIRMADA", "CANCELADA"].some(status => status === inscricao.status)))) {
++    throw new Error("BILLING_CANCELAMENTO_INSCRICAO_INCONSISTENTE");
++  }
++  return { eventoId: evento.id, inscricao };
++}
+diff --git a/server/services/billingCancelamentoRecursoService.ts b/server/services/billingCancelamentoRecursoService.ts
+--- a/server/services/billingCancelamentoRecursoService.ts
++++ b/server/services/billingCancelamentoRecursoService.ts
+@@ -1,4 +1,5 @@
+ import { Prisma } from "@prisma/client";
++import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
+ import {
+   consultarHistoricoFinanceiroRecurso,
+ } from "./eventoProtecaoFinanceiraService.js";
+@@ -183,8 +184,8 @@
+   if (
+     eventoId &&
+     aulaAoVivoId &&
+-    pagamentos.some(
+-      pg => pg.status === "APROVADO"
++    historico.pagamentosRelacionados.some(
++      pg => pg.plano === `EVENTO:${eventoId}`
+     )
+   ) {
+     throw new Error(
+@@ -325,6 +326,7 @@
+     }
+ 
+     if (live) {
++      await validarLiveVinculadaCancelamentoTx(tx, recursoId, pg.usuarioId, "REGISTRO");
+       const acesso =
+         await tx.aulaAoVivoAcesso.findUnique({
+           where: {
+diff --git a/server/services/billingCancelamentoRecursoElegibilidadeService.ts b/server/services/billingCancelamentoRecursoElegibilidadeService.ts
+--- a/server/services/billingCancelamentoRecursoElegibilidadeService.ts
++++ b/server/services/billingCancelamentoRecursoElegibilidadeService.ts
+@@ -1,4 +1,5 @@
+ import { Prisma } from "@prisma/client";
++import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
+ 
+ export async function obterBaseCancelamentoEstornoTx(
+   tx: Prisma.TransactionClient,
+@@ -93,22 +94,7 @@
+   }
+ 
+   if (live) {
+-    const vinculo =
+-      await tx.evento.findUnique({
+-        where: {
+-          aulaAoVivoId: recursoId,
+-        },
+-
+-        select: {
+-          id: true,
+-        },
+-      });
+-
+-    if (vinculo) {
+-      throw new Error(
+-        "BILLING_CANCELAMENTO_LIVE_VINCULADA_REQUER_ANALISE"
+-      );
+-    }
++    await validarLiveVinculadaCancelamentoTx(tx, recursoId, pg.usuarioId, "PENDENTE");
+ 
+     await tx.$queryRaw`
+       SELECT "id"
+diff --git a/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts b/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts
+--- a/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts
++++ b/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts
+@@ -6,6 +6,7 @@
+   prisma,
+ } from "../prisma.js";
+ 
++import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
+ import { avaliarListaEstornosCompensacaoEvento } from "./billingCompensacaoEventoListaEstornosService.js";
+ import type { EstornoMercadoPago } from "./billingConciliacaoMercadoPagoService.js";
+ 
+@@ -215,24 +216,12 @@
+         throw new Error("QA_CANCELAMENTO_DADOS_INVALIDOS");
+       }
+ 
++      const vinculo = live
++        ? await validarLiveVinculadaCancelamentoTx(tx, recursoId, pg.usuarioId,
++            obrigacao.status === "ESTORNO_CONFIRMADO" ? "CONFIRMADO" : "PENDENTE")
++        : null;
++
+       if (live) {
+-        const eventoVinculado =
+-          await tx.evento.findUnique({
+-            where: {
+-              aulaAoVivoId: recursoId,
+-            },
+-
+-            select: {
+-              id: true,
+-            },
+-          });
+-
+-        if (eventoVinculado) {
+-          throw new Error(
+-            "QA_CANCELAMENTO_LIVE_VINCULADA"
+-          );
+-        }
+-
+         await tx.$queryRaw`
+           SELECT "id"
+           FROM "AulaAoVivo"
+@@ -512,6 +501,14 @@
+         }
+       }
+ 
++      if (vinculo?.inscricao?.status === "CONFIRMADA") {
++        const alterada = await tx.inscricaoEvento.updateMany({
++          where: { id: vinculo.inscricao.id, status: "CONFIRMADA", convidadoPorId: null },
++          data: { status: "CANCELADA" },
++        });
++        if (alterada.count !== 1) throw new Error("QA_CANCELAMENTO_INSCRICAO_CONFLITO");
++      }
++
+       const revogado =
+         await tx.pagamentoBeneficio.updateMany({
+           where: {
+diff --git a/server/services/eventoArquivamentoFinanceiroQaService.ts b/server/services/eventoArquivamentoFinanceiroQaService.ts
+--- a/server/services/eventoArquivamentoFinanceiroQaService.ts
++++ b/server/services/eventoArquivamentoFinanceiroQaService.ts
+@@ -21,7 +21,7 @@
+   if (banco[0]?.nome !== "footera_billing_qa") return false;
+ 
+-  if (Boolean(args.eventoId) === Boolean(args.aulaAoVivoId)) return false;
++  if (!args.eventoId && !args.aulaAoVivoId) return false;
+   const live = args.aulaAoVivoId !== null;
+   const recursoId = args.aulaAoVivoId ?? args.eventoId!;
+   const tipo = live ? "AULA_AO_VIVO" : "EVENTO";
+@@ -29,7 +29,9 @@
+   if (live) {
+     const aula = await tx.aulaAoVivo.findUnique({where:{id:recursoId}});
+     const vinculo = await tx.evento.findUnique({where:{aulaAoVivoId:recursoId}});
+-    if (!aula || aula.status !== "CANCELADA" || aula.iniciouEm || vinculo) return false;
++    if (!aula || aula.status !== "CANCELADA" || aula.iniciouEm ||
++        (vinculo?.id ?? null) !== args.eventoId ||
++        (vinculo && (vinculo.status !== "CANCELADO" || vinculo.tipo !== "AULA_AO_VIVO"))) return false;
+   } else {
+     const evento = await tx.evento.findUnique({where:{id:recursoId}});
+     if (!evento || evento.status !== "CANCELADO" || evento.aulaAoVivoId) return false;
+@@ -73,7 +75,7 @@
+         b.itemKey !== plano || b.usuarioId !== pg.usuarioId || !b.revogadoEm ||
+         b.motivoRevogacao !== "CANCELAMENTO_RECURSO_QA_SIMULADO" ||
+         !c || c.status !== "ESTORNO_CONFIRMADO" || !c.resolvidoEm ||
+-        c.eventoId !== args.eventoId || c.aulaAoVivoId !== args.aulaAoVivoId ||
++        c.eventoId !== (live ? null : args.eventoId) || c.aulaAoVivoId !== args.aulaAoVivoId ||
+         c.usuarioId !== pg.usuarioId || c.motivo !== (live ? "BILLING_LIVE_CANCELLED" : "BILLING_EVENT_CANCELLED") ||
+         c.providerRef !== pg.providerRef || c.moeda !== pg.moeda || !c.valor.equals(pg.valor) ||
+         !a || a.status !== "CONSUMIDA" || !a.consumidoEm || !a.aprovadoEm ||
+@@ -96,8 +98,13 @@
+   }
+   if (live) {
+     const acessos = await tx.aulaAoVivoAcesso.findMany({where:{aulaAoVivoId:recursoId}});
+-    return acessos.length === compradores.size && acessos.every(a =>
+-      compradores.has(a.usuarioId) && a.status === "REVOGADO" && a.origem === "PAGAMENTO");
++    if (acessos.length !== compradores.size || !acessos.every(a =>
++      compradores.has(a.usuarioId) && a.status === "REVOGADO" && a.origem === "PAGAMENTO")) return false;
++    if (args.eventoId) {
++      const inscricoes = await tx.inscricaoEvento.findMany({where:{eventoId:args.eventoId}});
++      if (!inscricoes.every(i => compradores.has(i.usuarioId) && i.status === "CANCELADA" && i.convidadoPorId === null)) return false;
++    }
++    return true;
+   }
+   const inscricoes = await tx.inscricaoEvento.findMany({where:{eventoId:recursoId}});
+   return inscricoes.length === compradores.size && inscricoes.every(i =>

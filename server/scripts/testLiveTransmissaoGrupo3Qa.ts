@@ -656,8 +656,7 @@ async function main() {
             proximaTentativaEm: null,
         },
         });
-    // Simula sessao com versao de autenticacao antiga.
-    // Nao modifica o usuario real.
+        
     await prisma.liveTransmissaoSessao.update({
       where: {
         id: sessao.sessaoId,
@@ -716,8 +715,6 @@ async function main() {
       recursosQa.streamKeyArn,
     );
 
-    // Teste do worker persistido com falha simulada.
-
     const parametrosWorker = {
     aulaId,
     sessaoId: sessao.sessaoId,
@@ -766,8 +763,6 @@ async function main() {
 
     pass("Falha do worker preserva revogacao pendente");
 
-    // Nova reserva continua bloqueada.
-
     await assert.rejects(
     () => reservarSessaoTransmissao({
         aulaId,
@@ -779,8 +774,6 @@ async function main() {
     );
 
     pass("Falha externa nao libera nova sessao");
-
-    // Verifica o agendamento da nova tentativa.
 
     const chamadasAntesDaEspera =
     chamadasWorker.length;
@@ -803,9 +796,6 @@ async function main() {
 
     pass("Worker respeita prazo de nova tentativa");
 
-    // Antecipa o prazo exclusivamente na fixture QA,
-    // sem precisar esperar cinco segundos.
-
     await prisma.liveTransmissaoSessao.update({
     where: {
         id: sessao.sessaoId,
@@ -818,10 +808,7 @@ async function main() {
     });
 
     falharStopQa = false;
-
     chamadasWorker.length = 0;
-
-    // Dois workers tentam adquirir a mesma operacao.
 
     const resultadosWorkers =
     await Promise.all([
@@ -921,8 +908,6 @@ async function main() {
 
     pass("Worker preserva canal e remove chave revogada");
 
-    // Repeticao nao deve executar o gateway novamente.
-
     const chamadasAntesRepeticao =
     chamadasWorker.length;
 
@@ -998,8 +983,6 @@ async function main() {
     const revisaoAntiga =
     await revisarAutorizacaoSessaoTransmissao({
         aulaId,
-
-        // ID da sessao anterior, ja substituida.
         sessaoId: sessao.sessaoId,
     });
 
@@ -1034,8 +1017,6 @@ async function main() {
     await processarRevogacaoTransmissaoQa(
         {
         aulaId,
-
-        // Sessao antiga, ja substituida.
         sessaoId: sessao.sessaoId,
         },
         gatewayQa,
@@ -1140,7 +1121,6 @@ async function main() {
     },
     );
 
-    // O monitor precisa detectar a expiracao antes da renovacao.
     const revisaoExpirada =
       await revisarAutorizacaoSessaoTransmissao({
         aulaId,
@@ -1207,9 +1187,6 @@ async function main() {
 
     pass("Solicitacao repetida de revogacao e idempotente");
 
-    // Concluir a revogacao da segunda sessao
-    // utilizando outro gateway exclusivamente QA.
-
     const gatewayNovaChave:
     GatewayRevogacaoIvs = {
 
@@ -1254,9 +1231,6 @@ async function main() {
     );
 
     pass("Worker revoga segunda chave da fixture");
-
-    // Criar uma terceira reserva sem provisionar
-    // uma nova chave ficticia.
 
     const terceiraSessao =
     await reservarSessaoTransmissao({

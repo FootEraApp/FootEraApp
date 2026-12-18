@@ -69,7 +69,6 @@ export async function processarRevogacaoTransmissaoQa(
 
   const reservaId = randomUUID();
 
-  // Etapa 1: adquirir a operacao no banco.
   const reserva =
     await executarTransacaoAutorizacao(
       async tx => {
@@ -129,31 +128,21 @@ export async function processarRevogacaoTransmissaoQa(
           return null;
         }
 
-        // Esta implementacao aceita somente
-        // fixtures ficticias do Grupo 3.
-
         if (
           aula.titulo !==
             `[QA-GRUPO3] Sessao ${aula.id}` ||
-
           aula.streamKey !== null ||
-
           aula.acessoPago ||
-
           aula.gravacaoAtiva ||
-
           sessao.ivsChannelArn !==
             aula.ivsChannelArn ||
-
           sessao.ivsStreamKeyArn !==
             aula.ivsStreamKeyArn ||
-
           (
             sessao.ivsChannelArn !== null &&
             sessao.ivsChannelArn !==
               `QA-CHANNEL-${aula.id}`
           ) ||
-
           (
             sessao.ivsStreamKeyArn !== null &&
             ![
@@ -243,9 +232,6 @@ export async function processarRevogacaoTransmissaoQa(
         gateway,
         );
     } else if (reserva.channelArn) {
-        // Fixture QA com canal preservado,
-        // mas sem uma nova chave provisionada.
-
         await gateway.interromperStream(
         reserva.channelArn,
         );
@@ -295,8 +281,6 @@ export async function processarRevogacaoTransmissaoQa(
       ignorada: false,
     };
   }
-
-  // Etapa 3: confirmar a operacao no PostgreSQL.
 
   return executarTransacaoAutorizacao(
     async tx => {

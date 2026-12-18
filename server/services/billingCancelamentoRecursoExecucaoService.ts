@@ -25,7 +25,6 @@ import {
 import { validarBancoReal } from "./billingCancelamentoRecursoAmbienteService.js";
 import { transportarCancelamentoUmaVez } from "./billingCancelamentoRecursoTransporteService.js";
 
-// Tanto GET quanto POST recusam redirecionamentos.
 const fetchSemRedirecionamento: typeof fetch = (input, init) =>
   fetch(input, { ...init, redirect: "error" });
 
@@ -156,7 +155,6 @@ function contextoReal(envio: boolean): ContextoCancelamento {
   return ctx;
 }
 
-// O transporte QA é construído aqui; não aceita fetch, token ou URL fornecidos por chamadores.
 type CenarioQa = "TIMEOUT" | "APROVADO" | "REEMBOLSADO" | "PARCIAL";
 async function contextoQa(pagamentoId: string, cenario: CenarioQa, falhar = false) {
   validarAmbienteQaIntegrado();
@@ -286,8 +284,6 @@ async function obterAutorizacaoRealTx(
   return { autorizacao, agora };
 }
 
-// Apenas validações locais. A identidade externa e a lista de estornos
-// são consultadas novamente no executor antes de adquirir a tentativa.
 async function validarPreflightCancelamento(pagamentoId: string, executorId: string, ctx: ContextoCancelamento) {
   validarContexto(ctx, true);
   validarPagamentoId(pagamentoId);
@@ -387,7 +383,6 @@ async function executarCancelamento(
     estornos
   );
 
-  // Aquisição financeira atômica.
   const tentativa =
     await prisma.$transaction(
       async tx => {
@@ -734,8 +729,6 @@ async function consultarResultadoCancelamento(
   };
 }
 
-// Consulta o provedor internamente: nenhum dado de estorno vem do cliente HTTP.
-// Esta função nunca envia POST, inclusive em caso de timeout ou repetição.
 async function finalizarCancelamentoConciliado(
   pagamentoId: string,
   executorId: string,
@@ -893,8 +886,6 @@ export async function consultarResultadoCancelamentoReal(pagamentoId: string, ex
 export async function finalizarCancelamentoRealConciliado(pagamentoId: string, executorId: string) {
   return finalizarCancelamentoConciliado(pagamentoId, executorId, contextoReal(false));
 }
-
-// Exclusivo de scripts QA. Não registrar estas funções em rotas.
 export async function executarCancelamentoIntegradoQa(pagamentoId: string, executorId: string, confirmacao: string, cenario: "TIMEOUT" | "APROVADO") {
   if (!["TIMEOUT", "APROVADO"].includes(cenario)) throw new Error("QA_CENARIO_INVALIDO");
   const ctx = await contextoQa(pagamentoId, cenario);

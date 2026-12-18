@@ -80,9 +80,6 @@ async function confirmarAmbienteQa() {
 async function main() {
   await confirmarAmbienteQa();
 
-  // Chave exclusiva deste processo QA.
-  // Não utiliza a chave de desenvolvimento
-  // nem a chave de produção.
   process.env.JWT_SECRET =
     randomBytes(48).toString("hex");
 
@@ -212,8 +209,6 @@ async function main() {
     process.env.ENABLE_REPLAY_PRIVADO =
       "true";
 
-    // Importar as rotas somente
-    // após verificar o ambiente QA.
     const {
       default: learningEventosRoutes,
     } = await import(
@@ -324,8 +319,6 @@ async function main() {
       try {
         json = JSON.parse(texto);
       } catch {
-        // Algumas respostas podem
-        // possuir conteúdo não JSON.
       }
 
       return {
@@ -1300,10 +1293,6 @@ async function main() {
       "Conclusao abaixo de 90 por cento recusada"
     );
 
-    // Simular cobertura anteriormente
-    // registrada pelo servidor.
-    // Esta alteração pertence somente
-    // à fixture exclusiva do QA.
     await prisma.aulaAoVivoProgressoVideo.update({
       where: {
         aulaAoVivoId_usuarioId: {
@@ -1626,10 +1615,6 @@ async function main() {
     "Cobertura superior a 90 por cento do replay completo permite conclusao"
     );
 
-    // ======================================================
-    // RETOMADA DO REPLAY APOS CONCLUSAO
-    // ======================================================
-
     const progressoAntesRetomada =
       await requisicao(
         `${rotaMultiparte}/progresso-video`,
@@ -1647,7 +1632,6 @@ async function main() {
       true,
     );
 
-    // Reiniciar sem apagar a conclusao anterior.
     await requisicao(
       `${rotaMultiparte}/progresso-video`,
       200,
@@ -1692,7 +1676,6 @@ async function main() {
       "Reiniciar replay preserva conclusao e cobertura"
     );
 
-    // Salvar uma nova posicao na primeira parte.
     await requisicao(
       `${rotaMultiparte}/progresso-video`,
       200,
@@ -1731,7 +1714,6 @@ async function main() {
       "Replay concluido permite retomar primeira parte"
     );
 
-    // Salvar uma nova posicao na segunda parte.
     const capturaSegundaParte =
       new Date().toISOString();
 
@@ -1787,8 +1769,6 @@ async function main() {
       "Retomada preserva cobertura e data da conclusao original"
     );
 
-    // Uma requisicao atrasada nao pode sobrescrever
-    // a posicao mais recente.
     const salvamentoAtrasado =
       await requisicao(
         `${rotaMultiparte}/progresso-video`,

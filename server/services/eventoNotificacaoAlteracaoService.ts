@@ -16,17 +16,13 @@ type DadosEvento =
 type Params = {
   eventoId?: string | null;
   aulaId?: string | null;
-
   actorId: string;
-
   titulo: string;
   organizador: string;
-
   anterior: DadosEvento;
   atual: DadosEvento;
 };
 
-// Regra compartilhada: alterações, lembretes e início da live.
 export async function listarDestinatariosNotificacaoEventoTx(
   tx: Prisma.TransactionClient,
   params: Pick<Params, "eventoId" | "aulaId"> & {
@@ -427,13 +423,9 @@ export async function listarDestinatariosNotificacaoEventoTx(
     await tx.pagamento.findMany({
         where: {
         status: "APROVADO",
-
         reembolsadoEm: null,
-
         canceladoEm: null,
-
         OR: [
-            // Compras com benefício financeiro válido.
             {
             beneficios: {
                 some: {
@@ -443,9 +435,6 @@ export async function listarDestinatariosNotificacaoEventoTx(
                 },
             },
             },
-
-            // Compatibilidade com compras diretas
-            // antigas que ainda não possuem benefício.
             {
             plano: {
                 in: planos,

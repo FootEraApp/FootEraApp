@@ -1,0 +1,1045 @@
+diff --git a/server/routes/adminBilling.ts b/server/routes/adminBilling.ts
+index 1cd7a57..b85991e 100644
+--- a/server/routes/adminBilling.ts
++++ b/server/routes/adminBilling.ts
+@@ -61,6 +61,20 @@ router.get(
+         operadorFinanceiroId(req)
+       );
+ 
++      const cancelamento = await prisma.billingCancelamentoRecurso.findUnique({
++        where: { pagamentoId }, select: { id: true },
++      });
++      if (cancelamento) {
++        const previa = await consultarPreviaEstornoOperacional(pagamentoId, operadorFinanceiroId(req));
++        await auditFinanceiroObrigatorio(req, {
++          acao: "BILLING_ESTORNO_CONSULTA_ADMIN",
++          entidadeId: pagamentoId,
++          descricao: "Consulta administrativa do estado do cancelamento.",
++          meta: { tipoFluxoFinanceiro: previa.tipoFluxoFinanceiro },
++        });
++        return res.json({ ok: true, ...previa, podeExecutarNovoEstorno: false, operacaoExecutada: false });
++      }
++
+       const compensacao =
+         await prisma.billingCompensacaoEvento.findUnique({
+           where: { pagamentoId },
+@@ -206,6 +220,8 @@ function statusErroOperacional(
+     case "BILLING_CONFIRMACAO_EXPLICITA_INVALIDA":
+       return 400;
+ 
++    case "BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE":
++    case "BILLING_OPERACIONAL_FLUXO_AUSENTE":
+     case "BILLING_OPERACIONAL_PAGAMENTO_AUSENTE":
+       return 404;
+ 
+@@ -219,6 +235,16 @@ function statusErroOperacional(
+     case "BILLING_AUTORIZACAO_DADOS_FINANCEIROS_DIVERGENTES":
+       return 403;
+ 
++    case "BILLING_ESTORNO_FLUXOS_CONFLITANTES":
++    case "BILLING_CANCELAMENTO_NAO_ELEGIVEL":
++    case "BILLING_CANCELAMENTO_AUTORIZACAO_EXPIRADA":
++    case "BILLING_CANCELAMENTO_TENTATIVA_INVALIDA":
++    case "BILLING_CANCELAMENTO_ESTORNO_ANTERIOR_REQUER_ANALISE":
++      return 409;
++
++    case "BILLING_CANCELAMENTO_AUTORIZACAO_INVALIDA":
++      return 403;
++
+     case "BILLING_EXECUCAO_OPERACIONAL_DESABILITADA":
+     case "BILLING_CONCILIACAO_OPERACIONAL_INDISPONIVEL":
+       return 503;
+diff --git a/server/scripts/testBillingCancelamentoTransporteQa.ts b/server/scripts/testBillingCancelamentoTransporteQa.ts
+new file mode 100644
+index 0000000..dfb5250
+--- /dev/null
++++ b/server/scripts/testBillingCancelamentoTransporteQa.ts
+@@ -0,0 +1,58 @@
++import assert from "node:assert/strict";
++import { transportarCancelamentoUmaVez } from "../services/billingCancelamentoRecursoTransporteService.js";
++
++const args = { providerRef: "1234567890", chaveIdempotencia: "footera-cancelamento-refund-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", valorEsperado: "25.00", token: "TOKEN_FICTICIO_SEM_VALIDADE" };
++const ok = { id: "9876543210", payment_id: args.providerRef, amount: 25, status: "approved" };
++let total = 0;
++async function main() {
++  const casos: Array<{ nome: string; responder: () => Response | Promise<Response>; ref: string | null; http: number | null; recebido: boolean }> = [
++    { nome: "Resposta aprovada ainda exige GET de conciliacao", responder: () => Response.json(ok), ref: ok.id, http: 200, recebido: true },
++    { nome: "Resposta pendente nao finaliza", responder: () => Response.json({ ...ok, status: "pending" }), ref: ok.id, http: 200, recebido: true },
++    { nome: "Timeout sem reenvio", responder: () => { throw new DOMException("timeout", "TimeoutError"); }, ref: null, http: null, recebido: false },
++    { nome: "HTTP 500 sem reenvio", responder: () => new Response("erro", { status: 500 }), ref: null, http: 500, recebido: true },
++    { nome: "HTTP 409 sem reenvio", responder: () => new Response("conflito", { status: 409 }), ref: null, http: 409, recebido: true },
++    { nome: "HTTP 429 sem reenvio", responder: () => new Response("limite", { status: 429 }), ref: null, http: 429, recebido: true },
++    { nome: "JSON invalido", responder: () => new Response("{invalido"), ref: null, http: 200, recebido: true },
++    { nome: "Pagamento divergente", responder: () => Response.json({ ...ok, payment_id: "1111111111" }), ref: null, http: 200, recebido: true },
++    { nome: "Valor parcial", responder: () => Response.json({ ...ok, amount: 10 }), ref: null, http: 200, recebido: true },
++    { nome: "Valor com fracao de centavo", responder: () => Response.json({ ...ok, amount: 25.001 }), ref: null, http: 200, recebido: true },
++    { nome: "ID numerico impreciso", responder: () => Response.json({ ...ok, id: Number.MAX_SAFE_INTEGER + 1 }), ref: null, http: 200, recebido: true },
++    { nome: "Resposta sem ID", responder: () => Response.json({ ...ok, id: null }), ref: null, http: 200, recebido: true },
++  ];
++  for (const caso of casos) {
++    let chamadas = 0;
++    const requisicoes: Array<{ input: string; init?: RequestInit }> = [];
++    const mock: typeof fetch = async (input, init) => {
++      chamadas++;
++      requisicoes.push({ input: String(input), init });
++      return caso.responder();
++    };
++    const r = await transportarCancelamentoUmaVez({ ...args, fetchImpl: mock });
++    assert.equal(chamadas, 1);
++    const req = requisicoes[0];
++    assert.equal(req.input, `https://api.mercadopago.com/v1/payments/${args.providerRef}/refunds`);
++    assert.equal(req.init?.method, "POST");
++    assert.equal(req.init?.redirect, "error");
++    assert.equal(req.init?.body, "{}");
++    assert.ok(req.init?.signal);
++    assert.equal(new Headers(req.init?.headers).get("X-Idempotency-Key"), args.chaveIdempotencia);
++    assert.equal(new Headers(req.init?.headers).get("Authorization"), `Bearer ${args.token}`);
++    assert.equal(r.estornoProviderRef, caso.ref);
++    assert.equal(r.statusHttp, caso.http);
++    assert.equal(r.respostaRecebida, caso.recebido);
++    assert.equal(r.requerConciliacao, true);
++    assert.equal(r.podeReenviar, false);
++    total++; console.log(`[PASS] ${caso.nome}`);
++  }
++  let chamadas = 0;
++  const nunca: typeof fetch = async () => { chamadas++; throw new Error("MOCK_NAO_DEVERIA_SER_CHAMADO"); };
++  await assert.rejects(() => transportarCancelamentoUmaVez({ ...args, providerRef: "invalido", fetchImpl: nunca }), /BILLING_CANCELAMENTO_TRANSPORTE_ARGUMENTOS_INVALIDOS/);
++  await assert.rejects(() => transportarCancelamentoUmaVez({ ...args, chaveIdempotencia: "curta", fetchImpl: nunca }), /BILLING_CANCELAMENTO_TRANSPORTE_ARGUMENTOS_INVALIDOS/);
++  await assert.rejects(() => transportarCancelamentoUmaVez({ ...args, valorEsperado: "0.00", fetchImpl: nunca }), /BILLING_CANCELAMENTO_TRANSPORTE_ARGUMENTOS_INVALIDOS/);
++  assert.equal(chamadas, 0);
++  total++; console.log("[PASS] Argumentos invalidos nao geram POST");
++  console.log(`TOTAL APROVADO: ${total}`);
++}
++main().catch(e => { console.error(e); process.exitCode = 1; });
+diff --git a/server/services/billingCancelamentoRecursoAmbienteService.ts b/server/services/billingCancelamentoRecursoAmbienteService.ts
+new file mode 100644
+index 0000000..ea0576c
+--- /dev/null
++++ b/server/services/billingCancelamentoRecursoAmbienteService.ts
+@@ -0,0 +1,77 @@
++import type { Prisma } from "@prisma/client";
++
++export async function validarBancoReal(
++  tx: Prisma.TransactionClient,
++): Promise<void> {
++  if (process.env.NODE_ENV !== "production" ||
++      process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
++      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true") {
++    throw new Error("BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO");
++  }
++  const bancoAutorizado =
++    process.env.BILLING_CANCELAMENTO_DATABASE_REAL
++      ?.trim();
++
++  const hostAutorizado =
++    process.env.BILLING_CANCELAMENTO_DATABASE_HOST_REAL
++      ?.trim()
++      .toLowerCase();
++
++  if (
++    !bancoAutorizado ||
++    !hostAutorizado
++  ) {
++    throw new Error(
++      "BILLING_CANCELAMENTO_BANCO_REAL_NAO_CONFIGURADO"
++    );
++  }
++
++  let url: URL;
++
++  try {
++    url = new URL(
++      process.env.DATABASE_URL ?? ""
++    );
++  } catch {
++    throw new Error(
++      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++    );
++  }
++
++  const hostname =
++    url.hostname.toLowerCase();
++
++  if (
++    url.protocol !== "postgresql:" ||
++    [
++      "localhost",
++      "127.0.0.1",
++      "0.0.0.0",
++      "::1",
++      "[::1]",
++    ].includes(hostname) ||
++    hostname !== hostAutorizado ||
++    url.pathname !== `/${bancoAutorizado}` ||
++    /qa|test|teste/i.test(bancoAutorizado)
++  ) {
++    throw new Error(
++      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++    );
++  }
++
++  const bancos =
++    await tx.$queryRaw<
++      Array<{ nome: string }>
++    >`
++      SELECT current_database() AS nome
++    `;
++
++  if (
++    bancos.length !== 1 ||
++    bancos[0].nome !== bancoAutorizado
++  ) {
++    throw new Error(
++      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++    );
++  }
++}
+diff --git a/server/services/billingCancelamentoRecursoExecucaoService.ts b/server/services/billingCancelamentoRecursoExecucaoService.ts
+index f5dc466..83b25e1 100644
+--- a/server/services/billingCancelamentoRecursoExecucaoService.ts
++++ b/server/services/billingCancelamentoRecursoExecucaoService.ts
+@@ -18,6 +18,13 @@ import {
+ } from "./billingCancelamentoRecursoEvidenciaService.js";
+ import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
+ 
++import { validarBancoReal } from "./billingCancelamentoRecursoAmbienteService.js";
++import { transportarCancelamentoUmaVez } from "./billingCancelamentoRecursoTransporteService.js";
++
++const fetchSemRedirecionamento: typeof fetch = (input, init) =>
++  fetch(input, { ...init, redirect: "error" });
++
+ const OPCOES = {
+   isolationLevel:
+     Prisma.TransactionIsolationLevel.Serializable,
+@@ -47,89 +54,119 @@ function validarAmbienteReal(): string {
+   return token;
+ }
+ 
+-async function validarBancoReal(
+-  tx: Prisma.TransactionClient,
+-): Promise<void> {
+-  const bancoAutorizado =
+-    process.env.BILLING_CANCELAMENTO_DATABASE_REAL
+-      ?.trim();
+-
+-  const hostAutorizado =
+-    process.env.BILLING_CANCELAMENTO_DATABASE_HOST_REAL
+-      ?.trim()
+-      .toLowerCase();
+ 
++function validarPagamentoId(
++  pagamentoId: string,
++) {
+   if (
+-    !bancoAutorizado ||
+-    !hostAutorizado
++    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
++      pagamentoId
++    )
+   ) {
+     throw new Error(
+-      "BILLING_CANCELAMENTO_BANCO_REAL_NAO_CONFIGURADO"
++      "BILLING_CANCELAMENTO_PAGAMENTO_INVALIDO"
+     );
+   }
++}
+ 
+-  let url: URL;
++async function obterAutorizacaoRealTx(
++  tx: Prisma.TransactionClient,
++  pagamentoId: string,
++  executorId: string,
++  base: Awaited<ReturnType<typeof obterBaseCancelamentoEstornoTx>>,
++) {
++  const autorizacao =
++    await tx.billingAutorizacaoEstorno.findUnique({
++      where: {
++        pagamentoId,
++      },
++    });
+ 
+-  try {
+-    url = new URL(
+-      process.env.DATABASE_URL ?? ""
+-    );
+-  } catch {
++  if (
++    !autorizacao ||
++    autorizacao.status !== "APROVADA" ||
++    !autorizacao.aprovadoEm ||
++    !autorizacao.aprovadorId ||
++    autorizacao.solicitanteId ===
++      autorizacao.aprovadorId ||
++    autorizacao.consumidoEm !== null ||
++    autorizacao.revogadoEm !== null ||
++    !autorizacao.expiraEm ||
++    autorizacao.providerRef !== base.providerRef ||
++    autorizacao.moeda !== base.moeda ||
++    !autorizacao.valor.equals(base.valor)
++  ) {
+     throw new Error(
+-      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++      "BILLING_CANCELAMENTO_AUTORIZACAO_INVALIDA"
+     );
+   }
+ 
+-  const hostname =
+-    url.hostname.toLowerCase();
++  await validarOperadoresCancelamentoTx(
++    tx,
++    {
++      solicitanteId:
++        autorizacao.solicitanteId,
++      aprovadorId:
++        autorizacao.aprovadorId,
++      executorId,
++    },
++  );
++
++  const limiteRaw =
++    process.env.BILLING_REFUND_MAX_CENTAVOS ?? "";
++
++  const limite =
++    Number(limiteRaw);
++
++  const centavos =
++    base.valor.mul(100).toNumber();
+ 
+   if (
+-    url.protocol !== "postgresql:" ||
+-    [
+-      "localhost",
+-      "127.0.0.1",
+-      "0.0.0.0",
+-      "::1",
+-      "[::1]",
+-    ].includes(hostname) ||
+-    hostname !== hostAutorizado ||
+-    url.pathname !== `/${bancoAutorizado}` ||
+-    /qa|test|teste/i.test(bancoAutorizado)
++    !/^\d+$/.test(limiteRaw) ||
++    !Number.isSafeInteger(limite) ||
++    limite <= 0 ||
++    !Number.isSafeInteger(centavos) ||
++    centavos <= 0 ||
++    centavos > limite
+   ) {
+     throw new Error(
+-      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++      "BILLING_CANCELAMENTO_LIMITE_EXCEDIDO"
+     );
+   }
+ 
+-  const bancos =
+-    await tx.$queryRaw<
+-      Array<{ nome: string }>
+-    >`
+-      SELECT current_database() AS nome
+-    `;
++  const agora = new Date();
+ 
+   if (
+-    bancos.length !== 1 ||
+-    bancos[0].nome !== bancoAutorizado
++    autorizacao.expiraEm <= agora
+   ) {
+     throw new Error(
+-      "BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO"
++      "BILLING_CANCELAMENTO_AUTORIZACAO_EXPIRADA"
+     );
+   }
++  return { autorizacao, agora };
+ }
+ 
+-function validarPagamentoId(
+-  pagamentoId: string,
+-) {
+-  if (
+-    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+-      pagamentoId
+-    )
+-  ) {
+-    throw new Error(
+-      "BILLING_CANCELAMENTO_PAGAMENTO_INVALIDO"
+-    );
+-  }
++export async function validarPreflightCancelamentoReal(pagamentoId: string, executorId: string) {
++  validarAmbienteReal();
++  validarPagamentoId(pagamentoId);
++  await validarExecutorEstorno(executorId);
++  return prisma.$transaction(async tx => {
++    await validarBancoReal(tx);
++    const locked = await tx.$queryRaw<Array<{ id: string }>>`
++      SELECT "id" FROM "Pagamento" WHERE "id" = ${pagamentoId} FOR UPDATE
++    `;
++    if (locked.length !== 1) throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE");
++    const pg = await tx.pagamento.findUniqueOrThrow({ where: { id: pagamentoId } });
++    const meta = pg.meta;
++    if (meta && typeof meta === "object" && !Array.isArray(meta) && meta.testeCancelamentoGrupo2 === true) {
++      throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO");
++    }
++    const base = await obterBaseCancelamentoEstornoTx(tx, pagamentoId);
++    await obterAutorizacaoRealTx(tx, pagamentoId, executorId, base);
++    return { aprovado: true, somenteLocal: true };
++  }, OPCOES);
+ }
+ 
+ export async function executarCancelamentoRealControlado(
+@@ -199,13 +236,15 @@ export async function executarCancelamentoRealControlado(
+     );
+   }
+ 
++  await validarPreflightCancelamentoReal(pagamentoId, executorId);
++
+   const providerRef =
+     pagamento.providerRef;
+ 
+   const externo =
+     await consultarPagamentoMercadoPago(
+       providerRef,
+-      { token },
++      { token, fetchImpl: fetchSemRedirecionamento },
+     );
+ 
+   validarPagamentoOriginalCancelamento(
+@@ -216,7 +255,7 @@ export async function executarCancelamentoRealControlado(
+   const estornos =
+     await consultarEstornosPagamentoMercadoPago(
+       providerRef,
+-      { token },
++      { token, fetchImpl: fetchSemRedirecionamento },
+     );
+ 
+   validarAusenciaEstornosAntesEnvio(
+@@ -288,75 +327,10 @@ export async function executarCancelamentoRealControlado(
+           );
+         }
+ 
+-        const autorizacao =
+-          await tx.billingAutorizacaoEstorno.findUnique({
+-            where: {
+-              pagamentoId,
+-            },
+-          });
+-
+-        if (
+-          !autorizacao ||
+-          autorizacao.status !== "APROVADA" ||
+-          !autorizacao.aprovadoEm ||
+-          !autorizacao.aprovadorId ||
+-          autorizacao.solicitanteId ===
+-            autorizacao.aprovadorId ||
+-          autorizacao.consumidoEm !== null ||
+-          autorizacao.revogadoEm !== null ||
+-          !autorizacao.expiraEm ||
+-          autorizacao.providerRef !== base.providerRef ||
+-          autorizacao.moeda !== base.moeda ||
+-          !autorizacao.valor.equals(base.valor)
+-        ) {
+-          throw new Error(
+-            "BILLING_CANCELAMENTO_AUTORIZACAO_INVALIDA"
+-          );
+-        }
+-
+-        await validarOperadoresCancelamentoTx(
+-          tx,
+-          {
+-            solicitanteId:
+-              autorizacao.solicitanteId,
+-            aprovadorId:
+-              autorizacao.aprovadorId,
+-            executorId,
+-          },
++        const { autorizacao, agora } = await obterAutorizacaoRealTx(
++          tx, pagamentoId, executorId, base,
+         );
+ 
+-        const limiteRaw =
+-          process.env.BILLING_REFUND_MAX_CENTAVOS ?? "";
+-
+-        const limite =
+-          Number(limiteRaw);
+-
+-        const centavos =
+-          base.valor.mul(100).toNumber();
+-
+-        if (
+-          !/^\d+$/.test(limiteRaw) ||
+-          !Number.isSafeInteger(limite) ||
+-          limite <= 0 ||
+-          !Number.isSafeInteger(centavos) ||
+-          centavos <= 0 ||
+-          centavos > limite
+-        ) {
+-          throw new Error(
+-            "BILLING_CANCELAMENTO_LIMITE_EXCEDIDO"
+-          );
+-        }
+-
+-        const agora = new Date();
+-
+-        if (
+-          autorizacao.expiraEm <= agora
+-        ) {
+-          throw new Error(
+-            "BILLING_CANCELAMENTO_AUTORIZACAO_EXPIRADA"
+-          );
+-        }
+-
+         const consumida =
+           await tx.billingAutorizacaoEstorno.updateMany({
+             where: {
+@@ -447,82 +421,23 @@ export async function executarCancelamentoRealControlado(
+     );
+ 
+   let statusHttp: number | null = null;
+-  let estornoProviderRef:
+-    string | null = null;
++  let estornoProviderRef: string | null = null;
+   let respostaRecebida = false;
+-  let motivo =
+-    "RESULTADO_DESCONHECIDO";
+-
++  let motivo = "RESULTADO_DESCONHECIDO";
+   try {
+-    const tokenAtual =
+-        validarAmbienteReal();
+-
+-    if (tokenAtual !== token) {
+-        throw new Error(
+-        "BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA"
+-        );
+-    }
+-
+-    const resposta = await fetch(
+-      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(providerRef)}/refunds`,
+-      {
+-        method: "POST",
+-        headers: {
+-          Authorization: `Bearer ${token}`,
+-          "X-Idempotency-Key":
+-            tentativa.chaveIdempotencia,
+-          "Content-Type":
+-            "application/json",
+-          Accept:
+-            "application/json",
+-        },
+-        body: "{}",
+-        redirect: "error",
+-        signal:
+-        AbortSignal.timeout(10000),
+-      },
+-    );
+-    respostaRecebida = true;
+-    statusHttp =
+-      resposta.status;
+-
+-    if (resposta.ok) {
+-      const body: unknown =
+-        await resposta.json();
+-
+-      if (
+-        body &&
+-        typeof body === "object" &&
+-        !Array.isArray(body)
+-      ) {
+-        const dados =
+-          body as Record<string, unknown>;
+-
+-        const id =
+-          String(dados.id ?? "");
+-
+-        if (
+-          /^\d+$/.test(id) &&
+-          String(dados.payment_id ?? "") === providerRef &&
+-          typeof dados.amount === "number" &&
+-          Number.isFinite(dados.amount) &&
+-          new Prisma.Decimal(
+-            dados.amount
+-          ).equals(tentativa.valor)
+-        ) {
+-          estornoProviderRef = id;
+-
+-          motivo =
+-            "RESPOSTA_RECEBIDA_REQUER_CONCILIACAO";
+-        }
+-      }
+-    } else {
+-      motivo =
+-        "HTTP_INCONCLUSIVO_REQUER_CONCILIACAO";
++    if (validarAmbienteReal() !== token) {
++      throw new Error("BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA");
+     }
++    ({ statusHttp, estornoProviderRef, respostaRecebida, motivo } =
++      await transportarCancelamentoUmaVez({
++        providerRef,
++        chaveIdempotencia: tentativa.chaveIdempotencia,
++        valorEsperado: tentativa.valor.toFixed(2),
++        token,
++        fetchImpl: fetchSemRedirecionamento,
++      }));
+   } catch {
+-    motivo =
+-      "COMUNICACAO_INCONCLUSIVA_REQUER_CONCILIACAO";
++    motivo = "COMUNICACAO_INCONCLUSIVA_REQUER_CONCILIACAO";
+   }
+ 
+   await prisma.$transaction(
+@@ -604,15 +519,14 @@ export async function consultarResultadoCancelamentoReal(
+   pagamentoId: string,
+   executorId: string,
+ ) {
+-  validarPagamentoId(
+-    pagamentoId
+-  );
++  validarPagamentoId(pagamentoId);
++  const token = process.env.MP_ACCESS_TOKEN;
+ 
+   if (
+     process.env.NODE_ENV !== "production" ||
+     process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
+     process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
+-    !process.env.MP_ACCESS_TOKEN
++    !token
+   ) {
+     throw new Error(
+       "BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA"
+@@ -689,14 +603,20 @@ export async function consultarResultadoCancelamentoReal(
+ 
+   const externo =
+     await consultarPagamentoMercadoPago(
+-      tentativa.providerRef
++      tentativa.providerRef,
++      { token, fetchImpl: fetchSemRedirecionamento },
+     );
+ 
+   const estornos =
+     await consultarEstornosPagamentoMercadoPago(
+-      tentativa.providerRef
++      tentativa.providerRef,
++      { token, fetchImpl: fetchSemRedirecionamento },
+     );
+ 
++  if (process.env.MP_ACCESS_TOKEN !== token) {
++    throw new Error("BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA");
++  }
++
+   const evidencia =
+     avaliarEvidenciaCancelamentoReal(
+       pagamento,
+diff --git a/server/services/billingCancelamentoRecursoTransporteService.ts b/server/services/billingCancelamentoRecursoTransporteService.ts
+new file mode 100644
+index 0000000..a9f19e9
+--- /dev/null
++++ b/server/services/billingCancelamentoRecursoTransporteService.ts
+@@ -0,0 +1,71 @@
++type Args = {
++  providerRef: string;
++  chaveIdempotencia: string;
++  valorEsperado: string;
++  token: string;
++  fetchImpl: typeof fetch;
++};
++
++export async function transportarCancelamentoUmaVez(args: Args) {
++  if (!/^\d+$/.test(args.providerRef) ||
++      !/^[a-zA-Z0-9_-]{16,128}$/.test(args.chaveIdempotencia) ||
++      !/^\d+\.\d{2}$/.test(args.valorEsperado) ||
++      !Number.isSafeInteger(Number(args.valorEsperado.replace('.', ''))) ||
++      Number(args.valorEsperado) <= 0 || !args.token.trim() ||
++      typeof args.fetchImpl !== 'function') {
++    throw new Error('BILLING_CANCELAMENTO_TRANSPORTE_ARGUMENTOS_INVALIDOS');
++  }
++  let statusHttp: number | null = null;
++  let estornoProviderRef: string | null = null;
++  let respostaRecebida = false;
++  let motivo = 'RESULTADO_DESCONHECIDO';
++  try {
++    const resposta = await args.fetchImpl(
++      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(args.providerRef)}/refunds`,
++      {
++        method: 'POST',
++        headers: {
++          Authorization: `Bearer ${args.token}`,
++          'X-Idempotency-Key': args.chaveIdempotencia,
++          'Content-Type': 'application/json',
++          Accept: 'application/json',
++        },
++        body: '{}',
++        redirect: 'error',
++        signal: AbortSignal.timeout(10000),
++      },
++    );
++    respostaRecebida = true;
++    statusHttp = resposta.status;
++    if (!resposta.ok) {
++      motivo = 'HTTP_INCONCLUSIVO_REQUER_CONCILIACAO';
++    } else {
++      const body: unknown = await resposta.json();
++      if (body && typeof body === 'object' && !Array.isArray(body)) {
++        const dados = body as Record<string, unknown>;
++        const idSeguro = (v: unknown) =>
++          (typeof v === 'string' && /^\d+$/.test(v)) ||
++          (typeof v === 'number' && Number.isSafeInteger(v) && v > 0);
++        const valor = dados.amount;
++        const valorValido = typeof valor === 'number' && Number.isFinite(valor) &&
++          /^\d+(?:\.\d{1,2})?$/.test(String(valor)) &&
++          valor.toFixed(2) === args.valorEsperado;
++        if (idSeguro(dados.id) && idSeguro(dados.payment_id) &&
++            String(dados.payment_id) === args.providerRef && valorValido) {
++          estornoProviderRef = String(dados.id);
++          motivo = 'RESPOSTA_RECEBIDA_REQUER_CONCILIACAO';
++        } else {
++          motivo = 'EVIDENCIA_EXTERNA_DIVERGENTE';
++        }
++      } else {
++        motivo = 'RESPOSTA_FORA_DO_CONTRATO';
++      }
++    }
++  } catch {
++    motivo = 'COMUNICACAO_INCONCLUSIVA_REQUER_CONCILIACAO';
++  }
++  return { statusHttp, estornoProviderRef, respostaRecebida, motivo,
++    requerConciliacao: true as const, podeReenviar: false as const };
++}
+diff --git a/server/services/billingEstornoOperacionalService.ts b/server/services/billingEstornoOperacionalService.ts
+index 681139e..5feb747 100644
+--- a/server/services/billingEstornoOperacionalService.ts
++++ b/server/services/billingEstornoOperacionalService.ts
+@@ -14,6 +14,23 @@ import {
+   conciliarEstornoReal,
+ } from "./billingCompensacaoEventoEnvioService.js";
+ 
++import {
++  executarCancelamentoRealControlado,
++  finalizarCancelamentoRealConciliado,
++  validarPreflightCancelamentoReal,
++} from "./billingCancelamentoRecursoExecucaoService.js";
++
++async function identificarFluxoOperacional(pagamentoId: string) {
++  const pg = await prisma.pagamento.findUnique({ where: { id: pagamentoId },
++    select: { cancelamentoRecurso: { select: { id: true } }, compensacaoEvento: { select: { id: true } } },
++  });
++  if (!pg) throw new Error("BILLING_OPERACIONAL_PAGAMENTO_AUSENTE");
++  if (pg.cancelamentoRecurso && pg.compensacaoEvento) throw new Error("BILLING_ESTORNO_FLUXOS_CONFLITANTES");
++  if (pg.cancelamentoRecurso) return "CANCELAMENTO_RECURSO" as const;
++  if (pg.compensacaoEvento) return "COMPENSACAO" as const;
++  throw new Error("BILLING_OPERACIONAL_FLUXO_AUSENTE");
++}
++
+ const UUID =
+   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ 
+@@ -189,38 +206,30 @@ export async function consultarPreviaEstornoOperacional(
+   let motivoBloqueio: string | null = null;
+ 
+   try {
+-    await validarAutorizacaoEstornoAntesDoPreparo(
+-      pagamentoId,
+-      executorId
+-    );
+-
++    if (compensacao && cancelamento) {
++      throw new Error("BILLING_ESTORNO_FLUXOS_CONFLITANTES");
++    }
++    if (cancelamento) {
++      await validarPreflightCancelamentoReal(pagamentoId, executorId);
++    } else {
++      await validarAutorizacaoEstornoAntesDoPreparo(pagamentoId, executorId);
++    }
+     preflightAprovado = true;
+   } catch (erro) {
+-    motivoBloqueio =
+-      erro instanceof Error
+-        ? erro.message
+-        : "BILLING_PREFLIGHT_INDISPONIVEL";
++    motivoBloqueio = erro instanceof Error ? erro.message : "BILLING_PREFLIGHT_INDISPONIVEL";
+   }
+ 
+   const execucaoRealHabilitada =
+-    !cancelamento &&
++    !(compensacao && cancelamento) &&
++    Boolean(compensacao || cancelamento) &&
++    (!cancelamento || process.env.BILLING_CANCELAMENTO_REAL_HABILITADO === "true") &&
+     process.env.NODE_ENV === "production" &&
+     process.env.BILLING_CUPOM_RESERVA_QA !== "true" &&
+-    process.env.BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED ===
+-      "true" &&
++    process.env.BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED === "true" &&
+     process.env.ENABLE_EVENT_REFUNDS_REAL === "true" &&
+-    process.env.ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED ===
+-      "true" &&
++    process.env.ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED === "true" &&
+     Boolean(process.env.MP_ACCESS_TOKEN);
+ 
+-  if (cancelamento) {
+-    preflightAprovado = false;
+-
+-    motivoBloqueio = compensacao
+-      ? "BILLING_ESTORNO_FLUXOS_CONFLITANTES"
+-      : "BILLING_CANCELAMENTO_EXECUTOR_NAO_HOMOLOGADO";
+-  }
+-
+   return {
+     pagamentoId,
+     somenteConsulta: true,
+@@ -313,6 +322,7 @@ export async function consultarPreviaEstornoOperacional(
+       : null,
+ 
+     preflightAprovado,
++    preflightSomenteLocal: true,
+     motivoBloqueio,
+     execucaoRealHabilitada,
+     estornoExecutado: false,
+@@ -428,10 +438,12 @@ export async function executarEstornoOperacionalHttp(
+   const executorId =
+     await exigirOperadorHttpAutenticado(req);
+ 
+-  await validarAutorizacaoEstornoAntesDoPreparo(
+-    pagamentoId,
+-    executorId
+-  );
++  const fluxo = await identificarFluxoOperacional(pagamentoId);
++  if (fluxo === "CANCELAMENTO_RECURSO") {
++    await validarPreflightCancelamentoReal(pagamentoId, executorId);
++  } else {
++    await validarAutorizacaoEstornoAntesDoPreparo(pagamentoId, executorId);
++  }
+ 
+   await prisma.logAuditoria.create({
+     data: {
+@@ -454,11 +466,9 @@ export async function executarEstornoOperacionalHttp(
+   });
+ 
+   try {
+-    const resultado =
+-      await executarEstornoRealControlado(
+-        pagamentoId,
+-        executorId
+-      );
++    const resultado = fluxo === "CANCELAMENTO_RECURSO"
++      ? await executarCancelamentoRealControlado(pagamentoId, executorId, confirmacao)
++      : await executarEstornoRealControlado(pagamentoId, executorId);
+ 
+     const auditoriaDesfechoRegistrada =
+       await registrarDesfechoOperacional(
+@@ -471,6 +481,7 @@ export async function executarEstornoOperacionalHttp(
+ 
+     return {
+       ...resultado,
++      tipoFluxoFinanceiro: fluxo,
+       auditoriaDesfechoRegistrada,
+       exigeRevisaoAuditoria:
+         !auditoriaDesfechoRegistrada,
+@@ -529,8 +540,10 @@ export async function conciliarEstornoOperacionalHttp(
+   });
+ 
+   try {
+-    const resultado =
+-      await conciliarEstornoReal(pagamentoId);
++    const fluxo = await identificarFluxoOperacional(pagamentoId);
++    const resultado = fluxo === "CANCELAMENTO_RECURSO"
++      ? await finalizarCancelamentoRealConciliado(pagamentoId, executorId)
++      : await conciliarEstornoReal(pagamentoId);
+ 
+     const auditoriaDesfechoRegistrada =
+       await registrarDesfechoOperacional(
+@@ -543,6 +556,7 @@ export async function conciliarEstornoOperacionalHttp(
+ 
+     return {
+       ...resultado,
++      tipoFluxoFinanceiro: fluxo,
+       auditoriaDesfechoRegistrada,
+       exigeRevisaoAuditoria:
+         !auditoriaDesfechoRegistrada,
+diff --git a/server/services/eventoArquivamentoFinanceiroQaService.ts b/server/services/eventoArquivamentoFinanceiroQaService.ts
+index c00171d..ed6ac0b 100644
+--- a/server/services/eventoArquivamentoFinanceiroQaService.ts
++++ b/server/services/eventoArquivamentoFinanceiroQaService.ts
+@@ -1,6 +1,8 @@
+ import type { Prisma } from "@prisma/client";
+ import { consultarHistoricoFinanceiroRecurso } from "./eventoProtecaoFinanceiraService.js";
+ 
++import { validarBancoReal } from "./billingCancelamentoRecursoAmbienteService.js";
++
+ export async function podeArquivarCancelamentoFinanceiroQaTx(
+   tx: Prisma.TransactionClient,
+   args: { eventoId: string | null; aulaAoVivoId: string | null },
+@@ -23,7 +25,28 @@ export async function podeArquivarCancelamentoFinanceiroQaTx(
+   const banco = await tx.$queryRaw<Array<{nome:string}>>`SELECT current_database() AS nome`;
+   if (banco[0]?.nome !== "footera_billing_qa") return false;
+ 
++  return validarArquivamentoFinanceiroTx(tx, args, historico, "QA");
++}
++
++export async function podeArquivarCancelamentoFinanceiroRealTx(
++  tx: Prisma.TransactionClient,
++  args: { eventoId: string | null; aulaAoVivoId: string | null },
++  historico: Awaited<ReturnType<typeof consultarHistoricoFinanceiroRecurso>>,
++): Promise<boolean> {
++  if (process.env.NODE_ENV !== "production" ||
++      process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
++      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true") return false;
++  await validarBancoReal(tx);
++  return validarArquivamentoFinanceiroTx(tx, args, historico, "REAL");
++}
++
++async function validarArquivamentoFinanceiroTx(
++  tx: Prisma.TransactionClient,
++  args: { eventoId: string | null; aulaAoVivoId: string | null },
++  historico: Awaited<ReturnType<typeof consultarHistoricoFinanceiroRecurso>>,
++  ambiente: "QA" | "REAL",
++): Promise<boolean> {
+   if (!args.eventoId && !args.aulaAoVivoId) return false;
+   const live = args.aulaAoVivoId !== null;
+   const recursoId = args.aulaAoVivoId ?? args.eventoId!;
+@@ -68,34 +91,45 @@ export async function podeArquivarCancelamentoFinanceiroQaTx(
+     const a = pg.autorizacaoEstorno;
+     const b = pg.beneficios[0];
+     const meta = pg.meta;
+-    if (!meta || typeof meta !== "object" || Array.isArray(meta) ||
+-        meta.testeCancelamentoGrupo2 !== true || pg.status !== "REEMBOLSADO" ||
++    const simulado = !!meta && typeof meta === "object" && !Array.isArray(meta) &&
++      meta.testeCancelamentoGrupo2 === true;
++    if (simulado !== (ambiente === "QA") || pg.status !== "REEMBOLSADO" ||
+         !pg.reembolsadoEm || !pg.pagoEm || pg.canceladoEm || pg.plano !== plano ||
+         pg.provider !== "MERCADOPAGO" || !pg.providerRef || !/^\d+$/.test(pg.providerRef) ||
+         pg.moeda !== "BRL" || !pg.valor.isFinite() || pg.valor.lessThanOrEqualTo(0) ||
+         !pg.valor.mul(100).isInteger() || pg.pendenciaEvento || pg.compensacaoEvento ||
+         pg.beneficios.length !== 1 || !b || b.tipo !== tipo || b.recursoId !== recursoId ||
+         b.itemKey !== plano || b.usuarioId !== pg.usuarioId || !b.revogadoEm ||
+-        b.motivoRevogacao !== "CANCELAMENTO_RECURSO_QA_SIMULADO" ||
++        b.motivoRevogacao !== (ambiente === "QA" ? "CANCELAMENTO_RECURSO_QA_SIMULADO" : "CANCELAMENTO_RECURSO_ESTORNO_CONFIRMADO") ||
+         !c || c.status !== "ESTORNO_CONFIRMADO" || !c.resolvidoEm ||
+         c.eventoId !== (live ? null : args.eventoId) || c.aulaAoVivoId !== args.aulaAoVivoId ||
+         c.usuarioId !== pg.usuarioId || c.motivo !== (live ? "BILLING_LIVE_CANCELLED" : "BILLING_EVENT_CANCELLED") ||
+         c.providerRef !== pg.providerRef || c.moeda !== pg.moeda || !c.valor.equals(pg.valor) ||
+-        !a || a.status !== "CONSUMIDA" || !a.consumidoEm || !a.aprovadoEm ||
++        !a || a.pagamentoId !== pg.id || a.status !== "CONSUMIDA" || !a.consumidoEm || !a.aprovadoEm ||
+         !a.aprovadorId || a.solicitanteId === a.aprovadorId || a.revogadoEm ||
+         a.providerRef !== pg.providerRef || a.moeda !== pg.moeda || !a.valor.equals(pg.valor) ||
+-        !t || t.autorizacaoId !== a.id || t.status !== "CONFIRMADA" || t.ambiente !== "QA" ||
+-        !t.confirmadoEm || !t.evidenciaConfirmadaEm || t.operacaoExternaExecutada ||
+-        t.postAutorizacaoConsumidaEm || t.estornoProviderRef ||
++        !t || t.cancelamentoId !== c.id || t.autorizacaoId !== a.id || t.status !== "CONFIRMADA" || t.ambiente !== ambiente ||
++        !t.confirmadoEm || !t.evidenciaConfirmadaEm ||
+         t.providerRef !== pg.providerRef || t.moeda !== pg.moeda || !t.valor.equals(pg.valor) ||
+         t.chaveIdempotencia !== `footera-cancelamento-refund-${pg.id}` ||
+         compradores.has(pg.usuarioId)) return false;
+     const e = t.evidencia;
+     if (!e || typeof e !== "object" || Array.isArray(e) ||
+-        e.ambiente !== "QA" || e.origem !== "LISTA_SIMULADA" || e.operacaoExternaExecutada !== false ||
+-        e.pagamentoId !== pg.id || e.pagamentoProviderRef !== pg.providerRef ||
+-        e.valor !== pg.valor.toFixed(2) || e.moeda !== pg.moeda ||
+-        typeof e.estornoSimuladoId !== "string" || !/^\d+$/.test(e.estornoSimuladoId)) return false;
++        e.ambiente !== ambiente || e.pagamentoId !== pg.id ||
++        e.pagamentoProviderRef !== pg.providerRef || e.valor !== pg.valor.toFixed(2) ||
++        e.moeda !== pg.moeda) return false;
++    if (ambiente === "QA") {
++      if (t.operacaoExternaExecutada || t.postAutorizacaoConsumidaEm || t.estornoProviderRef ||
++          e.origem !== "LISTA_SIMULADA" || e.operacaoExternaExecutada !== false ||
++          typeof e.estornoSimuladoId !== "string" || !/^\d+$/.test(e.estornoSimuladoId)) return false;
++    } else {
++      if (!t.operacaoExternaExecutada || !t.postAutorizacaoConsumidaEm ||
++          !t.estornoProviderRef || !/^\d+$/.test(t.estornoProviderRef) ||
++          e.origem !== "CONSULTA_MERCADOPAGO" || e.confirmada !== true ||
++          e.estornoProviderRef !== t.estornoProviderRef ||
++          e.statusPagamentoExterno !== "refunded" || e.statusEstornoExterno !== "approved" ||
++          e.podeReenviar !== false) return false;
++    }
+     if (await tx.creatorVenda.count({where:{pagamentoId:pg.id}})) return false;
+     compradores.add(pg.usuarioId);
+   }
+diff --git a/server/services/eventoArquivamentoService.ts b/server/services/eventoArquivamentoService.ts
+index 498022e..1fbc411 100644
+--- a/server/services/eventoArquivamentoService.ts
++++ b/server/services/eventoArquivamentoService.ts
+@@ -10,7 +10,7 @@ import {
+   consultarHistoricoFinanceiroRecurso,
+ } from "./eventoProtecaoFinanceiraService.js";
+ 
+-import { podeArquivarCancelamentoFinanceiroQaTx } from "./eventoArquivamentoFinanceiroQaService.js";
++import { podeArquivarCancelamentoFinanceiroQaTx, podeArquivarCancelamentoFinanceiroRealTx } from "./eventoArquivamentoFinanceiroQaService.js";
+ 
+ export class EventoArquivamentoError extends Error {
+   constructor(
+@@ -310,14 +310,13 @@ export async function arquivarEventoOuLive(
+           historicoFinanceiro.possuiHistorico ||
+           historicoFinanceiro.possuiHistoricoIndeterminado;
+ 
+-        const financeiroResolvidoQa = possuiHistoricoFinanceiro &&
+-          await podeArquivarCancelamentoFinanceiroQaTx(
+-            tx,
+-            { eventoId: evento?.id ?? null, aulaAoVivoId: aula?.id ?? null },
+-            historicoFinanceiro,
+-          );
++        const argsFinanceiro = { eventoId: evento?.id ?? null, aulaAoVivoId: aula?.id ?? null };
++        const financeiroResolvido = possuiHistoricoFinanceiro && (
++          await podeArquivarCancelamentoFinanceiroQaTx(tx, argsFinanceiro, historicoFinanceiro) ||
++          await podeArquivarCancelamentoFinanceiroRealTx(tx, argsFinanceiro, historicoFinanceiro)
++        );
+ 
+-        if (possuiHistoricoFinanceiro && !financeiroResolvidoQa) {
++        if (possuiHistoricoFinanceiro && !financeiroResolvido) {
+           throw new EventoArquivamentoError(
+             "RECURSO_COM_HISTORICO_FINANCEIRO",
+             "Existem pagamentos, benefícios ou pendências financeiras associados a este conteúdo. Conclua a análise financeira antes de apagá-lo."
+@@ -348,7 +347,7 @@ export async function arquivarEventoOuLive(
+             await tx.aulaAoVivoAcesso.count({
+               where: {
+                 aulaAoVivoId: aula.id,
+-                ...(financeiroResolvidoQa
++                ...(financeiroResolvido
+                   ? { status: { not: "REVOGADO" } }
+                   : !possuiHistoricoFinanceiro && aula.status === "CANCELADA" &&
+                     !aula.iniciouEm && !aula.acessoPago && Number(aula.precoAcesso ?? 0) === 0
+diff --git a/server/services/eventoCancelamentoFinanceiroService.ts b/server/services/eventoCancelamentoFinanceiroService.ts
+index 3bd25f6..c4559a6 100644
+--- a/server/services/eventoCancelamentoFinanceiroService.ts
++++ b/server/services/eventoCancelamentoFinanceiroService.ts
+@@ -8,6 +8,8 @@ import {
+   prepararCancelamentoComCompradoresTx,
+ } from "./billingCancelamentoRecursoService.js";
+ 
++import { validarBancoReal } from "./billingCancelamentoRecursoAmbienteService.js";
++
+ type Args = {
+   eventoId?: string | null;
+   aulaAoVivoId?: string | null;
+@@ -72,7 +74,13 @@ export async function prepararCancelamentoEventoOuLiveTx(
+   const habilitado =
+     await cancelamentoFinanceiroQaHabilitado(tx);
+ 
+-  if (habilitado) {
++  const registroReal = process.env.BILLING_CANCELAMENTO_REGISTRO_REAL_HABILITADO === "true";
++  if (registroReal) {
++    if (habilitado) throw new Error("BILLING_CANCELAMENTO_QA_AMBIENTE_INVALIDO");
++    await validarBancoReal(tx);
++  }
++
++  if (habilitado || registroReal) {
+     const planos = [
+       ...(args.eventoId
+         ? [`EVENTO:${args.eventoId}`]
+@@ -98,19 +106,12 @@ export async function prepararCancelamentoEventoOuLiveTx(
+       });
+ 
+     if (pagamentos.length > 0) {
+       for (const pg of pagamentos) {
+-        if (
+-          !pg.meta ||
+-          typeof pg.meta !== "object" ||
+-          Array.isArray(pg.meta) ||
+-          pg.meta.testeCancelamentoGrupo2 !== true
+-        ) {
+-          throw new Error(
+-            "RECURSO_COM_HISTORICO_FINANCEIRO"
+-          );
+-        }
++        const meta = pg.meta;
++        const simulado = !!meta && typeof meta === "object" &&
++          !Array.isArray(meta) && meta.testeCancelamentoGrupo2 === true;
++        if (simulado !== habilitado) throw new Error("RECURSO_COM_HISTORICO_FINANCEIRO");
+       }
+ 
+       return prepararCancelamentoComCompradoresTx(

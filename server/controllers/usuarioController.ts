@@ -639,8 +639,6 @@ export const buscarUsuarios = async (
       });
     }
 
-    // Mantém a compatibilidade com os
-    // consumidores atuais da pesquisa.
     const usuarios =
       await prisma.usuario.findMany({
         where: {

@@ -392,8 +392,6 @@ export async function solicitarAutorizacaoEstorno(
         });
 
       const individual = await buscarCancelamentoIndividualAtivoTx(tx, pagamentoId);
-      // obterBaseValida já comprovou que uma solicitação individual
-      // permanece SOLICITADA e não possui tentativa.
       if (
         !individual && (
           !cancelamento ||

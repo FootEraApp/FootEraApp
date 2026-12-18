@@ -285,9 +285,6 @@ let cursorRevogacaoIvs:
 
 export async function processarRevogacoesIvsPendentes() {
 
-  // Bloqueio independente da protecao
-  // presente no gateway.
-
   if (
     process.env.NODE_ENV === "test" ||
 

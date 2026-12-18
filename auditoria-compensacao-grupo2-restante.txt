@@ -1,0 +1,24 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoRecurs
+             oService.ts
+LineNumber : 11
+Line       :     "BILLING_EVENT_CAPACITY_EXCEEDED",
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoRecurs
+             oService.ts
+LineNumber : 55
+Line       :     await db.pagamentoBeneficio.count({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoRecurs
+             oService.ts
+LineNumber : 96
+Line       :     ? await db.inscricaoEvento.count({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoRecurs
+             oService.ts
+LineNumber : 108
+Line       :     ? await db.aulaAoVivoAcesso.count({
+
+
+

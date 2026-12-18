@@ -313,14 +313,12 @@ export async function distribuirNotificacaoPersistida(
     process.env.NODE_ENV === "test" ||
     process.env.FOOTERA_QA_EVENTOS === "true";
 
-  // Atualiza o sininho também no QA.
   await Promise.allSettled([
     recomputeAndEmitBadge(
       notificacao.usuarioId
     ),
   ]);
 
-  // Bloqueia exclusivamente os pushes externos.
   if (ambienteQa) {
     return;
   }

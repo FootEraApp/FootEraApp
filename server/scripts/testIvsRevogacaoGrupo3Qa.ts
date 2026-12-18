@@ -258,10 +258,6 @@ async function main() {
 
   pass("Recursos incompletos recusados");
 
-  // ======================================================
-  // VALIDACAO DE CHAVE NULA OU INVALIDA
-  // ======================================================
-
   reset();
 
   await assert.rejects(

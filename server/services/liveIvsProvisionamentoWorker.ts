@@ -37,7 +37,6 @@ export async function revisarProvisionamentoIvs(alvo: Alvo) {
     }
 
     if (registro.status === "RESERVADO") {
-      // Nenhuma chamada externa foi adquirida. Não há canal desta geração.
       if (registro.ivsChannelArn || registro.ivsStreamKeyArn) {
         throw new Error("LIVE_PROVISIONAMENTO_RESERVADO_COM_RECURSOS");
       }
@@ -65,8 +64,6 @@ export async function revisarProvisionamentoIvs(alvo: Alvo) {
   });
 }
 
-// Somente para canais exclusivos registrados no histórico. O gateway deve
-// validar o ARN e a propriedade do recurso antes de operar no ambiente real.
 export async function revogarProvisionamentoIvs(alvo: Alvo, gateway: GatewayRevogacaoIvs) {
   const reservaId = randomUUID();
   const reserva = await executarTransacaoAutorizacao(async tx => {
@@ -79,9 +76,6 @@ export async function revogarProvisionamentoIvs(alvo: Alvo, gateway: GatewayRevo
         !(registro.status === "REVOGACAO_PENDENTE" ||
           (registro.status === "REVOGANDO" && registro.operacaoReservadaAte !== null &&
             registro.operacaoReservadaAte <= agora))) return null;
-
-    // Um canal exclusivo nao pode pertencer
-    // simultaneamente a outra geracao.
 
     const sessao =
       await tx.liveTransmissaoSessao.findUnique({
@@ -187,7 +181,6 @@ export async function revogarProvisionamentoIvs(alvo: Alvo, gateway: GatewayRevo
         status: "REVOGADO", revogadoEm: new Date(),
         operacaoReservaId: null, operacaoReservadaAte: null,
         proximaTentativaEm: null, ultimoErro: null,
-        // ARNs permanecem no histórico para auditoria e gravações.
       },
     });
     return { processada: true, revogada: true, ignorada: false };
@@ -255,9 +248,6 @@ export async function liberarSessaoSemProvisionamento(
           motivo: "POSSUI_PROVISIONAMENTO",
         };
       }
-
-      // Nao liberar recursos antigos
-      // sem confirmar sua origem.
 
       if (
         aula.streamKey ||

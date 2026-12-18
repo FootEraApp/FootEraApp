@@ -5,7 +5,6 @@ const args = { providerRef: "1234567890", chaveIdempotencia: "footera-cancelamen
 const ok = { id: "9876543210", payment_id: args.providerRef, amount: 25, status: "approved" };
 let total = 0;
 async function main() {
-  // Este teste nunca injeta o fetch real, não usa credenciais ou banco.
   const casos: Array<{ nome: string; responder: () => Response | Promise<Response>; ref: string | null; http: number | null; recebido: boolean }> = [
     { nome: "Resposta aprovada ainda exige GET de conciliacao", responder: () => Response.json(ok), ref: ok.id, http: 200, recebido: true },
     { nome: "Resposta pendente nao finaliza", responder: () => Response.json({ ...ok, status: "pending" }), ref: ok.id, http: 200, recebido: true },
@@ -64,7 +63,6 @@ async function main() {
   ];
   for (const caso of casos) {
     let chamadas = 0;
-    // O mock implementa toda a comunicação, sem acesso à rede.
     const requisicoes: Array<{ input: string; init?: RequestInit }> = [];
     const mock: typeof fetch = async (input, init) => {
       chamadas++;

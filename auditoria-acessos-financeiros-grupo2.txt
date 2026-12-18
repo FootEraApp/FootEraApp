@@ -1,0 +1,528 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminMetodologiasCont
+             roller.ts
+LineNumber : 71
+Line       :     if (it.tipo === "AULA_AO_VIVO") 
+             out[metodologiaId].aulaAoVivoCount++;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminMetodologiasCont
+             roller.ts
+LineNumber : 213
+Line       :           aulaAoVivoCount: itens.filter((it: any) => it.tipo 
+             === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminMetodologiasCont
+             roller.ts
+LineNumber : 214
+Line       :           aulasAoVivoCount: itens.filter((it: any) => it.tipo 
+             === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminMetodologiasCont
+             roller.ts
+LineNumber : 787
+Line       :           aulaAoVivoCount: itens.filter((it: any) => it.tipo 
+             === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminMetodologiasCont
+             roller.ts
+LineNumber : 788
+Line       :           aulasAoVivoCount: itens.filter((it: any) => it.tipo 
+             === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 169
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 178
+Line       :           "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 471
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 1600
+Line       :         code: "AULA_AO_VIVO_DUPLICADA",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 4064
+Line       :             "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 4174
+Line       :         code: "AULA_AO_VIVO_DUPLICADA",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2291
+Line       :   if (raw.toUpperCase().startsWith("AULA_AO_VIVO:")) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2293
+Line       :     return `AULA_AO_VIVO:${id}`;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2323
+Line       :   return String(planoId || 
+             "").toUpperCase().startsWith("AULA_AO_VIVO:");
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2353
+Line       :     .replace(/^AULA_AO_VIVO:/i, "")
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2516
+Line       :       "AULA_AO_VIVO_NOT_FOUND";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2527
+Line       :     erro.code = "AULA_AO_VIVO_ARQUIVADA";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2555
+Line       :       "AULA_AO_VIVO_GRATUITA";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2573
+Line       :       "AULA_AO_VIVO_CANCELADA";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2641
+Line       :       "AULA_AO_VIVO_EXPIRADA";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 2661
+Line       :       "AULA_AO_VIVO_INDISPONIVEL";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3121
+Line       :         "EVENT_FULL";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 4869
+Line       :         await tx.aulaAoVivoAcesso.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5110
+Line       :       | "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5181
+Line       :     | "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5196
+Line       :     tipo = "AULA_AO_VIVO";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5808
+Line       :         await (tx as any).aulaAoVivoAcesso.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8909
+Line       :       const aulaAoVivoCount = itens.filter((i) => i.tipo === 
+             "AULA_AO_VIVO").length;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 9338
+Line       :               `AULA_AO_VIVO:${aula.id}`,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 72
+Line       :     const live = tipoSolicitado === "LIVE" || tipoSolicitado 
+             === "AULA_AO_VIVO";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 73
+Line       :     const tipo = live ? EventoTipo.AULA_AO_VIVO : 
+             tipoSolicitado as EventoTipo;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 77
+Line       :     if (!(await canPermission(usuarioId, "CRIAR_EVENTO")) || 
+             (live && !(await canPermission(usuarioId, 
+             "CRIAR_AULA_AO_VIVO")))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 275
+Line       :               "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 635
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 796
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1043
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1092
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1261
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 79
+Line       :   AULA_AO_VIVO: "Aula ao vivo",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 727
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 881
+Line       :    
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 885
+Line       :       tipoSolicitado === "AULA_AO_VIVO" || tipoSolicitado === 
+             "LIVE";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 887
+Line       :       ? EventoTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 921
+Line       :       if (!(await canPermission(usuarioId, 
+             "CRIAR_AULA_AO_VIVO"))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 923
+Line       :           code: "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1017
+Line       :             tipo: EventoTipo.AULA_AO_VIVO,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1360
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1578
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1972
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 2486
+Line       :         code: "EVENT_FULL",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 4133
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 760
+Line       :     "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 884
+Line       :       : "AULA_AO_VIVO";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 893
+Line       :       "AULA_AO_VIVO" &&
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 900
+Line       :     produtoTipo === "AULA_AO_VIVO" &&
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1108
+Line       :       : `AULA_AO_VIVO:${aula.id}`;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1112
+Line       :     "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1250
+Line       :           ? "LIVE_CANCELADA"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1259
+Line       :                 ? "LIVE_ARQUIVADA"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1279
+Line       :                         ? "EVENT_FULL"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 1824
+Line       :         code: "LIVE_ARQUIVADA",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2643
+Line       :     if (produtoTipo === "AULA_AO_VIVO" && preco > 0) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2852
+Line       :               code: "EVENT_FULL",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2857
+Line       :         return tx.aulaAoVivoAcesso.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2935
+Line       :         code: "LIVE_ARQUIVADA",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 257
+Line       :       "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 364
+Line       :     tipo === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 1690
+Line       :     if (it.tipo === MetodologiaItemTipo.AULA_AO_VIVO) 
+             out[metodologiaId].aulaAoVivoCount++;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2225
+Line       :               tipoItem === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2246
+Line       :                     tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2268
+Line       :                     tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2283
+Line       :             if (tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2702
+Line       :             aulaAoVivoCount: itens.filter((it: any) => 
+             it.tipo === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2703
+Line       :             aulasAoVivoCount: itens.filter((it: any) => 
+             it.tipo === "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2959
+Line       :         aulaAoVivoCount: itens.filter((it) => it.tipo === 
+             "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 2960
+Line       :         aulasAoVivoCount: itens.filter((it) => it.tipo === 
+             "AULA_AO_VIVO").length,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 3102
+Line       :                 "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 3109
+Line       :                 "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 4674
+Line       :       item.tipo === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5354
+Line       :           tipo === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5445
+Line       :             videoUrl: tipo === 
+             MetodologiaItemTipo.AULA_AO_VIVO ? null : videoUrl,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5474
+Line       :         if (tipo === MetodologiaItemTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5850
+Line       :     if (tipo === "AULA_AO_VIVO") {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5882
+Line       :             code: "AULA_AO_VIVO_NAO_VINCULADA",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5927
+Line       :             code: "AULA_AO_VIVO_PARTICIPACAO_INSUFICIENTE",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6464
+Line       :             tipo === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6497
+Line       :                 tipo === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6511
+Line       :           if (tipo === MetodologiaItemTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6711
+Line       :             tipoItem === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6729
+Line       :                 tipoItem === MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6743
+Line       :           if (tipoItem === MetodologiaItemTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 7540
+Line       :                     tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 7562
+Line       :                     tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 7577
+Line       :             if (tipoItem === 
+             MetodologiaItemTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 8343
+Line       :           (it: any) => String(it.tipo).toUpperCase() === 
+             "AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 9012
+Line       :   if (tipo === "AULA_AO_VIVO") return 
+             LearningFavoritoTipo.AULA_AO_VIVO;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 9036
+Line       :   if (tipo === LearningFavoritoTipo.AULA_AO_VIVO) {
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 123
+Line       :             "AULA_AO_VIVO_NOT_FOUND",
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 213
+Line       :               "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 317
+Line       :           ...(aula ? [`AULA_AO_VIVO:${aula.id}`] : []),
+
+Path       : C:\dev\FootEraApp-app\server\services\notificationScheduler.ts
+LineNumber : 448
+Line       :         tipo: "AULA_AO_VIVO_15_MIN",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 28
+Line       :   | "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 38
+Line       :     "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 59
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 66
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 72
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 109
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+
+

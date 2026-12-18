@@ -1,0 +1,1721 @@
+﻿{
+    "Execucao":  "1337bc6c337c",
+    "RecursosCriados":  [
+                            {
+                                "Perfil":  "Creator",
+                                "Tipo":  "Evento",
+                                "Id":  "50f65ba1-b25a-41c6-adec-d5564cfcdc6a"
+                            },
+                            {
+                                "Perfil":  "Creator",
+                                "Tipo":  "EventoLive",
+                                "Id":  "f71dbd98-b3b6-4a88-8371-1b1bb322d6f8",
+                                "AulaId":  "dc4b02e0-b754-4afd-bb38-9454a87dc88b"
+                            },
+                            {
+                                "Perfil":  "Creator",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "c62337e1-bab3-4dba-aab9-df0e939eb69b"
+                            },
+                            {
+                                "Perfil":  "Professor",
+                                "Tipo":  "Evento",
+                                "Id":  "85a320de-17f6-43d7-b939-816d803e19ff"
+                            },
+                            {
+                                "Perfil":  "Professor",
+                                "Tipo":  "EventoLive",
+                                "Id":  "98c25c45-9261-4869-aa8c-6ed4a1453021",
+                                "AulaId":  "977d8a57-0368-4d0a-bd41-49c2a74e629e"
+                            },
+                            {
+                                "Perfil":  "Professor",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "85c30fd3-b919-4dc7-825e-dd559871c38d"
+                            },
+                            {
+                                "Perfil":  "Olheiro",
+                                "Tipo":  "Evento",
+                                "Id":  "079d76e8-947d-4017-a803-bd299fef939f"
+                            },
+                            {
+                                "Perfil":  "Olheiro",
+                                "Tipo":  "EventoLive",
+                                "Id":  "801d5a84-2a58-4c01-81fb-370c4308872e",
+                                "AulaId":  "349c9b03-41d0-4322-8436-9727c700f635"
+                            },
+                            {
+                                "Perfil":  "Olheiro",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "b896fcc7-dad5-4528-9042-5221299d85db"
+                            },
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "Evento",
+                                "Id":  "6520e377-fdc6-4457-9a54-978f861e6073"
+                            },
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "EventoLive",
+                                "Id":  "2462a6c4-ad00-4b6d-9762-b34f57884d66",
+                                "AulaId":  "b51d47e8-af92-4c3f-a573-ee5e214c00ac"
+                            },
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "d65095b5-6342-4009-ade9-88b7c7ed60d4"
+                            },
+                            {
+                                "Perfil":  "Escolinha",
+                                "Tipo":  "Evento",
+                                "Id":  "dfd412b4-bd4f-443c-b645-c25ec52e1043"
+                            },
+                            {
+                                "Perfil":  "Escolinha",
+                                "Tipo":  "EventoLive",
+                                "Id":  "307fbedf-01ab-4fc5-88fd-c203c8991d93",
+                                "AulaId":  "f7c7778d-c64c-4ff6-8619-b9824fb5a4f7"
+                            },
+                            {
+                                "Perfil":  "Escolinha",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "aec9a6d7-da3d-45f8-83bc-551290aeb779"
+                            },
+                            {
+                                "Perfil":  "Marca",
+                                "Tipo":  "Evento",
+                                "Id":  "e8ee62c5-94a3-47ce-a1d6-869ccd3d6eb3"
+                            },
+                            {
+                                "Perfil":  "Marca",
+                                "Tipo":  "EventoLive",
+                                "Id":  "0d24ab73-d8a4-4f3b-8484-30ec562c5147",
+                                "AulaId":  "5a318110-ee68-4e87-827b-43be011d6af8"
+                            },
+                            {
+                                "Perfil":  "Marca",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "58b72db5-febb-45af-aa95-e66943f1af5f"
+                            },
+                            {
+                                "Perfil":  "Federacao",
+                                "Tipo":  "Evento",
+                                "Id":  "fee78839-1628-457f-bfc5-7f4dd3c9f1c1"
+                            },
+                            {
+                                "Perfil":  "Federacao",
+                                "Tipo":  "EventoLive",
+                                "Id":  "b4195863-f288-45b0-94be-e300547d8d0a",
+                                "AulaId":  "586c3b30-7d02-43bf-b735-b4c656b079fd"
+                            },
+                            {
+                                "Perfil":  "Federacao",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "ec8734a7-90a3-4ecc-8f6d-5b0fdbc19b0d"
+                            }
+                        ],
+    "Resultados":  [
+                       {
+                           "Perfil":  "Sem login",
+                           "Teste":  "Criacao exige autenticacao",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 400; esperado 200; code="
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "FAIL",
+                           "Detalhe":  "HTTP 410; esperado 404/409; code="
+                       }
+                   ]
+}

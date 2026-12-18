@@ -1,0 +1,481 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 70
+Line       : import eventosRoutes from "./routes/eventos.js";
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 117
+Line       : import adminBillingRoutes from "./routes/adminBilling.js";
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 154
+Line       : import learningEventosRoutes from 
+             "./routes/learningEventos.js";
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 198
+Line       : app.use(helmet({ crossOriginResourcePolicy: false }));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 200
+Line       : app.use((req, res, next) => {
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 265
+Line       : app.use(cors(corsConfig));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 268
+Line       : app.use((err: any, _req: any, res: any, next: any) => {
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 276
+Line       : app.use(express.json({ limit: "20mb" }));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 277
+Line       : app.use(express.urlencoded({ limit: "20mb", extended: true 
+             }));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 279
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 284
+Line       :   app.use((req, _res, next) => {
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 289
+Line       : app.use("/uploads", 
+             express.static(path.resolve(process.cwd(), "server", 
+             "uploads")));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 290
+Line       : app.use("/uploads", express.static(path.join(process.cwd(), 
+             "public", "uploads")));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 291
+Line       : app.use("/uploads", express.static(UPLOADS_ROOT, { maxAge: 
+             "1d" }));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 305
+Line       :   if (found) app.use("/assets", express.static(found));
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 308
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 323
+Line       : app.use("/api/auth/google", googleAuthRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 324
+Line       : app.use("/api/auth", authRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 325
+Line       : app.use("/api/cadastro", cadastroRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 326
+Line       : app.use("/api/termos", termoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 327
+Line       : app.use("/api/ranking", rankingRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 328
+Line       : app.use("/api/explorar", explorarRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 329
+Line       : app.use("/api/legal", legalRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 330
+Line       : app.use("/api/catalogo", catalogoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 331
+Line       : app.use("/api/admin/usuarios", adminUsuariosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 332
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 336
+Line       : app.use("/api/admin/assinantes", adminAssinantesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 337
+Line       : app.use("/api/admin/moderacao", authenticateToken, 
+             requireAdmin, adminModeracaoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 338
+Line       : app.use("/api/admin/metodologias", adminMetodologiasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 339
+Line       : app.use("/api/admin", adminRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 340
+Line       : app.use("/api/admin", adminAdminsRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 341
+Line       : app.use("/api/admin", metricsRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 342
+Line       : app.use("/api/admin", adminBillingRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 343
+Line       : app.use("/api/analises", analisesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 344
+Line       : app.use("/api/assinaturas", assinaturasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 345
+Line       : app.use("/api/comentarios", comentariosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 346
+Line       : app.use("/api/olheiros", authenticateToken, olheirosRouter);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 347
+Line       : app.use("/api/atletas", authenticateToken, atletaRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 348
+Line       : app.use("/api/amigos", authenticateToken, amigosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 349
+Line       : app.use("/api/categorias", authenticateToken, 
+             categoriasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 350
+Line       : app.use("/api/clubes", authenticateToken, clubeRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 351
+Line       : app.use("/api/configuracoes-perfil", 
+             configuracoesPerfilRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 352
+Line       : app.use("/api/configuracoes", configuracoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 353
+Line       : app.use("/api/conquistas", authenticateToken, 
+             conquistasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 354
+Line       : app.use("/api/desafios", desafiosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 355
+Line       : app.use("/api/desafios/em-grupo", authenticateToken, 
+             desafiosEmGrupoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 356
+Line       : app.use("/api/desempenho", authenticateToken, 
+             desempenhoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 357
+Line       : app.use("/api/escolinhas", authenticateToken, 
+             escolinhaRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 358
+Line       : app.use("/api/eventos", eventosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 359
+Line       : app.use("/api/exercicios", authenticateToken, 
+             exerciciosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 360
+Line       : app.use("/api/favoritos", authenticateToken, favoritosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 361
+Line       : app.use("/api/grupos", authenticateToken, gruposRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 362
+Line       : app.use("/api/logerro", authenticateToken, logErroRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 363
+Line       : app.use("/api/mensagem", authenticateToken, mensagemRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 364
+Line       : app.use("/api/midias", authenticateToken, midiaRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 365
+Line       : app.use("/api/notificacoes", authenticateToken, 
+             notificacoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 366
+Line       : app.use("/api/pontuacao", authenticateToken, pontuacaoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 367
+Line       : app.use("/api/feed", feedRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 368
+Line       : app.use("/api/perfil", perfilRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 369
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 373
+Line       : app.use("/api/post", postRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 374
+Line       : app.use("/api/presenca", authenticateToken, presencaRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 375
+Line       : app.use("/api/professores", authenticateToken, 
+             professorRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 376
+Line       : app.use("/api/seguidores/mutuos", rotaSeguidorMutuo);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 377
+Line       : app.use("/api/seguidores", seguirRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 379
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 385
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 390
+Line       : app.use("/api/solicitacoes-treino", solicitacaoTreinoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 391
+Line       : app.use(
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 395
+Line       : app.use("/api/submissoes", authenticateToken, 
+             submissoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 396
+Line       : app.use("/api/treinos", authenticateToken, treinoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 397
+Line       : app.use("/api/treino-unico", treinoUnicoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 398
+Line       : app.use("/api/treinosprogramados", authenticateToken, 
+             treinoProgramadoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 399
+Line       : app.use("/api/aulas-ao-vivo", aulasAoVivoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 400
+Line       : app.use("/api/upload", authenticateToken, uploadRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 401
+Line       : app.use("/api/vinculo", authenticateToken, vinculoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 402
+Line       : app.use("/api/vinculos", authenticateToken, vinculoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 403
+Line       : app.use("/api/observados", authenticateToken, 
+             observadosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 404
+Line       : app.use("/api/gerenciar-organizacoes", 
+             gerenciarOrganizacoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 405
+Line       : app.use("/api/gerenciar", authenticateToken, 
+             gerenciarAtletasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 406
+Line       : app.use("/api/indicacoes", authenticateToken, 
+             indicacoesRouter);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 407
+Line       : app.use("/api/relacoes", authenticateToken, relacoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 408
+Line       : app.use("/api/elencos", authenticateToken, elencosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 409
+Line       : app.use("/api/estatisticas", authenticateToken, 
+             estatisticasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 410
+Line       : app.use("/api/formadores", authenticateToken, 
+             formadoresRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 411
+Line       : app.use("/api/checklists", authenticateToken, 
+             checklistRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 412
+Line       : app.use("/api/organizacoes", authenticateToken, 
+             organizacoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 413
+Line       : app.use("/api/turmas", turmasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 414
+Line       : app.use("/api/treinos-elencos", authenticateToken, 
+             treinosElencosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 415
+Line       : app.use("/api/treinosSalvos", treinosSalvosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 416
+Line       : app.use("/api/analytics", authenticateToken, analyticsRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 417
+Line       : app.use("/api/billing", billingRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 418
+Line       : app.use("/api/schedule", scheduleRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 419
+Line       : app.use("/api/templates", templatesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 420
+Line       : app.use('/api/usage', usageRouter);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 421
+Line       : app.use('/api/agendamentos', agendamentosRouter);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 422
+Line       : app.use("/api/olheiro/listas", listasOlheiroRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 423
+Line       : app.use("/api/auditoria", auditoriaRouter);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 424
+Line       : app.use("/api/ads", adsRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 425
+Line       : app.use("/api/consentimento", authenticateToken, 
+             consentimentoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 426
+Line       : app.use("/api/jogos-elenco", jogosElencoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 427
+Line       : app.use("/api/treinar-juntos", treinarJuntosRoute);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 428
+Line       : app.use("/api/sessoes-turma", sessoesTurmaRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 429
+Line       : app.use("/api/feedback", feedbackRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 430
+Line       : app.use("/api/status", statusRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 431
+Line       : app.use("/api/metodologias", metodologiasRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 432
+Line       : app.use("/api/creator", creatorRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 433
+Line       : app.use("/api/permissoes", permissoesRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 434
+Line       : app.use("/api/learning/eventos", learningEventosRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 435
+Line       : app.use("/api/dashboard", authenticateToken, 
+             dashboardOrganizacaoRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 436
+Line       : app.use("/api", authenticateToken, treinoLivreRoutes);
+
+Path       : C:\dev\FootEraApp-app\server\index.ts
+LineNumber : 437
+Line       : app.use("/api", authenticateToken, scoutNotesRoutes);
+
+
+

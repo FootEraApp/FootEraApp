@@ -30,20 +30,12 @@ async function main() {
   console.log("QA DE INTEGRIDADE DOS DESAFIOS");
   console.log("================================\n");
 
-  // -------------------------------------------------
-  // TESTE 1 — CONEXÃO COM O BANCO
-  // -------------------------------------------------
-
   await testar(
     "Conexão com PostgreSQL",
     async () => {
       await prisma.$queryRaw`SELECT 1`;
     }
   );
-
-  // -------------------------------------------------
-  // TESTE 2 — COLUNAS DE INVALIDAÇÃO
-  // -------------------------------------------------
 
   await testar(
     "Colunas de aprovação e invalidação",
@@ -78,10 +70,6 @@ async function main() {
     }
   );
 
-  // -------------------------------------------------
-  // TESTE 3 — RESTRIÇÃO DE DUPLICIDADE
-  // -------------------------------------------------
-
   await testar(
     "Restrição única de submissão por atribuição e usuário",
     async () => {
@@ -111,10 +99,6 @@ async function main() {
     }
   );
 
-  // -------------------------------------------------
-  // TESTE 4 — SUBMISSÕES DUPLICADAS
-  // -------------------------------------------------
-
   await testar(
     "Nenhuma submissão duplicada no banco",
     async () => {
@@ -141,10 +125,6 @@ async function main() {
     }
   );
 
-  // -------------------------------------------------
-  // TESTE 5 — PONTOS NEGATIVOS
-  // -------------------------------------------------
-
   await testar(
     "Nenhuma submissão com pontos negativos",
     async () => {
@@ -164,10 +144,6 @@ async function main() {
       );
     }
   );
-
-  // -------------------------------------------------
-  // TESTE 6 — APROVAÇÕES INCONSISTENTES
-  // -------------------------------------------------
 
   await testar(
     "Aprovações das duas entidades são consistentes",
@@ -202,10 +178,6 @@ async function main() {
     }
   );
 
-  // -------------------------------------------------
-  // TESTE 7 — INVALIDAÇÕES SEM MOTIVO
-  // -------------------------------------------------
-
   await testar(
     "Submissões invalidadas possuem justificativa",
     async () => {
@@ -229,10 +201,6 @@ async function main() {
       );
     }
   );
-
-  // -------------------------------------------------
-  // TESTE 8 — CONTAGEM DE REGISTROS
-  // -------------------------------------------------
 
   await testar(
     "Consulta de atribuições e submissões",
@@ -274,20 +242,13 @@ async function main() {
     }
   );
 
-  // -------------------------------------------------
-  // RESULTADO
-  // -------------------------------------------------
-
   console.log("\n================================");
-
   console.log(
     `Testes aprovados: ${testesPassaram}`
   );
-
   console.log(
     `Testes reprovados: ${testesFalharam}`
   );
-
   console.log("================================\n");
 
   if (testesFalharam > 0) {

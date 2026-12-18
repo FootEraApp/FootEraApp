@@ -1,0 +1,135 @@
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:24: desafioEmGrupoId?: string | null;
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:96: if (!msg.desafioEmGrupoId) return;
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:98: fetch(`${API.BASE_URL}/api/desafios/em-grupo/${msg.desafioEmGrupoId}/progresso`, {
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:108: }, [msg.desafioEmGrupoId]);
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:113: (msg.conteudoJson.desafioOficialId || msg.conteudoJson.desafio_id));
+C:\dev\FootEraApp-app\client\src\components\chat\GroupDesafioCards.tsx:117: navigate(`/submissao/grupo/${msg.grupoId}/${desafioId}?deg=${msg.desafioEmGrupoId}`);
+C:\dev\FootEraApp-app\client\src\components\modal\ModalDesafiosGrupos.tsx:13: interface DesafioOficial {
+C:\dev\FootEraApp-app\client\src\components\modal\ModalDesafiosGrupos.tsx:31: const [desafios, setDesafios] = useState<DesafioOficial[]>([]);
+C:\dev\FootEraApp-app\client\src\components\modal\ModalDesafiosGrupos.tsx:75: desafioOficialId: desafioSelecionado,
+C:\dev\FootEraApp-app\client\src\pages\mensagens.tsx:95: desafioEmGrupoId?: string | null;
+C:\dev\FootEraApp-app\client\src\pages\submissaoDesafioEmGrupo.tsx:7: export default function SubmissaoDesafioEmGrupo() {
+C:\dev\FootEraApp-app\client\src\pages\submissaoDesafioEmGrupo.tsx:34: const [desafioEmGrupoId, setDesafioEmGrupoId] =
+C:\dev\FootEraApp-app\client\src\pages\submissaoDesafioEmGrupo.tsx:74: setDesafioEmGrupoId(data.id);
+C:\dev\FootEraApp-app\client\src\pages\submissaoDesafioEmGrupo.tsx:90: if (!desafioEmGrupoId) return setErrorMsg("Desafio em grupo não encontrado.");
+C:\dev\FootEraApp-app\client\src\pages\submissaoDesafioEmGrupo.tsx:123: desafioEmGrupoId,
+C:\dev\FootEraApp-app\client\src\routes.tsx:38: const PaginaSubmissaoDesafioEmGrupo = lazy(() => import("./pages/submissaoDesafioEmGrupo.js"));
+C:\dev\FootEraApp-app\client\src\routes.tsx:404: <Route path="/submissao/grupo/:grupoId/:desafioId">
+C:\dev\FootEraApp-app\client\src\routes.tsx:405: <Private><PaginaSubmissaoDesafioEmGrupo /></Private>
+C:\dev\FootEraApp-app\client\src\routes.tsx:412: <Route path="/submissao/grupo/:grupoId/:desafioId">
+C:\dev\FootEraApp-app\server\controllers\adminController.ts:98: prisma.desafioOficial.count(),
+C:\dev\FootEraApp-app\server\controllers\adminController.ts:106: prisma.desafioOficial.findMany(),
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:13: const { desafioOficialId, prazo } = req.body as {
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:14: desafioOficialId: string;
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:20: if (!grupoId || !desafioOficialId) {
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:21: return res.status(400).json({ message: "grupoId e desafioOficialId são obrigatórios" });
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:29: const desafio = await prisma.desafioOficial.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:30: where: { id: desafioOficialId },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:36: const assignment = await prisma.desafioEmGrupo.create({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:39: desafioOficialId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:45: include: { desafioOficial: true },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:55: desafioEmGrupoId: assignment.id,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:56: conteudo: `Desafio: ${assignment.desafioOficial.titulo} • Prazo: ${
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:62: titulo: assignment.desafioOficial.titulo,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:67: linkSubmissao: `/submissao/grupo/${assignment.id}/${assignment.desafioOficialId}`,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:68: desafioId: assignment.desafioOficialId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:82: const { desafioEmGrupoId, desafioId, videoUrl, observacao } = req.body as {
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:83: desafioEmGrupoId: string;
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:91: const assignment = await prisma.desafioEmGrupo.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:92: where: { id: desafioEmGrupoId },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:93: include: { desafioOficial: true },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:102: const ja = await prisma.submissaoDesafioEmGrupo.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:103: where: { desafioEmGrupoId_usuarioId: { desafioEmGrupoId, usuarioId: userId } },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:130: assignment.pontosSnapshot ?? assignment.desafioOficial.pontuacao ?? 0;
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:132: const subGrupo = await prisma.submissaoDesafioEmGrupo.create({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:135: desafioEmGrupoId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:147: const enviadosNoPrazo = await prisma.submissaoDesafioEmGrupo.count({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:148: where: { desafioEmGrupoId, dentroDoPrazo: true },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:156: desafioEmGrupoId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:157: conteudo: `Atualização: "${assignment.desafioOficial.titulo}" — ${enviadosNoPrazo}/${totalMembros} no prazo.`,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:159: titulo: assignment.desafioOficial.titulo,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:162: linkSubmissao: `/submissao/grupo/${desafioEmGrupoId}/${assignment.desafioOficialId}`,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:163: desafioId: assignment.desafioOficialId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:172: await tx.submissaoDesafioEmGrupo.updateMany({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:173: where: { desafioEmGrupoId },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:177: await tx.desafioEmGrupo.update({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:178: where: { id: desafioEmGrupoId },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:199: desafioEmGrupoId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:200: conteudo: `BÔNUS liberado! Todos enviaram "${assignment.desafioOficial.titulo}" no prazo. +${bonus} pts para cada um.`,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:201: conteudoJson: { titulo: assignment.desafioOficial.titulo, bonus } as any,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:213: export async function getDesafioEmGrupo(req: Request, res: Response) {
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:216: const d = await prisma.desafioEmGrupo.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:218: include: { desafioOficial: true },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:221: const enviados = await prisma.submissaoDesafioEmGrupo.count({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:222: where: { desafioEmGrupoId: id },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:229: titulo: d.desafioOficial.titulo,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:230: pontos: d.pontosSnapshot ?? d.desafioOficial.pontuacao ?? 0,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:234: desafioId: d.desafioOficialId,
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:241: export const progressoDesafioEmGrupo = async (req: AuthenticatedRequest, res: Response) => {
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:243: const { desafioEmGrupoId } = req.params as { desafioEmGrupoId: string };
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:245: const deg = await prisma.desafioEmGrupo.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:246: where: { id: desafioEmGrupoId },
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:255: const enviados = await prisma.submissaoDesafioEmGrupo.count({
+C:\dev\FootEraApp-app\server\controllers\desafioGrupoController.ts:256: where: { desafioEmGrupoId },
+C:\dev\FootEraApp-app\server\controllers\desafiosController.ts:10: const desafios = await prisma.desafioOficial.findMany({
+C:\dev\FootEraApp-app\server\controllers\desafiosController.ts:32: const desafio = await prisma.desafioOficial.findUnique({
+C:\dev\FootEraApp-app\server\controllers\desafiosController.ts:52: const desafio = await prisma.desafioOficial.findUnique({ where: { id } });
+C:\dev\FootEraApp-app\server\controllers\gruposController.ts:780: const desafios = await tx.desafioEmGrupo.findMany({
+C:\dev\FootEraApp-app\server\controllers\gruposController.ts:837: await tx.submissaoDesafioEmGrupo.deleteMany({
+C:\dev\FootEraApp-app\server\controllers\gruposController.ts:839: desafioEmGrupoId: {
+C:\dev\FootEraApp-app\server\controllers\gruposController.ts:845: await tx.desafioEmGrupo.deleteMany({
+C:\dev\FootEraApp-app\server\controllers\moderacaoDesafioController.ts:80: const desafio = await tx.desafioOficial.findUnique({
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:362: p?.desafioEmGrupo?.pontosAcumulados,
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:363: p?.desafioEmGrupo?.pontosSnapshot,
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:370: const bonus = Number(p?.desafioEmGrupo?.bonus) || 0;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:371: const bonusDado = !!p?.desafioEmGrupo?.bonusDado;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:378: return await prisma.submissaoDesafioEmGrupo.findMany({
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:383: desafioEmGrupo: {
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:386: desafioOficial: true,
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:398: const g = p.desafioEmGrupo;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:399: const desafio = g?.desafioOficial;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:576: const g = p.desafioEmGrupo;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:577: const desafio = g?.desafioOficial;
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:4042: const desafiosGrupo = await prisma.submissaoDesafioEmGrupo.count({
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:4230: gruposCriados = await prisma.desafioEmGrupo.count({
+C:\dev\FootEraApp-app\server\controllers\submissoesController.ts:692: const desafio = await prisma.desafioOficial.findUnique({ where: { id: desafioId } });
+C:\dev\FootEraApp-app\server\controllers\usuarioController.ts:98: const abertos = await prisma.desafioOficial.findMany({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:89: const { grupoId, desafioOficialId } = req.body;
+C:\dev\FootEraApp-app\server\routes\desafios.ts:92: if (!grupoId || !desafioOficialId) {
+C:\dev\FootEraApp-app\server\routes\desafios.ts:93: return res.status(400).json({ error: "grupoId e desafioOficialId são obrigatórios" });
+C:\dev\FootEraApp-app\server\routes\desafios.ts:104: const desafio = await prisma.desafioOficial.findUnique({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:105: where: { id: desafioOficialId },
+C:\dev\FootEraApp-app\server\routes\desafios.ts:111: const desafioEmGrupo = await prisma.desafioEmGrupo.create({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:114: desafioOficial: { connect: { id: desafioOficialId } },
+C:\dev\FootEraApp-app\server\routes\desafios.ts:126: desafioOficial: true,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:131: desafioEmGrupoId: desafioEmGrupo.id,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:132: desafioOficialId,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:133: titulo: desafioEmGrupo.desafioOficial.titulo,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:136: desafioEmGrupo.pontosSnapshot ??
+C:\dev\FootEraApp-app\server\routes\desafios.ts:137: desafioEmGrupo.desafioOficial.pontuacao ??
+C:\dev\FootEraApp-app\server\routes\desafios.ts:139: linkSubmissao: `/desafios/grupo/${grupoId}/${desafioOficialId}`,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:146: desafioEmGrupo: { connect: { id: desafioEmGrupo.id } },
+C:\dev\FootEraApp-app\server\routes\desafios.ts:149: conteudo: `Desafio "${desafioEmGrupo.desafioOficial.titulo}" confirmado! Prazo: ${new Date(expiraEm).toLocaleDateString()}. Pontuação: ${
+C:\dev\FootEraApp-app\server\routes\desafios.ts:150: desafioEmGrupo.pontosSnapshot ??
+C:\dev\FootEraApp-app\server\routes\desafios.ts:151: desafioEmGrupo.desafioOficial.pontuacao ??
+C:\dev\FootEraApp-app\server\routes\desafios.ts:158: return res.status(201).json(desafioEmGrupo);
+C:\dev\FootEraApp-app\server\routes\desafios.ts:166: const { desafioId, videoUrl, observacao, desafioEmGrupoId } = req.body;
+C:\dev\FootEraApp-app\server\routes\desafios.ts:171: if (!desafioId || !videoUrl || !desafioEmGrupoId) {
+C:\dev\FootEraApp-app\server\routes\desafios.ts:173: error: "Campos obrigatórios: desafioId, videoUrl, desafioEmGrupoId",
+C:\dev\FootEraApp-app\server\routes\desafios.ts:183: const submissaoEmGrupo = await tx.submissaoDesafioEmGrupo.create({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:184: data: { submissaoDesafioId: submissao.id, desafioEmGrupoId, usuarioId: userId },
+C:\dev\FootEraApp-app\server\routes\desafios.ts:222: const desafioEmGrupo = await prisma.desafioEmGrupo.findFirst({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:229: desafioOficial: true,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:243: if (!desafioEmGrupo) {
+C:\dev\FootEraApp-app\server\routes\desafios.ts:249: const totalMembros = desafioEmGrupo.membros.length;
+C:\dev\FootEraApp-app\server\routes\desafios.ts:251: desafioEmGrupo.submissaoEmGrupo.map((s) => s.usuarioId)
+C:\dev\FootEraApp-app\server\routes\desafios.ts:260: ...desafioEmGrupo,
+C:\dev\FootEraApp-app\server\routes\desafios.ts:277: const desafios = await prisma.desafioOficial.findMany({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:291: const desafio = await prisma.desafioOficial.findUnique({
+C:\dev\FootEraApp-app\server\routes\desafios.ts:389: const desafios = await prisma.desafioOficial.findMany({
+C:\dev\FootEraApp-app\server\routes\desafiosEmGrupo.ts:3: import { progressoDesafioEmGrupo } from "server/controllers/desafioGrupoController.js";
+C:\dev\FootEraApp-app\server\routes\desafiosEmGrupo.ts:6: router.get("/:desafioEmGrupoId/progresso", authenticateToken, progressoDesafioEmGrupo);
+C:\dev\FootEraApp-app\server\routes\grupos.ts:7: getDesafioEmGrupo,
+C:\dev\FootEraApp-app\server\routes\grupos.ts:23: router.post("/desafios-grupo/:desafioEmGrupoId/submissoes", authenticateToken, submeterDesafioGrupo);
+C:\dev\FootEraApp-app\server\routes\grupos.ts:31: router.get("/desafios-grupo/:id", authenticateToken, getDesafioEmGrupo);
+C:\dev\FootEraApp-app\server\services\recomputePontuacao.ts:19: JOIN "DesafioOficial" d ON d.id = sd."desafioId"

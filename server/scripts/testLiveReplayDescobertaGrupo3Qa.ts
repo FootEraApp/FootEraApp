@@ -338,10 +338,8 @@ async function main() {
   }
 
   pass("Canal repetido nao duplica gravacoes");
-
   preparar();
 
-  // O segundo canal nao chegou a transmitir.
   objetos.set(
     prefixo2,
     [],
@@ -404,8 +402,6 @@ async function main() {
     "Canal nao entregue e vazio nao impede replay valido"
   );
 
-  // Se existe algum arquivo, nao ignorar
-  // a gravacao mesmo com a classificacao.
   objetos.set(prefixo2, [
     `${raiz2}/events/recording-started.json`,
   ]);
@@ -448,8 +444,6 @@ async function main() {
     "Canal classificado com falha de gravacao nao e ignorado"
   );
 
-  // Mesmo sem os metadados conhecidos,
-  // um segmento encontrado impede ignorar.
   objetos.set(prefixo2, [
     `${raiz2}/media/hls/720p/segmento001.ts`,
   ]);
@@ -471,7 +465,6 @@ async function main() {
     "Objetos de midia impedem ignorar canal sem metadados"
   );
 
-  // Canal legado nunca pode usar essa excecao.
   objetos.set(prefixo2, []);
 
   const legadoNaoIgnorado =
@@ -500,7 +493,6 @@ async function main() {
     "Canal legado nao pode ser ignorado automaticamente"
   );
 
-  // Nunca publicar replay vazio.
   objetos.set(prefixo1, []);
 
   const replayVazio =

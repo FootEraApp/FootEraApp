@@ -1,0 +1,166 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminAdminsController
+             .ts
+LineNumber : 228
+Line       :         await tx.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminAdminsController
+             .ts
+LineNumber : 476
+Line       :         await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1037
+Line       :         await prisma.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 250
+Line       :           const alteracao = await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 348
+Line       :     const created = await prisma.organizacaoGestor.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 480
+Line       :       await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 699
+Line       :     await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 911
+Line       :       await prisma.organizacaoGestor.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 968
+Line       :     await prisma.organizacaoGestor.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1122
+Line       :       ? await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1209
+Line       :     const item = await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1338
+Line       :     await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1539
+Line       :         const atualizado = await 
+             tx.membroOrganizacao.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\googleAuthController.
+             ts
+LineNumber : 1055
+Line       :         await prisma.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 278
+Line       :       await prisma.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5580
+Line       :           await tx.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 100
+Line       :     await prisma.organizacaoGestor.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 1066
+Line       :           await tx.organizacaoGestor.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 1151
+Line       :         await tx.organizacaoGestor.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 691
+Line       :           const alteracao = await 
+             prisma.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 935
+Line       :             const atualizado = await 
+             tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 977
+Line       :         await prisma.usuarioPapel.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1275
+Line       :           const atualizado = await 
+             tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1354
+Line       :     const papelAtualizado = await prisma.usuarioPapel.update({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2812
+Line       :             await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 26
+Line       :   await prisma.usuarioPapel.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 502
+Line       :       const alteracao = await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 822
+Line       :       const alteracao = await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 240
+Line       :   return db.membroOrganizacao.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 292
+Line       :         await tx.membroOrganizacao.update({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 311
+Line       :         await tx.membroOrganizacao.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 456
+Line       :         await tx.usuarioPapel.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 472
+Line       :         await tx.usuarioPapel.updateMany({
+
+
+

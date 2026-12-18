@@ -1,0 +1,223 @@
+--- a/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts
++++ b/server/services/billingCancelamentoRecursoFinalizacaoQaService.ts
+@@ -5,11 +5,15 @@
+ import {
+   prisma,
+ } from "../prisma.js";
++
++import { avaliarListaEstornosCompensacaoEvento } from "./billingCompensacaoEventoListaEstornosService.js";
++import type { EstornoMercadoPago } from "./billingConciliacaoMercadoPagoService.js";
+ 
+ export async function finalizarCancelamentoRecursoQa(
+   pagamentoId: string,
+   opcoes: {
+     falharDepoisBeneficio?: boolean;
++    estornosSimulados?: EstornoMercadoPago[];
+   } = {},
+ ) {
+   const url = new URL(
+@@ -70,6 +74,7 @@
+             },
+ 
+             include: {
++              tentativa: true,
+               pagamento: {
+                 include: {
+                   beneficios: true,
+@@ -148,12 +153,66 @@
+         beneficio.usuarioId !== pg.usuarioId ||
+         beneficio.itemKey !== plano ||
+         pg.pendenciaEvento ||
+-        pg.compensacaoEvento ||
+-        pg.autorizacaoEstorno
++        pg.compensacaoEvento
+       ) {
+         throw new Error(
+           "QA_CANCELAMENTO_DADOS_INVALIDOS"
+         );
++      }
++
++      const tentativa = obrigacao.tentativa;
++      const autorizacao = pg.autorizacaoEstorno;
++      const integrada = tentativa !== null;
++      const estadoInicial = integrada ? "AGUARDANDO_ESTORNO" : "PENDENTE_ANALISE";
++      let evidenciaQa: Prisma.InputJsonObject | null = null;
++
++      if (integrada) {
++        if (
++          !autorizacao || autorizacao.id !== tentativa.autorizacaoId ||
++          autorizacao.pagamentoId !== pagamentoId ||
++          autorizacao.status !== "CONSUMIDA" || !autorizacao.consumidoEm ||
++          !autorizacao.aprovadoEm || !autorizacao.aprovadorId ||
++          autorizacao.solicitanteId === autorizacao.aprovadorId ||
++          autorizacao.revogadoEm !== null ||
++          autorizacao.providerRef !== pg.providerRef || autorizacao.moeda !== pg.moeda ||
++          !autorizacao.valor.equals(pg.valor) ||
++          tentativa.cancelamentoId !== obrigacao.id || tentativa.ambiente !== "QA" ||
++          tentativa.providerRef !== pg.providerRef || tentativa.moeda !== pg.moeda ||
++          !tentativa.valor.equals(pg.valor) ||
++          tentativa.chaveIdempotencia !== `footera-cancelamento-refund-${pagamentoId}` ||
++          tentativa.operacaoExternaExecutada || tentativa.postAutorizacaoConsumidaEm !== null ||
++          tentativa.estornoProviderRef !== null
++        ) throw new Error("QA_CANCELAMENTO_TENTATIVA_INVALIDA");
++
++        const lista = opcoes.estornosSimulados;
++        const avaliacao = avaliarListaEstornosCompensacaoEvento({
++          pagamentoId, providerRef: tentativa.providerRef,
++          valorOriginal: pg.valor, moeda: pg.moeda, estornos: lista ?? [],
++        });
++        if (!lista || lista.length !== 1 ||
++            avaliacao.decisao !== "ESTORNO_TOTAL_PARA_REVISAO" ||
++            lista[0].status !== "approved") {
++          throw new Error("QA_CANCELAMENTO_EVIDENCIA_INSUFICIENTE");
++        }
++        evidenciaQa = {
++          ambiente: "QA", origem: "LISTA_SIMULADA", operacaoExternaExecutada: false,
++          pagamentoId, pagamentoProviderRef: tentativa.providerRef,
++          estornoSimuladoId: String(lista[0].id), valor: pg.valor.toFixed(2), moeda: pg.moeda,
++        };
++        if (obrigacao.status === "ESTORNO_CONFIRMADO") {
++          const anterior = tentativa.evidencia;
++          if (tentativa.status !== "CONFIRMADA" || !tentativa.confirmadoEm ||
++              !tentativa.evidenciaConfirmadaEm || !anterior || typeof anterior !== "object" ||
++              Array.isArray(anterior) || Object.entries(evidenciaQa).some(([k,v]) => anterior[k] !== v)) {
++            throw new Error("QA_CANCELAMENTO_EVIDENCIA_DIVERGENTE");
++          }
++        } else if (tentativa.status !== "RESULTADO_DESCONHECIDO" ||
++                   tentativa.confirmadoEm !== null || tentativa.evidenciaConfirmadaEm !== null ||
++                   tentativa.evidencia !== null) {
++          throw new Error("QA_CANCELAMENTO_TENTATIVA_ESTADO_INVALIDO");
++        }
++      } else if (autorizacao || opcoes.estornosSimulados !== undefined) {
++        throw new Error("QA_CANCELAMENTO_DADOS_INVALIDOS");
+       }
+ 
+       if (live) {
+@@ -316,7 +375,7 @@
+       }
+ 
+       if (
+-        obrigacao.status !== "PENDENTE_ANALISE" ||
++        obrigacao.status !== estadoInicial ||
+         obrigacao.resolvidoEm !== null ||
+         pg.status !== "APROVADO" ||
+         pg.reembolsadoEm !== null ||
+@@ -513,7 +572,7 @@
+           .updateMany({
+             where: {
+               id: obrigacao.id,
+-              status: "PENDENTE_ANALISE",
++              status: estadoInicial,
+               resolvidoEm: null,
+             },
+ 
+@@ -531,6 +590,17 @@
+         throw new Error(
+           "QA_CANCELAMENTO_OBRIGACAO_CONFLITO"
+         );
++      }
++
++      if (tentativa && evidenciaQa) {
++        const confirmada = await tx.billingCancelamentoRecursoTentativa.updateMany({
++          where: { id: tentativa.id, status: "RESULTADO_DESCONHECIDO", ambiente: "QA",
++            confirmadoEm: null, operacaoExternaExecutada: false, postAutorizacaoConsumidaEm: null },
++          data: { status: "CONFIRMADA", evidencia: evidenciaQa,
++            evidenciaConfirmadaEm: agora, confirmadoEm: agora,
++            observacao: "QA: evidência simulada, sem envio externo." },
++        });
++        if (confirmada.count !== 1) throw new Error("QA_CANCELAMENTO_TENTATIVA_CONFLITO");
+       }
+ 
+       await tx.auditLog.create({
+@@ -550,6 +620,8 @@
+             operacaoExternaExecutada: false,
+             cancelamentoId: obrigacao.id,
+             beneficioId: beneficio.id,
++            tentativaId: tentativa?.id ?? null,
++            evidencia: evidenciaQa,
+           },
+         },
+       });
+--- a/server/scripts/testBillingCancelamentoRecursoQa.ts
++++ b/server/scripts/testBillingCancelamentoRecursoQa.ts
+@@ -1099,7 +1099,9 @@
+     );
+ 
+     console.log(
+-      "\nTOTAL APROVADO: 39"
++      process.env.BILLING_QA_PREPARAR_AUTORIZACAO === "true"
++        ? "\nTOTAL APROVADO: 19 (preparação)"
++        : "\nTOTAL APROVADO: 39"
+     );
+ 
+   console.log(
+--- /dev/null
++++ b/server/scripts/testBillingCancelamentoConfirmacaoQa.ts
+@@ -0,0 +1,67 @@
++import assert from "node:assert/strict";
++import { prisma } from "../prisma.js";
++import { finalizarCancelamentoRecursoQa } from "../services/billingCancelamentoRecursoFinalizacaoQaService.js";
++
++const ids = [
++  "30dbd3be-8d43-48b1-ab18-28c7cf9a2c0e",
++  "3ff0c533-bdab-4e63-9ac2-d399a4f557fe",
++];
++let total = 0;
++function pass(s: string) { total++; console.log(`[PASS] ${s}`); }
++
++async function main() {
++  const url = new URL(process.env.DATABASE_URL ?? "");
++  if (process.env.NODE_ENV !== "test" || process.env.MP_ACCESS_TOKEN ||
++      process.env.BILLING_CUPOM_RESERVA_QA !== "true" ||
++      process.env.ENABLE_BILLING_SCHEDULER !== "false" ||
++      process.env.ENABLE_MP_CONCILIACAO_SCHEDULER !== "false" ||
++      process.env.ENABLE_EVENT_REFUNDS_REAL !== "false" ||
++      process.env.ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED !== "false" ||
++      process.env.BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED !== "false" ||
++      url.protocol !== "postgresql:" || !["localhost", "127.0.0.1"].includes(url.hostname) ||
++      url.port !== "5433" || url.pathname !== "/footera_billing_qa") throw new Error("QA_AMBIENTE_INSEGURO");
++  const banco = await prisma.$queryRaw<Array<{nome:string}>>`SELECT current_database() AS nome`;
++  assert.equal(banco[0]?.nome, "footera_billing_qa");
++  pass("Banco QA confirmado");
++  for (const [i, pagamentoId] of ids.entries()) {
++    const c = await prisma.billingCancelamentoRecurso.findUniqueOrThrow({where:{pagamentoId},include:{tentativa:true,pagamento:true}});
++    const t = c.tentativa;
++    assert.ok(t); assert.equal(t.ambiente,"QA");
++    const live = c.aulaAoVivoId !== null;
++    const tipo = live ? "LIVE" : "EVENTO";
++    const ler = () => prisma.billingCancelamentoRecurso.findUniqueOrThrow({where:{pagamentoId},include:{tentativa:true,pagamento:{include:{beneficios:true,autorizacaoEstorno:true}}}});
++    const acesso = async () => live
++      ? (await prisma.aulaAoVivoAcesso.findUniqueOrThrow({where:{aulaAoVivoId_usuarioId:{aulaAoVivoId:c.aulaAoVivoId!,usuarioId:c.usuarioId}}})).status
++      : (await prisma.inscricaoEvento.findUniqueOrThrow({where:{eventoId_usuarioId:{eventoId:c.eventoId!,usuarioId:c.usuarioId}}})).status;
++    const estornosSimulados = [{id:String(9000000001+i),payment_id:t.providerRef,amount:c.valor.toNumber(),status:"approved"}];
++    assert.equal(c.status,"AGUARDANDO_ESTORNO", "Este teste exige tentativa ainda não finalizada");
++    assert.equal(t.status,"RESULTADO_DESCONHECIDO");
++    for (const lista of [[], [{...estornosSimulados[0],amount:1}], [{...estornosSimulados[0],status:"pending"}], [{...estornosSimulados[0],payment_id:"0"}], [...estornosSimulados,...estornosSimulados]]) {
++      await assert.rejects(()=>finalizarCancelamentoRecursoQa(pagamentoId,{estornosSimulados:lista}),/QA_CANCELAMENTO_EVIDENCIA_INSUFICIENTE/);
++    }
++    await assert.rejects(()=>finalizarCancelamentoRecursoQa(pagamentoId),/QA_CANCELAMENTO_EVIDENCIA_INSUFICIENTE/);
++    pass(`${tipo}: evidências ausentes, parciais, pendentes, divergentes e duplicadas bloqueadas`);
++    await assert.rejects(()=>finalizarCancelamentoRecursoQa(pagamentoId,{estornosSimulados,falharDepoisBeneficio:true}),/QA_CANCELAMENTO_FALHA_FORCADA/);
++    const antes = await ler();
++    assert.equal(antes.status,"AGUARDANDO_ESTORNO"); assert.equal(antes.tentativa?.status,"RESULTADO_DESCONHECIDO");
++    assert.equal(antes.tentativa?.evidenciaConfirmadaEm,null); assert.equal(antes.pagamento.status,"APROVADO");
++    assert.equal(antes.pagamento.beneficios[0].revogadoEm,null); assert.equal(await acesso(),live?"ATIVO":"CONFIRMADA");
++    pass(`${tipo}: rollback integrado`);
++    const resultado = await finalizarCancelamentoRecursoQa(pagamentoId,{estornosSimulados});
++    assert.equal(resultado.idempotente,false);
++    const depois = await ler();
++    assert.equal(depois.status,"ESTORNO_CONFIRMADO"); assert.ok(depois.resolvidoEm);
++    assert.equal(depois.tentativa?.status,"CONFIRMADA"); assert.ok(depois.tentativa?.evidenciaConfirmadaEm);
++    assert.equal(depois.tentativa?.operacaoExternaExecutada,false); assert.equal(depois.tentativa?.postAutorizacaoConsumidaEm,null);
++    assert.equal(depois.tentativa?.estornoProviderRef,null); assert.equal(depois.pagamento.status,"REEMBOLSADO");
++    assert.ok(depois.pagamento.beneficios[0].revogadoEm); assert.equal(await acesso(),live?"REVOGADO":"CANCELADA");
++    assert.equal(depois.pagamento.autorizacaoEstorno?.status,"CONSUMIDA");
++    pass(`${tipo}: confirmação, pagamento, benefício e acesso em uma transação`);
++    assert.equal((await finalizarCancelamentoRecursoQa(pagamentoId,{estornosSimulados})).idempotente,true);
++    await assert.rejects(()=>finalizarCancelamentoRecursoQa(pagamentoId,{estornosSimulados:[{...estornosSimulados[0],id:"9000000099"}]}),/QA_CANCELAMENTO_EVIDENCIA_DIVERGENTE/);
++    assert.equal(await prisma.auditLog.count({where:{entidade:"Pagamento",entidadeId:pagamentoId,acao:"BILLING_CANCELAMENTO_REEMBOLSO_QA"}}),1);
++    pass(`${tipo}: repetição idempotente e evidência divergente bloqueada`);
++  }
++  console.log(`TOTAL APROVADO: ${total}`);
++}
++main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>prisma.$disconnect());

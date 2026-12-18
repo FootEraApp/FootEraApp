@@ -1470,8 +1470,6 @@ async function validarMetodologiaAvulsaDoCriador(
 }
 
 async function recalcularStatusMetodologiaAssinante(metodologiaId: string, usuarioId: string) {
-  // Serializa o recálculo junto com as conclusões de itens da mesma assinatura.
-  // O bloqueio precisa acontecer ANTES de ler o JSON a ser atualizado.
   const resultado = await prisma.$transaction(async (tx) => {
     const assinaturaId = await tx.metodologiaAssinante.findUnique({
       where: { metodologiaId_usuarioId: { metodologiaId, usuarioId } },
@@ -1533,7 +1531,6 @@ async function recalcularStatusMetodologiaAssinante(metodologiaId: string, usuar
   });
 
   if (!resultado) return null;
-  // Conquistas, certificado e atividade ficam fora do lock.
   if (resultado.concluiuTudo) {
     const metodologia = await prisma.metodologia.findUnique({
       where: { id: metodologiaId },
@@ -5962,7 +5959,6 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
         (assinatura?.progresso as any)?.concluidos
       ) ? (assinatura?.progresso as any).concluidos.map(String) : [];
 
-      // Conclusões históricas são idempotentes: não removemos pontos já concedidos.
       if (!concluidosAnteriores.includes(itemId)) {
         const percentualAssistido = await consultarPercentualVideoMetodologia({
           usuarioId: userId,
@@ -5992,7 +5988,6 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             )
           : [];
 
-      // Preserva idempotência de conteúdos já concluídos.
       if (!concluidosAnteriores.includes(itemId)) {
         const aula = await prisma.aulaAoVivo.findFirst({
           where: isAvulsa
@@ -6077,8 +6072,6 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
     const [totalItensEstrutura, totalItensConcluidosEstrutura, concluidosAtualizados] =
 
     await prisma.$transaction(async (tx) => {
-      // Impede duas conclusões simultâneas de atualizar
-      // a mesma assinatura com versões diferentes do JSON.
       await tx.$queryRaw`
         SELECT "id"
         FROM "MetodologiaAssinante"
@@ -9555,8 +9548,6 @@ async function validarAcessoVideoMetodologia(params: {
   return { ok: true };
 }
 
-
-// ETAPA 133: cobertura assistida é independente da posição de retomada.
 type IntervaloVideo = [number, number];
 
 type ChaveVideo = {
@@ -9598,9 +9589,6 @@ function percentualCoberturaVideo(trechos: unknown, duracao: number | null): num
 
   const segundos = intervalos.reduce((total, [a, b]) => total + (b - a), 0);
   const percentualReal = Math.min(100, Math.max(0, (segundos / duracao) * 100));
-
-  // Tolerância somente nas bordas de uma cobertura praticamente completa.
-  // Não soma trechos inexistentes nem transforma saltos em reprodução assistida.
   const toleranciaBordaSegundos = 0.5;
   const primeiro = intervalos[0];
   const ultimo = intervalos[intervalos.length - 1];
@@ -9613,7 +9601,6 @@ function percentualCoberturaVideo(trechos: unknown, duracao: number | null): num
     faltaNoInicio <= toleranciaBordaSegundos &&
     faltaNoFinal <= toleranciaBordaSegundos
   ) {
-    // Cobertura estimada como completa, com tolerância de amostragem.
     return 100;
   }
 
@@ -9628,12 +9615,6 @@ async function consultarPercentualVideoMetodologia(chave: ChaveVideo): Promise<n
   return percentualCoberturaVideo(row?.trechosAssistidos, row?.duracaoSegundos ?? null);
 }
 
-/**
- * Amostra de reprodução: NÃO confia em percentual declarado pelo cliente.
- * Usa distância percorrida + tempo real do servidor + mesma sessão.
- * Saltos e pausas nunca entram na cobertura; segmentos repetidos são unidos.
- * Não é DRM: clientes modificados ainda podem simular reprodução em tempo real.
- */
 export async function registrarReproducaoVideoMetodologia(req: Request, res: Response) {
   try {
     const usuarioId = getUserId(req);
@@ -9687,8 +9668,6 @@ export async function registrarReproducaoVideoMetodologia(req: Request, res: Res
         ? 0 : posicao - atual.ultimaAmostraPosicao;
       const duracaoValida = atual.duracaoSegundos != null &&
         Math.abs(atual.duracaoSegundos - duracao) <= Math.max(2, duracao * 0.03);
-      // Quando há uma duração de QA antiga/incompatível e nenhuma cobertura,
-      // corrigir metadados sem gerar qualquer crédito assistido.
       const novaDuracao = duracaoValida ||
         !atual.trechosAssistidos ||
         (Array.isArray(atual.trechosAssistidos) && atual.trechosAssistidos.length === 0)
@@ -9798,7 +9777,6 @@ export async function consultarProgressoVideoMetodologia(
 
     return res.json({
       ok: true,
-      // Compatibilidade com clientes que leem a porcentagem no nível principal.
       percentualAssistido,
       progresso: {
         posicaoSegundos:
@@ -9911,14 +9889,11 @@ export async function salvarProgressoVideoMetodologia(
       itemId,
     };
 
-    // Duração só é estabelecida na criação ou pelo monitoramento de reprodução.
-    // PATCH de retomada NÃO pode reduzir a duração e inflar artificialmente os 90%.
     const dados = {
       posicaoSegundos,
       capturadoEm,
     };
 
-    // Uma gravação antiga não substitui outra mais recente.
     const atualizado =
       await prisma.metodologiaProgressoVideo.updateMany({
         where: {
@@ -9949,8 +9924,6 @@ export async function salvarProgressoVideoMetodologia(
             },
           });
         } catch (error: any) {
-          // Outra requisição pode ter criado o registro
-          // entre a consulta e a tentativa de criação.
           if (error?.code !== "P2002") {
             throw error;
           }

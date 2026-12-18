@@ -77,7 +77,6 @@ async function testarCancelamentoPositivo(
 
   const agora = new Date();
 
-  // Criar recursos exclusivos para este teste.
   const pagamento =
     await prisma.$transaction(async tx => {
       if (live) {
@@ -218,7 +217,6 @@ async function testarCancelamentoPositivo(
       usuarioId,
   };
 
-  // 1. Testar rollback da obrigação.
   await assert.rejects(
     () =>
       prisma.$transaction(
@@ -254,7 +252,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: rollback da obrigação financeira`
   );
 
-  // 2. Registrar obrigação financeira.
   const registro =
     await prisma.$transaction(
       tx =>
@@ -292,7 +289,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: obrigação registrada`
   );
 
-  // 3. Conferir identidade financeira.
   const obrigacao =
     await prisma.billingCancelamentoRecurso
       .findUniqueOrThrow({
@@ -336,7 +332,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: identidade financeira preservada`
   );
 
-  // 4. Testar idempotência.
   const repetido =
     await prisma.$transaction(
       tx =>
@@ -368,7 +363,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: registro idempotente`
   );
 
-  // 5. Validar participantes.
   const participantes =
     await prisma.$transaction(
       tx =>
@@ -410,7 +404,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: participante financeiro identificado`
   );
 
-  // 6. Conferir auditoria.
   const auditorias =
     await prisma.auditLog.count({
       where: {
@@ -429,8 +422,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: auditoria única`
   );
 
-  // 7. A obrigação não deve reembolsar
-  // ou revogar o benefício automaticamente.
   const pgAtual =
     await prisma.pagamento.findUniqueOrThrow({
       where: {
@@ -571,8 +562,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: comprador com acesso inconsistente bloqueado`
   );
 
-  // 8. Não permitir reembolso enquanto
-  // o conteúdo ainda estiver disponível.
   await assert.rejects(
     () =>
       finalizarCancelamentoRecursoQa(
@@ -588,8 +577,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: finalização antes do cancelamento bloqueada`
   );
 
-  // Simular exclusivamente no QA
-  // a mudança de estado do conteúdo.
   if (live) {
     await prisma.aulaAoVivo.update({
       where: {
@@ -612,7 +599,6 @@ async function testarCancelamentoPositivo(
     });
   }
 
-  // 9. Forçar falha depois da revogação.
   await assert.rejects(
     () =>
       finalizarCancelamentoRecursoQa(
@@ -764,7 +750,6 @@ async function testarCancelamentoPositivo(
     ]);
   }
 
-  // 10. Finalizar a devolução simulada.
   const finalizacao =
     await finalizarCancelamentoRecursoQa(
       pagamento.id
@@ -814,7 +799,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: reembolso e obrigação confirmados`
   );
 
-  // 11. Conferir revogação do benefício.
   assert.equal(
     final.beneficios.length,
     1,
@@ -833,7 +817,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: benefício financeiro revogado`
   );
 
-  // 12. Conferir cancelamento do acesso.
   if (live) {
     const acesso =
       await prisma.aulaAoVivoAcesso
@@ -872,7 +855,6 @@ async function testarCancelamentoPositivo(
     `[PASS] ${tipo}: acesso revogado sem excluir histórico`
   );
 
-  // 13. Repetir a finalização.
   const repeticao =
     await finalizarCancelamentoRecursoQa(
       pagamento.id

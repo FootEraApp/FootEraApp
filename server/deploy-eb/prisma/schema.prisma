@@ -168,7 +168,6 @@ model MetodologiaProgressoVideo {
   atualizadoEm    DateTime @updatedAt
   criadoEm        DateTime @default(now())
 
-  // Cobertura única realmente reproduzida, separada da posição de retomada.
   trechosAssistidos         Json?
   ultimaSessaoId            String?
   ultimaAmostraPosicao      Float?

@@ -6501,8 +6501,6 @@ async function agendarManutencaoPersonalizada() {
                             new Date(autorizacao.expiraEm).getTime() <= Date.now()))));
                     const podeAprovar = idValido && !encerrada && consultada &&
                       autorizacao?.status === "PENDENTE" && !autorizacao.consumidoEm;
-                    // Revogação continua disponível se houver uma autorização válida
-                    // para revogar, inclusive em uma pendência já encerrada.
                     const podeRevogar = idValido && consultada && !!autorizacao &&
                       !autorizacao.consumidoEm && ["PENDENTE", "APROVADA"].includes(autorizacao.status);
                     return (

@@ -544,7 +544,6 @@ async function listarCreatorsParaExplorar(
     take: 200,
   });
 
-  // Creators pessoais precisam ter o papel ativo.
   const pessoais = creators.filter(
     (creator) =>
       creator.tipo === "PESSOA_FISICA" &&
@@ -558,7 +557,6 @@ async function listarCreatorsParaExplorar(
     (creator) => creator.usuarioId
   );
 
-  // Respeitar a privacidade do perfil pessoal.
   const pessoaisVisiveis = await filtrarPerfisVisiveis(
     viewerId,
     pessoaisComPapel,

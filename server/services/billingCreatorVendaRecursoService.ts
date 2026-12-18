@@ -395,7 +395,6 @@ async function registrarComissaoRecursoInternaTx(
     Array.isArray(meta) ||
     !("creatorVendaRecursoV1" in meta)
   ) {
-    // Compra anterior à nova integração.
     return null;
   }
 

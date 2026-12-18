@@ -1,0 +1,9 @@
+﻿server\scripts\adminEstornoEvento.ts
+server\scripts\simularRenovacaoBilling.ts
+server\scripts\testBilling.ts
+server\scripts\testBillingSchedulerFinalQa.ts
+server\services\billingCompensacaoEventoConsultaListaQaService.ts
+server\services\billingCompensacaoEventoConsultaRecuperacaoQaService.ts
+server\services\billingCompensacaoEventoRespostaExternaQaService.ts
+server\services\billingCompensacaoEventoTentativaQaService.ts
+server\services\billingCompensacaoEventoVinculoListaQaService.ts

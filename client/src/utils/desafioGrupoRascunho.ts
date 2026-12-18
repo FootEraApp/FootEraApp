@@ -1,5 +1,3 @@
-// client/src/utils/desafioGrupoRascunho.ts
-
 const DB_NAME = "footera-media";
 const DB_VERSION = 1;
 const STORE_NAME = "desafio-videos";

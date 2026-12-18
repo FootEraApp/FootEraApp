@@ -1,0 +1,606 @@
+﻿C:\dev\FootEraApp-app\client\src\components\chat\AudioMensagem.tsx:163: onTimeUpdate={(event) => {
+C:\dev\FootEraApp-app\client\src\components\chat\AudioMensagem.tsx:164: setAtual(event.currentTarget.currentTime);
+C:\dev\FootEraApp-app\client\src\components\chat\AudioMensagem.tsx:178: audioRef.current.currentTime = 0;
+C:\dev\FootEraApp-app\client\src\components\chat\AudioMensagem.tsx:216: audioRef.current.currentTime = valor;
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilClube.tsx:23: import ProfileReplaysSection from "./ProfileReplaysSection.js";
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilClube.tsx:1979: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilEscola.tsx:23: import ProfileReplaysSection from "./ProfileReplaysSection.js";
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilEscola.tsx:1935: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:39: replayDisponivel?:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:42: replayExpiraEm?:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:46: replayExpirado?:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:555: replayDisponivel:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:556: aula.replayDisponivel ===
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:559: replayExpiraEm:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:560: aula.replayExpiraEm,
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:562: replayExpirado:
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:563: aula.replayExpirado ===
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:638: curso.replayDisponivel ===
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:640: curso.replayExpirado !==
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:984: {curso.replayDisponivel &&
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:985: !curso.replayExpirado ? (
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:987: Replay disponível
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:989: ) : curso.replayExpirado ? (
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:991: Replay expirado
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilLearning.tsx:995: Replay ainda não disponível
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilMarca.tsx:5: import ProfileReplaysSection from "./ProfileReplaysSection.js";
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilMarca.tsx:1041: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilOlheiro.tsx:20: import ProfileReplaysSection from "./ProfileReplaysSection.js";
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilOlheiro.tsx:1454: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilProfessor.tsx:19: import ProfileReplaysSection from "./ProfileReplaysSection.js";
+C:\dev\FootEraApp-app\client\src\components\perfil\PerfilProfessor.tsx:2496: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:17: type ReplayPerfil = {
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:33: replayExpiraEm: string;
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:238: export default function ProfileReplaysSection({
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:247: replays,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:248: setReplays,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:250: ReplayPerfil[]
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:345: setReplays([]);
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:370: `${API.BASE_URL}/api/aulas-ao-vivo/replays/contexto`,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:416: async (replay: ReplayPerfil) => {
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:420: replay.id
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:437: ...replay,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:450: return replay;
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:460: setReplays(detalhados);
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:466: "Erro ao carregar replays:",
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:471: setReplays([]);
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:473: "Não foi possível carregar os replays."
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:538: const replaysValidos =
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:541: replays.filter(
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:542: (replay) =>
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:544: replay.replayExpiraEm
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:549: replays,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:556: ? replaysValidos
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:557: : replaysValidos.slice(
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:565: replaysValidos.length ===
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:575: Replays disponíveis
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:579: Os replays ficam disponíveis por sete dias após a finalização.
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:587: Carregando replays…
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:596: (replay) => {
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:598: !replay.acessoPago ||
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:600: replay.precoAcesso ||
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:606: replay.temAcesso ||
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:607: replay.isOwner ||
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:608: replay
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:614: replay.id
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:617: replay.id
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:621: replay.criador
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:623: replay.criador
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:630: replay.id
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:638: replay.thumbUrl
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:641: replay.titulo
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:648: REPLAY
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:656: replay.titulo
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:675: replay.iniciouEm ||
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:676: replay.dataInicio
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:684: replay.finalizouEm
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:692: replay.duracaoSegundos
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:698: replay.replayExpiraEm,
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:709: replay.precoAcesso
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:722: ? "Ver replay"
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:724: replay.precoAcesso
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:737: {replaysValidos.length >
+C:\dev\FootEraApp-app\client\src\components\perfil\ProfileReplaysSection.tsx:752: : `Ver todos (${replaysValidos.length})`}
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:380: <strong>replay</strong>, exibido diretamente na página da aula.
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:384: Os replays ficam disponíveis por até{" "}
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:390: Replays gratuitos podem ser acessados diretamente, enquanto
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:391: replays pagos continuam disponíveis para compra durante o
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:397: <strong>Replays disponíveis</strong>, permitindo que visitantes
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:416: do replay.
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:428: informando se o replay está disponível ou expirado.
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:502: processamento dos replays das transmissões.
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:591: aulas ao vivo, convidados, inscrições, chat e replay das transmissões.
+C:\dev\FootEraApp-app\client\src\components\Atualizacoes.tsx:611: como <strong>Learning</strong> (cursos, aulas ao vivo e replays) pode virar Atleta, Professores,
+C:\dev\FootEraApp-app\client\src\pages\admin\treinos\create.tsx:380: video.currentTime = target;
+C:\dev\FootEraApp-app\client\src\pages\creator\eventos-novo.tsx:716: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\creator\eventos-novo.tsx:748: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\creator\eventos.tsx:72: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\creator\profile.tsx:19: import ProfileReplaysSection from "../../components/perfil/ProfileReplaysSection";
+C:\dev\FootEraApp-app\client\src\pages\creator\profile.tsx:64: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\creator\profile.tsx:1498: <ProfileReplaysSection
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:39: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:185: function statusLabel(status?: AulaStatus, replayDisponivel?: boolean) {
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:188: return replayDisponivel ? "Replay disponível" : "Evento finalizado";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:194: function statusButtonLabel(status?: AulaStatus, replayDisponivel?: boolean) {
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:196: if (status === "FINALIZADA" && replayDisponivel) return "Assistir replay";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:312: "Participe de uma aula ao vivo pelo Learning, interaja no chat e assista ao replay depois.";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:345: ? `Para liberar esta aula ao vivo, escolha e compre a metodologia avulsa "${nomeProdutoParaLiberar}". Depois do pagamento, o acesso à live e ao replay será liberado.`
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:349: ? `Você está comprando acesso único ao evento "${nomeProdutoParaLiberar}". Depois do pagamento, o acesso à live e ao replay será liberado.`
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:350: : "Depois do pagamento, o acesso ao vivo e ao replay será liberado.";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:565: function entrarNaLiveOuReplay() {
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:636: {statusLabel(evento?.status, evento?.replayDisponivel)}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:687: <MiniFeature icon={<Play className="h-4 w-4" />} label="Replay disponível depois" />
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:720: title="Veja o replay"
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:721: text="Depois da live, o replay pode ficar disponível para assistir novamente."
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:752: ? "Garanta o acesso ao vivo e ao replay"
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:907: Você pode acessar o evento ao vivo quando estiver disponível e assistir o replay depois.
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:915: onClick={entrarNaLiveOuReplay}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:922: : statusButtonLabel(evento?.status, evento?.replayDisponivel)}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:953: {evento?.status === "FINALIZADA" ? "Replay" : "Ao vivo"}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\eventoAoVivo.tsx:991: Replay disponível depois
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:48: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:166: function statusButtonLabel(status?: string, replayDisponivel?: boolean) {
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:168: if (status === "FINALIZADA" && replayDisponivel) return "Assistir replay";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:225: ? `Para liberar esta Sala Copa, escolha e compre a metodologia avulsa "${nomeProdutoParaLiberar}". Depois do pagamento, o acesso à live e ao replay será liberado.`
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:229: ? `Você está comprando acesso único ao evento "${nomeProdutoParaLiberar}". Depois do pagamento, o acesso à live e ao replay será liberado.`
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:230: : "Depois do pagamento, o acesso ao vivo e ao replay será liberado.";
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:667: <MiniFeature icon={<Play className="h-4 w-4" />} label="Replay disponível depois" />
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:700: title="Assista ao replay depois"
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:701: text="O replay ficará disponível na plataforma para você rever quando quiser."
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:726: ? "Garanta seu acesso ao vivo e ao replay"
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:893: assistir o replay depois.
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:908: : statusButtonLabel(evento?.status, evento?.replayDisponivel)}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:951: {evento?.status === "FINALIZADA" ? "Replay" : "Ao vivo"}
+C:\dev\FootEraApp-app\client\src\pages\learning\evento\sala-copa.tsx:994: Replay disponível depois
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:99: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:432: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:588: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:965: replayDisponivel: it.aulaAoVivo.replayDisponivel === true,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:1663: video.currentTime = 0.1;
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:1790: replayDisponivel: item.aulaAoVivo?.replayDisponivel === true,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:2050: replayDisponivel: item.aulaAoVivo?.replayDisponivel === true,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:2864: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:2927: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:2955: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:2981: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:3007: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:3154: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:3177: replayDisponivel: false,
+C:\dev\FootEraApp-app\client\src\pages\learning\create.tsx:3185: Gravar replay automaticamente
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:67: replayDisponivel?: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:664: type ReplayEmAndamento = {
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:692: replaysEmAndamento,
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:693: setReplaysEmAndamento,
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:694: ] = useState<ReplayEmAndamento[]>([]);
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:782: setReplaysEmAndamento([]);
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:788: async function carregarReplays() {
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:791: `${API.BASE_URL}/api/learning/eventos/replays/em-andamento`,
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:801: "Falha ao carregar replays."
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:809: setReplaysEmAndamento(
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:816: "[LEARNING] Erro ao carregar replays:",
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:822: void carregarReplays();
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:1396: !!item?.replayDisponivel
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:1815: <option value="FINALIZADA">Finalizados / replay</option>
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2244: {replaysEmAndamento.length > 0 && (
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2251: {replaysEmAndamento.map((replay) => (
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2253: key={replay.aulaAoVivoId}
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2257: {replay.titulo || "Aula ao vivo"}
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2263: Math.floor(replay.posicaoSegundos / 60)
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2267: Math.floor(replay.posicaoSegundos % 60)
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2276: replay.aulaAoVivoId
+C:\dev\FootEraApp-app\client\src\pages\learning\index.tsx:2282: Continuar assistindo replay
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:44: replayDisponivel: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2461: async function sincronizarReplayComTentativas(tentativas = 3) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2466: if (aula?.replayDisponivel && (aula.videoGravadoUrl || aula.urlStream)) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2474: `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/sincronizar-replay`,
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2493: replayDisponivel: item?.replayDisponivel === true,
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2503: return item?.replayDisponivel === true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2509: "Replay ainda está processando no S3. Aguarde alguns minutos."
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2523: console.warn(`[REPLAY] Tentativa ${tentativa} falhou:`, syncJson);
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2525: console.warn(`[REPLAY] Tentativa ${tentativa} com erro:`, e);
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2533: setBroadcastError("Live finalizada. O replay ainda está processando no S3.");
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2564: setBroadcastError("Live finalizada. Processando replay no S3...");
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:2567: sincronizarReplayComTentativas(5);
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3086: Após a aula, a gravação poderá ser disponibilizada como replay.
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3090: Quando o replay estiver disponível, o criador também pode abrir a página normal da live
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3101: {aula?.status === "FINALIZADA" && aula?.replayDisponivel
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3102: ? "Ver replay da live"
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3107: {aula?.status === "FINALIZADA" && aula?.replayDisponivel ? (
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3109: Replay disponível. Clique para assistir na página pública da aula.
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3113: A live foi finalizada, mas o replay ainda pode estar processando.
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3166: <span className="text-slate-500">Replay</span>
+C:\dev\FootEraApp-app\client\src\pages\learning\live-studio.tsx:3168: {aula?.replayDisponivel ? "Disponível" : "Ainda não disponível"}
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:39: replayDisponivel: boolean;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:40: replayExpiraEm?:
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:44: replayExpirado?:
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:83: replayExpiraEm?:
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:87: replayExpirado?:
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:97: | "REPLAY_EXPIRADO"
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:284: const [replayTerminou, setReplayTerminou] = useState(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:285: const salvandoReplayRef = useRef(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:287: const replayPosicaoRef = useRef(0);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:288: const replayConcluidoAnteriormenteRef = useRef(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:290: const replayRestauradoRef = useRef(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:292: const replayCarregandoRef = useRef(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:318: replaySincronizando,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:319: setReplaySincronizando,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:323: replayMensagem,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:324: setReplayMensagem,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:382: aula?.replayDisponivel &&
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:383: !aula?.replayExpirado
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:395: aula?.replayDisponivel,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:396: aula?.replayExpirado,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:420: label: aula.replayDisponivel ? "Replay disponível" : "Live finalizada",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:435: const ehReplay =
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:437: aula?.replayDisponivel === true &&
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:438: aula?.replayExpirado !== true &&
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:441: async function buscarProgressoReplay() {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:442: if (!aulaId || !ehReplay) return 0;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:470: replayConcluidoAnteriormenteRef.current =
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:473: if (replayConcluidoAnteriormenteRef.current) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:481: progresso?.posicaoAtualSegundos ??
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:487: async function salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:493: if (!aulaId || !ehReplay) return;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:528: async function assistirReplayNovamente() {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:535: await salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:542: replayConcluidoAnteriormenteRef.current = false;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:544: replayPosicaoRef.current = 0;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:545: replayRestauradoRef.current = true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:549: setReplayTerminou(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:554: "[REPLAY] Erro ao reiniciar reprodução:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:559: "Não foi possível reiniciar o replay. Tente novamente."
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:564: async function salvarPosicaoAtualReplay() {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:565: if (!ehReplay) return;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:569: if (!player || salvandoReplayRef.current) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:588: salvandoReplayRef.current = true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:591: await salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:599: "[REPLAY] Erro ao salvar posição:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:603: salvandoReplayRef.current = false;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:642: aula?.replayExpirado
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:656: .replayDisponivel
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:676: void sincronizarReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:683: void sincronizarReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:698: aula?.replayDisponivel,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:701: aula?.replayExpirado,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:745: setReplayTerminou(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:746: replayRestauradoRef.current = false;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:747: replayPosicaoRef.current = 0;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:749: if (ehReplay) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:751: replayCarregandoRef.current = true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:753: replayPosicaoRef.current =
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:754: await buscarProgressoReplay();
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:757: "[REPLAY] Posição recuperada:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:758: replayPosicaoRef.current
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:762: "[REPLAY] Falha ao recuperar progresso:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:766: replayCarregandoRef.current = false;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:792: !ehReplay ||
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:793: replayRestauradoRef.current
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:798: const posicao = replayPosicaoRef.current;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:804: replayRestauradoRef.current = true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:807: "[REPLAY] Posição restaurada:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:812: "[REPLAY] Erro ao restaurar posição:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:826: ehReplay &&
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:827: replayConcluidoAnteriormenteRef.current
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:829: replayConcluidoAnteriormenteRef.current = false;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:831: void salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:838: "[REPLAY] Erro ao reiniciar sessão:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:842: replayConcluidoAnteriormenteRef.current = true;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:850: if (ehReplay) {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:851: void salvarPosicaoAtualReplay();
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:870: aulaAtual?.replayDisponivel
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:875: setReplayTerminou(true);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:877: void salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:887: "[REPLAY] Não foi possível registrar conclusão:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:956: }, [streamAtual, aula?.id, aula?.status, aula?.replayDisponivel]);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:959: if (!ehReplay) return;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:989: void salvarProgressoReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:996: "[REPLAY] Falha ao salvar:",
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1005: }, [ehReplay, aulaId]);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1013: if (!aula.replayDisponivel) return;
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1017: function handleReplayEnded() {
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1021: video.addEventListener("ended", handleReplayEnded);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1024: video.removeEventListener("ended", handleReplayEnded);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1026: }, [aula?.id, aula?.status, aula?.replayDisponivel, streamAtual]);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1244: async function sincronizarReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1249: replaySincronizando
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1261: setReplaySincronizando(true);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1264: `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/replay/sincronizar`,
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1280: setReplayMensagem(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1301: "Não foi possível sincronizar o replay.";
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1303: setReplayMensagem(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1317: setReplayMensagem(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1318: "Replay disponível."
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1336: "Erro ao verificar o replay.";
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1338: setReplayMensagem(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1346: setReplaySincronizando(false);
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1408: item?.replayExpirado ||
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1410: "REPLAY_EXPIRADO"
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1417: "Este replay não está mais disponível. O prazo de sete dias após a finalização terminou."
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1738: {replaySincronizando ? (
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1750: ? "Esta live não foi gravada pela AWS IVS, portanto não existe replay automático."
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1751: : replayMensagem ||
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1752: "A gravação está sendo processada. Esta página verificará automaticamente quando o replay estiver pronto."}
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1759: replaySincronizando
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1762: void sincronizarReplay(
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1768: {replaySincronizando
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1770: : "Verificar replay agora"}
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1808: {ehReplay && replayTerminou && (
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1816: Este replay chegou ao fim
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1820: Você concluiu este replay!
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:1830: void assistirReplayNovamente();
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2010: {isFinished && aula?.replayDisponivel ? (
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2013: Assistir replay
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2030: REPLAY
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2098: : isFinished && aula?.replayDisponivel
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2099: ? "O replay já está disponível para assistir novamente."
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2104: : replayMensagem ||
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2166: <span className="text-slate-500">Replay</span>
+C:\dev\FootEraApp-app\client\src\pages\learning\live.tsx:2168: {aula?.replayDisponivel ? "Disponível" : "Ainda não disponível"}
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:54: replayDisponivel: boolean;
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:431: video.currentTime = 0.1;
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:617: const handleTimeUpdate = async () => {
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:619: const current = Number(video.currentTime || 0);
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:636: if (video.currentTime > maxTimeRef.current + 0.25) {
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:637: video.currentTime = maxTimeRef.current;
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:648: video.addEventListener("timeupdate", handleTimeUpdate);
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:654: video.removeEventListener("timeupdate", handleTimeUpdate);
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:712: function continuarMetodologia() {
+C:\dev\FootEraApp-app\client\src\pages\metodologias\metodologia-unica.tsx:1202: onClick={continuarMetodologia}
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:120: replayDisponivel?:
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:122: ehReplay?:
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:124: replayExpiraEm?:
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:546: function formatarTempoRestanteReplay(
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:547: replayExpiraEm?: string | null,
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:551: toTs(replayExpiraEm);
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:561: return "Replay expirado";
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:1974: ? `Replay: ${aula.titulo}`
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:2617: .replayDisponivel !==
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:2626: .replayExpiraEm
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:2732: a.replayExpiraEm
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:2738: b.replayExpiraEm
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3487: eventos ao vivo/replays pagos
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3947: aula ao vivo ou replay
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3951: sete dias em que o replay estiver
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3967: const ehReplay =
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3970: aula.replayDisponivel ===
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3979: const validadeReplayLabel =
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3980: ehReplay
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3981: ? formatarTempoRestanteReplay(
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:3982: aula.replayExpiraEm,
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4024: {ehReplay
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4025: ? "Replay disponível"
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4032: {ehReplay &&
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4040: {ehReplay &&
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4041: validadeReplayLabel ? (
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4043: {validadeReplayLabel}
+C:\dev\FootEraApp-app\client\src\pages\pagamentos\index.tsx:4078: Nenhum evento ao vivo pago ou replay disponível no momento.
+C:\dev\FootEraApp-app\client\src\pages\treino\treino-metodologia.tsx:963: await TreinosApi.atualizarProgressoExercicio(
+C:\dev\FootEraApp-app\client\src\pages\treino\treinos-atletas.tsx:2947: await TreinosApi.atualizarProgressoExercicio(
+C:\dev\FootEraApp-app\client\src\pages\treino\treinos-instrutores.tsx:1429: v.currentTime = 0;
+C:\dev\FootEraApp-app\client\src\pages\treino\treinos-instrutores.tsx:2014: async function salvarProgressoSessao(
+C:\dev\FootEraApp-app\client\src\pages\treino\treinos-instrutores.tsx:3898: await salvarProgressoSessao(sessao.id);
+C:\dev\FootEraApp-app\client\src\pages\treino\treinos-instrutores.tsx:4090: e.currentTarget.currentTime = 0;
+C:\dev\FootEraApp-app\client\src\pages\pontuacoesPerfil.tsx:38: type PosicaoAtualResp = {
+C:\dev\FootEraApp-app\client\src\pages\pontuacoesPerfil.tsx:349: const posAtual = await safeGet<PosicaoAtualResp>(posUrl, controller.signal);
+C:\dev\FootEraApp-app\client\src\utils\perfilUrls.ts:9: posicaoAtual: isMe ? `/api/perfil/me/posicao-atual` : `/api/perfil/${encodeURIComponent(userId!)}/posicao-atual`,
+C:\dev\FootEraApp-app\client\src\utils\treinosApi.ts:137: atualizarProgressoExercicio(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:618: const estaEmReplay =
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:624: estaEmReplay
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:1517: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:1960: const REPLAY_PUBLICO_DIAS = 7;
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:1962: const REPLAY_PUBLICO_MS =
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:1963: REPLAY_PUBLICO_DIAS *
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:1969: function calcularDuracaoReplaySegundos(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2261: export async function listarReplaysPublicosPorContexto(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2383: 
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2428: 
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2446: replayOrganizacaoId: organizacaoRealId,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2462: REPLAY_PUBLICO_MS
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2472: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2599: REPLAY_PUBLICO_MS
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2665: calcularDuracaoReplaySegundos(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2684: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2706: REPLAY_PUBLICO_DIAS,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2710: "Erro ao listar replays públicos:",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2716: "Erro ao carregar replays.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2876: replayDisponivel,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:2978: replayDisponivel: replayDisponivel === true,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3067: type SincronizarReplayInternoResultado = {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3070: replayDisponivel: boolean;
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3074: replay?: {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3077: replayKeyPreferido?: string;
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3084: export async function sincronizarReplayInterno(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3086: ): Promise<SincronizarReplayInternoResultado> {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3095: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3113: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3126: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3129: "O replay só pode ser sincronizado depois que a live for finalizada.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3138: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3157: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3167: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3170: "Esta transmissão foi criada sem uma configuração de gravação da AWS IVS e não possui replay automático.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3176: aula.replayDisponivel &&
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3182: replayDisponivel: true,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3184: "Replay já estava disponível.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3188: replay: {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3206: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3222: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3256: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3270: "[REPLAY] Procurando gravação:",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3316: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3327: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3328: code: "REPLAY_PROCESSANDO",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3333: replay: {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3361: const replayKeyPreferido =
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3367: replayKeyPreferido
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3418: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3427: `[REPLAY] Replay sincronizado automaticamente: ${aula.id}`
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3433: replayDisponivel: true,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3435: "Replay sincronizado com sucesso.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3439: replay: {
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3442: replayKeyPreferido,
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3450: export async function sincronizarReplayAulaAoVivo(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3481: "Apenas o responsável pela transmissão pode sincronizar o replay.",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3486: await sincronizarReplayInterno(
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3500: "[AULA AO VIVO] Erro ao sincronizar replay:",
+C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController.ts:3509: "Erro ao sincronizar replay.",
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:265: "Este tipo de usuário pode assinar somente o plano Learning, além de comprar metodologias avulsas e eventos ao vivo/replays."
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2357: const REPLAY_COMPRA_DIAS =
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2360: const REPLAY_COMPRA_MS =
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2361: REPLAY_COMPRA_DIAS *
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2367: function calcularValidadeReplayCompra(
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2388: replayExpiraEm: null,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2389: replayExpirado: true,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2408: replayExpiraEm: null,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2409: replayExpirado: true,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2414: const replayExpiraEm =
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2417: REPLAY_COMPRA_MS
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2421: replayExpiraEm.getTime() -
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2426: replayExpiraEm,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2428: replayExpirado:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2498: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2572: aula.replayDisponivel !==
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2578: "O replay desta aula ainda não está disponível."
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2585: "REPLAY_NAO_DISPONIVEL";
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2591: calcularValidadeReplayCompra(
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2596: validade.replayExpirado
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2600: "O prazo de sete dias para comprar este replay terminou."
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2607: "REPLAY_EXPIRADO";
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:2623: "Este evento já passou e ainda não possui replay disponível."
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9120: const limiteReplay =
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9123: REPLAY_COMPRA_MS
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9157: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9167: limiteReplay,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9178: limiteReplay,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9222: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9302: const ehReplay =
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9307: ehReplay
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9308: ? calcularValidadeReplayCompra(
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9313: ehReplay &&
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9317: .replayExpirado
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9335: ehReplay,
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9337: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9339: ?.replayExpiraEm
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9395: a.replayExpiraEm ||
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9399: b.replayExpiraEm ||
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9414: validadeReplayDias:
+C:\dev\FootEraApp-app\server\controllers\billingController.ts:9415: REPLAY_COMPRA_DIAS,
+C:\dev\FootEraApp-app\server\controllers\creatorController.ts:791: replayDisponivel: true,
+C:\dev\FootEraApp-app\server\controllers\creatorController.ts:1045: replayDisponivel: aula.replayDisponivel,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:21: const REPLAY_PUBLICO_DIAS = 7;
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:22: const REPLAY_PUBLICO_MS =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:23: REPLAY_PUBLICO_DIAS *
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:29: function calcularValidadeReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:38: replayExpiraEm: null,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:39: replayExpirado: false,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:51: replayExpiraEm: null,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:52: replayExpirado: false,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:66: replayExpiraEm: null,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:67: replayExpirado: false,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:75: REPLAY_PUBLICO_MS
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:83: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:86: replayExpirado:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:790: const validadeReplay =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:791: calcularValidadeReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:795: const replayExpirado =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:796: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:797: .replayExpirado;
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:846: !replayExpirado;
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:934: aula.replayDisponivel ===
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:936: !replayExpirado
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:941: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:942: aula.replayDisponivel ===
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:944: !replayExpirado,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:946: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:947: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:948: .replayExpiraEm
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:952: replayExpirado,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:955: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:982: !replayExpirado &&
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:987: !replayExpirado &&
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:995: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:996: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:997: .replayExpiraEm
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1001: replayExpirado,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1004: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1008: replayExpirado
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1009: ? "REPLAY_EXPIRADO"
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1033: async function verificarAcessoProgressoReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1054: evento.replayExpirado ||
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1056: !evento.replayDisponivel
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1062: "Você não possui acesso ao replay desta aula.",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1072: export async function listarReplaysEmAndamento(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1090: await prisma.aulaAoVivoProgressoVideo.findMany({
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1108: await verificarAcessoProgressoReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1137: "listarReplaysEmAndamento:",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1143: "Não foi possível listar os replays em andamento.",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1148: export async function consultarProgressoVideoAula(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1176: await verificarAcessoProgressoReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1188: await prisma.aulaAoVivoProgressoVideo.findUnique({
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1210: "consultarProgressoVideoAula:",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1221: export async function salvarProgressoVideoAula(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1249: await verificarAcessoProgressoReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1314: await prisma.aulaAoVivoProgressoVideo.upsert({
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1361: "salvarProgressoVideoAula:",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1712: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1795: const replayExpiraEm =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1806: const replayExpirado =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1809: !!replayExpiraEm &&
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1810: replayExpiraEm <=
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1888: replayDisponivel:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1890: .replayDisponivel ===
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1892: !replayExpirado,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1894: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1895: replayExpiraEm
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1899: replayExpirado,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1902: replayExpiraEm
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1907: replayExpiraEm.getTime() -
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1980: const validadeReplay =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1981: calcularValidadeReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1988: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1989: .replayExpirado
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1993: "REPLAY_EXPIRADO",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1996: "Este replay não está mais disponível. O prazo de sete dias terminou.",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1998: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:1999: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2000: .replayExpiraEm,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2116: const validadeReplay =
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2117: calcularValidadeReplay(
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2124: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2125: .replayExpirado
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2129: "REPLAY_EXPIRADO",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2132: "Este replay expirou e não pode mais ser comprado.",
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2134: replayExpiraEm:
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2135: validadeReplay
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2136: .replayExpiraEm,
+C:\dev\FootEraApp-app\server\controllers\learningEventosController.ts:2288: replayDisponivel: aula.replayDisponivel ?? false,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:529: replayDisponivel: aulaPayload.replayDisponivel === true,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:950: replayDisponivel: aulaPayload.replayDisponivel === true,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:3203: replayDisponivel: aula.replayDisponivel,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:3512: replayDisponivel: true,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:3818: replayDisponivel: item.aulaAoVivo.replayDisponivel,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:6620: replayDisponivel: true,
+C:\dev\FootEraApp-app\server\controllers\metodologiasController.ts:6796: replayDisponivel: it.aulaAoVivo.replayDisponivel,
+C:\dev\FootEraApp-app\server\controllers\perfilController.ts:4081: export const getPosicaoAtualAtleta = async (
+C:\dev\FootEraApp-app\server\controllers\sessoesTurmaController.ts:2095: export async function atualizarProgresso(req: AuthenticatedRequest, res: Response) {
+C:\dev\FootEraApp-app\server\controllers\sessoesTurmaController.ts:2150: console.error("Erro atualizarProgresso", err);
+C:\dev\FootEraApp-app\server\controllers\treinosController.ts:12196: export async function atualizarProgressoExercicioTreino(
+C:\dev\FootEraApp-app\server\controllers\treinosController.ts:12318: "atualizarProgressoExercicioTreino:",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:15: sincronizarReplayAulaAoVivo,
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:18: listarReplaysPublicosPorContexto,
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:26: "/replays/contexto",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:27: listarReplaysPublicosPorContexto
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:43: "/:id/replay/sincronizar",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:44: sincronizarReplayAulaAoVivo
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:47: "/:id/sincronizar-replay",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:48: sincronizarReplayAulaAoVivo
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:12: consultarProgressoVideoAula,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:13: salvarProgressoVideoAula,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:14: listarReplaysEmAndamento,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:30: "/replays/em-andamento",
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:32: listarReplaysEmAndamento
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:38: consultarProgressoVideoAula
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:44: salvarProgressoVideoAula
+C:\dev\FootEraApp-app\server\routes\perfil.ts:13: getPosicaoAtualAtleta,
+C:\dev\FootEraApp-app\server\routes\perfil.ts:94: router.get("/me/posicao-atual", authenticateToken, getPosicaoAtualAtleta);
+C:\dev\FootEraApp-app\server\routes\perfil.ts:114: router.get("/:id/posicao-atual", authenticateToken, getPosicaoAtualAtleta);
+C:\dev\FootEraApp-app\server\routes\sessoesTurma.ts:9: r.patch("/:id/progresso", authenticateToken, ctrl.atualizarProgresso);
+C:\dev\FootEraApp-app\server\routes\treinos.ts:57: atualizarProgressoExercicioTreino,
+C:\dev\FootEraApp-app\server\routes\treinos.ts:178: atualizarProgressoExercicioTreino
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:2: import { sincronizarReplayInterno } from "../controllers/aulasAoVivoController.js";
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:9: async function verificarReplaysPendentes() {
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:25: replayDisponivel: false,
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:60: await sincronizarReplayInterno(
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:65: resultado.replayDisponivel
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:68: `[REPLAY] Replay disponível: ${aula.id}`
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:73: `[REPLAY] Erro ao sincronizar ${aula.id}:`,
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:80: "[REPLAY] Erro no scheduler:",
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:88: export function startReplayScheduler() {
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:94: "[REPLAY] Scheduler iniciado."
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:97: void verificarReplaysPendentes();
+C:\dev\FootEraApp-app\server\services\replayScheduler.ts:100: void verificarReplaysPendentes();
+C:\dev\FootEraApp-app\server\utils\mailer.ts:225: Link direto da live/replay: <br/>
+C:\dev\FootEraApp-app\server\utils\mailer.ts:232: Se o evento ainda não começou, a página mostrará o horário de início. Depois da transmissão, o replay poderá ficar disponível no mesmo acesso.
+C:\dev\FootEraApp-app\server\utils\mailer.ts:252: ${opts.linkLive ? `Link direto da live/replay: ${opts.linkLive}` : ""}
+C:\dev\FootEraApp-app\server\index.ts:50: import { startReplayScheduler } from "./services/replayScheduler.js";
+C:\dev\FootEraApp-app\server\index.ts:175: startReplayScheduler();

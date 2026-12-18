@@ -121,7 +121,6 @@ async function main() {
         ).length;
         console.log(`✅ ${antes.id}: snapshot fixo=3, válidos=${validos}, bônus=${depois.bonusDado}`);
       }
-      // Força ROLLBACK de ambas as operações de MembroGrupo.
       throw new Error(ROLLBACK_QA);
     }, { timeout: 20000 });
     throw new Error("A transação foi confirmada inesperadamente!");

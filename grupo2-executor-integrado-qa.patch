@@ -1,0 +1,751 @@
+--- a/server/services/billingCancelamentoRecursoExecucaoService.ts
++++ b/server/services/billingCancelamentoRecursoExecucaoService.ts
+@@ -56,6 +56,108 @@
+ }
+ 
+ 
++type ContextoCancelamento = {
++  ambiente: "REAL" | "QA";
++  token: string;
++  fetchImpl: typeof fetch;
++  falharDepoisBeneficio?: boolean;
++  contagemQa?: { post: number; get: number };
++};
++
++function validarAmbienteQaIntegrado() {
++  const url = new URL(process.env.DATABASE_URL ?? "");
++  if (process.env.NODE_ENV !== "test" || process.env.MP_ACCESS_TOKEN ||
++      process.env.BILLING_CUPOM_RESERVA_QA !== "true" ||
++      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA !== "true" ||
++      ["ENABLE_BILLING_SCHEDULER", "ENABLE_MP_CONCILIACAO_SCHEDULER",
++       "ENABLE_EVENT_REFUNDS_REAL", "ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED",
++       "BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED", "ENABLE_ACCOUNT_PURGE",
++       "BILLING_CANCELAMENTO_REAL_HABILITADO",
++       "BILLING_CANCELAMENTO_REGISTRO_REAL_HABILITADO"].some(k => process.env[k] !== "false") ||
++      url.protocol !== "postgresql:" || !["localhost", "127.0.0.1"].includes(url.hostname) ||
++      url.port !== "5433" || url.pathname !== "/footera_billing_qa") {
++    throw new Error("QA_EXECUTOR_INTEGRADO_DISABLED");
++  }
++}
++
++function validarContexto(ctx: ContextoCancelamento, envio: boolean) {
++  if (ctx.ambiente === "QA") {
++    validarAmbienteQaIntegrado();
++    return;
++  }
++  if (envio) {
++    if (validarAmbienteReal() !== ctx.token) throw new Error("BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA");
++  } else if (process.env.NODE_ENV !== "production" ||
++      process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
++      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
++      !ctx.token || process.env.MP_ACCESS_TOKEN !== ctx.token) {
++    throw new Error("BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA");
++  }
++}
++
++async function validarBancoContexto(tx: Prisma.TransactionClient, ctx: ContextoCancelamento) {
++  if (ctx.ambiente === "REAL") return validarBancoReal(tx);
++  validarAmbienteQaIntegrado();
++  const banco = await tx.$queryRaw<Array<{nome:string}>>`SELECT current_database() AS nome`;
++  if (banco.length !== 1 || banco[0].nome !== "footera_billing_qa") {
++    throw new Error("QA_EXECUTOR_INTEGRADO_BANCO_INVALIDO");
++  }
++}
++
++function validarFixture(meta: Prisma.JsonValue, ctx: ContextoCancelamento) {
++  const simulado = !!meta && typeof meta === "object" && !Array.isArray(meta) &&
++    meta.testeCancelamentoGrupo2 === true;
++  if (simulado !== (ctx.ambiente === "QA")) throw new Error(ctx.ambiente === "REAL" ? "BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO" : "BILLING_CANCELAMENTO_PAGAMENTO_NAO_SIMULADO");
++}
++
++function contextoReal(envio: boolean): ContextoCancelamento {
++  const ctx: ContextoCancelamento = {
++    ambiente: "REAL", token: envio ? validarAmbienteReal() : (process.env.MP_ACCESS_TOKEN ?? ""),
++    fetchImpl: fetchSemRedirecionamento,
++  };
++  validarContexto(ctx, envio);
++  return ctx;
++}
++
++
++type CenarioQa = "TIMEOUT" | "APROVADO" | "REEMBOLSADO" | "PARCIAL";
++async function contextoQa(pagamentoId: string, cenario: CenarioQa, falhar = false) {
++  validarAmbienteQaIntegrado();
++  validarPagamentoId(pagamentoId);
++  const banco = await prisma.$queryRaw<Array<{nome:string}>>`SELECT current_database() AS nome`;
++  if (banco.length !== 1 || banco[0].nome !== "footera_billing_qa") throw new Error("QA_EXECUTOR_INTEGRADO_BANCO_INVALIDO");
++  const pg = await prisma.pagamento.findUniqueOrThrow({where:{id:pagamentoId}});
++  const contagemQa = { post: 0, get: 0 };
++  const ctx: ContextoCancelamento = {
++    ambiente: "QA", token: "TOKEN_ARTIFICIAL_QA", falharDepoisBeneficio: falhar, contagemQa,
++    fetchImpl: async (input, init) => {
++      validarAmbienteQaIntegrado();
++      if (init?.method === "POST") contagemQa.post++;
++      if (init?.method === "GET") contagemQa.get++;
++      const url = String(input);
++      const base = `https://api.mercadopago.com/v1/payments/${pg.providerRef}`;
++      const estorno = {id:"9876543210",payment_id:pg.providerRef,amount:cenario === "PARCIAL" ? 1 : pg.valor.toNumber(),status:"approved"};
++      if (init?.method === "POST" && url === base + "/refunds") {
++        if (cenario === "TIMEOUT") throw new Error("QA_TIMEOUT");
++        if (cenario !== "APROVADO") throw new Error("QA_POST_INESPERADO");
++        return Response.json(estorno);
++      }
++      if (init?.method === "GET" && url === base) return Response.json({
++        id:pg.providerRef, external_reference:pg.id, metadata:{pagamentoId:pg.id},
++        status: cenario === "REEMBOLSADO" || cenario === "PARCIAL" ? "refunded" : "approved",
++        status_detail:"accredited", transaction_amount:pg.valor.toNumber(),currency_id:pg.moeda,
++      });
++      if (init?.method === "GET" && url === base + "/refunds") return Response.json(
++        cenario === "REEMBOLSADO" || cenario === "PARCIAL" ? [estorno] : []);
++      throw new Error("QA_REQUISICAO_INESPERADA");
++    },
++  };
++  await validarBancoContexto(prisma, ctx);
++  validarFixture(pg.meta, ctx);
++  if (!pg.meta || typeof pg.meta !== "object" || Array.isArray(pg.meta) || pg.meta.testeExecutorIntegradoGrupo2 !== true) throw new Error("QA_FIXTURE_EXECUTOR_INVALIDA");
++  return ctx;
++}
++
+ function validarPagamentoId(
+   pagamentoId: string,
+ ) {
+@@ -149,34 +251,32 @@
+ 
+-export async function validarPreflightCancelamentoReal(pagamentoId: string, executorId: string) {
+-  validarAmbienteReal();
++async function validarPreflightCancelamento(pagamentoId: string, executorId: string, ctx: ContextoCancelamento) {
++  validarContexto(ctx, true);
+   validarPagamentoId(pagamentoId);
+   await validarExecutorEstorno(executorId);
+   return prisma.$transaction(async tx => {
+-    await validarBancoReal(tx);
++    await validarBancoContexto(tx, ctx);
+     const locked = await tx.$queryRaw<Array<{ id: string }>>`
+       SELECT "id" FROM "Pagamento" WHERE "id" = ${pagamentoId} FOR UPDATE
+     `;
+     if (locked.length !== 1) throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE");
+     const pg = await tx.pagamento.findUniqueOrThrow({ where: { id: pagamentoId } });
+-    const meta = pg.meta;
+-    if (meta && typeof meta === "object" && !Array.isArray(meta) && meta.testeCancelamentoGrupo2 === true) {
+-      throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO");
+-    }
++    validarFixture(pg.meta, ctx);
+     const base = await obterBaseCancelamentoEstornoTx(tx, pagamentoId);
+     await obterAutorizacaoRealTx(tx, pagamentoId, executorId, base);
+     return { aprovado: true, somenteLocal: true };
+   }, OPCOES);
+ }
+ 
+-export async function executarCancelamentoRealControlado(
++async function executarCancelamento(
+   pagamentoId: string,
+   executorId: string,
+   confirmacao: string,
++  ctx: ContextoCancelamento,
+ ) {
+-  const token =
+-    validarAmbienteReal();
++  validarContexto(ctx, true);
++  const token = ctx.token;
+ 
+   validarPagamentoId(
+     pagamentoId
+@@ -186,9 +286,7 @@
+     executorId
+   );
+ 
+-  await validarBancoReal(
+-    prisma
+-  );
++  await validarBancoContexto(prisma, ctx);
+ 
+   const pagamento =
+     await prisma.pagamento.findUniqueOrThrow({
+@@ -209,18 +307,7 @@
+     );
+   }
+ 
+-  const meta = pagamento.meta;
+-
+-  if (
+-    meta &&
+-    typeof meta === "object" &&
+-    !Array.isArray(meta) &&
+-    meta.testeCancelamentoGrupo2 === true
+-  ) {
+-    throw new Error(
+-      "BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO"
+-    );
+-  }
++  validarFixture(pagamento.meta, ctx);
+ 
+   const confirmacaoEsperada = [
+     "ESTORNAR",
+@@ -237,7 +324,7 @@
+     );
+   }
+ 
+-  await validarPreflightCancelamentoReal(pagamentoId, executorId);
++  await validarPreflightCancelamento(pagamentoId, executorId, ctx);
+ 
+   const providerRef =
+     pagamento.providerRef;
+@@ -245,7 +332,7 @@
+   const externo =
+     await consultarPagamentoMercadoPago(
+       providerRef,
+-      { token, fetchImpl: fetchSemRedirecionamento },
++      { token, fetchImpl: ctx.fetchImpl },
+     );
+ 
+   validarPagamentoOriginalCancelamento(
+@@ -256,7 +343,7 @@
+   const estornos =
+     await consultarEstornosPagamentoMercadoPago(
+       providerRef,
+-      { token, fetchImpl: fetchSemRedirecionamento },
++      { token, fetchImpl: ctx.fetchImpl },
+     );
+ 
+   validarAusenciaEstornosAntesEnvio(
+@@ -267,9 +354,9 @@
+   const tentativa =
+     await prisma.$transaction(
+       async tx => {
+-        validarAmbienteReal();
+-
+-        await validarBancoReal(tx);
++        validarContexto(ctx, true);
++
++        await validarBancoContexto(tx, ctx);
+ 
+         const bloqueados =
+           await tx.$queryRaw<
+@@ -294,18 +381,7 @@
+             },
+           });
+ 
+-        const metaAtual = atual.meta;
+-
+-        if (
+-          metaAtual &&
+-          typeof metaAtual === "object" &&
+-          !Array.isArray(metaAtual) &&
+-          metaAtual.testeCancelamentoGrupo2 === true
+-        ) {
+-          throw new Error(
+-            "BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO"
+-          );
+-        }
++        validarFixture(atual.meta, ctx);
+ 
+         validarPagamentoOriginalCancelamento(
+           atual,
+@@ -362,17 +438,17 @@
+               cancelamentoId: base.id,
+               autorizacaoId: autorizacao.id,
+               executorId,
+-              ambiente: "REAL",
++              ambiente: ctx.ambiente,
+               status: "RESULTADO_DESCONHECIDO",
+               chaveIdempotencia:
+                 `footera-cancelamento-refund-${pagamentoId}`,
+               providerRef: base.providerRef,
+               valor: base.valor,
+               moeda: base.moeda,
+-              postAutorizacaoConsumidaEm: agora,
++              postAutorizacaoConsumidaEm: ctx.ambiente === "REAL" ? agora : null,
+               operacaoExternaExecutada: false,
+               observacao:
+-                "Autorização de envio único consumida. Resultado ainda não comprovado.",
++                ctx.ambiente === "REAL" ? "Autorização de envio único consumida. Resultado ainda não comprovado." : "QA: tentativa adquirida, sem autorização de POST externo.",
+             },
+           });
+ 
+@@ -397,11 +473,11 @@
+         await tx.auditLog.create({
+           data: {
+             acao:
+-              "BILLING_CANCELAMENTO_POST_AUTORIZADO",
++              ctx.ambiente === "REAL" ? "BILLING_CANCELAMENTO_POST_AUTORIZADO" : "BILLING_CANCELAMENTO_TENTATIVA_QA_INTEGRADA",
+             entidade: "Pagamento",
+             entidadeId: pagamentoId,
+             descricao:
+-              "Autorização única de comunicação financeira externa consumida.",
++              ctx.ambiente === "REAL" ? "Autorização única de comunicação financeira externa consumida." : "QA: autorização administrativa consumida para simulação.",
+             meta: {
+               tentativaId: criada.id,
+               autorizacaoId:
+@@ -410,7 +486,7 @@
+               providerRef,
+               valor:
+                 base.valor.toFixed(2),
+-              ambiente: "REAL",
++              ambiente: ctx.ambiente,
+             },
+           },
+         });
+@@ -426,16 +502,14 @@
+   let respostaRecebida = false;
+   let motivo = "RESULTADO_DESCONHECIDO";
+   try {
+-    if (validarAmbienteReal() !== token) {
+-      throw new Error("BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA");
+-    }
++    validarContexto(ctx, true);
+     ({ statusHttp, estornoProviderRef, respostaRecebida, motivo } =
+       await transportarCancelamentoUmaVez({
+         providerRef,
+         chaveIdempotencia: tentativa.chaveIdempotencia,
+         valorEsperado: tentativa.valor.toFixed(2),
+         token,
+-        fetchImpl: fetchSemRedirecionamento,
++        fetchImpl: ctx.fetchImpl,
+       }));
+   } catch {
+     motivo = "COMUNICACAO_INCONCLUSIVA_REQUER_CONCILIACAO";
+@@ -443,6 +517,7 @@
+ 
+   await prisma.$transaction(
+     async tx => {
++      await validarBancoContexto(tx, ctx);
+       await tx.$queryRaw`
+         SELECT "id"
+         FROM "Pagamento"
+@@ -454,20 +529,17 @@
+         await tx.billingCancelamentoRecursoTentativa.updateMany({
+           where: {
+             id: tentativa.id,
+-            ambiente: "REAL",
++            ambiente: ctx.ambiente,
+             status: "RESULTADO_DESCONHECIDO",
+             confirmadoEm: null,
+-            postAutorizacaoConsumidaEm: {
+-              not: null,
+-            },
++            postAutorizacaoConsumidaEm: ctx.ambiente === "REAL" ? { not: null } : null,
+           },
+           data: {
+             status: estornoProviderRef
+               ? "CONFIRMACAO_EXTERNA_PENDENTE"
+               : "RESULTADO_DESCONHECIDO",
+-            operacaoExternaExecutada:
+-              respostaRecebida,
+-            estornoProviderRef,
++            operacaoExternaExecutada: ctx.ambiente === "REAL" && respostaRecebida,
++            estornoProviderRef: ctx.ambiente === "REAL" ? estornoProviderRef : null,
+             observacao: motivo,
+           },
+         });
+@@ -481,7 +553,7 @@
+       await tx.auditLog.create({
+         data: {
+           acao:
+-            "BILLING_CANCELAMENTO_RESULTADO_POST",
++            ctx.ambiente === "REAL" ? "BILLING_CANCELAMENTO_RESULTADO_POST" : "BILLING_CANCELAMENTO_RESULTADO_POST_QA",
+           entidade:
+             "Pagamento",
+           entidadeId:
+@@ -490,8 +562,9 @@
+             "Resultado da comunicação externa; confirmação por consulta obrigatória.",
+           meta: {
+             tentativaId: tentativa.id,
++            ambiente: ctx.ambiente,
+             statusHttp,
+-            estornoProviderRef,
++            estornoProviderRef: ctx.ambiente === "REAL" ? estornoProviderRef : null,
+             motivo,
+             podeReenviar: false,
+           },
+@@ -506,9 +579,8 @@
+     pagamentoId,
+     tentativaId:
+       tentativa.id,
+-    enviado:
+-      respostaRecebida ? true : null,
+-    estornoProviderRef,
++    enviado: ctx.ambiente === "REAL" ? (respostaRecebida ? true : null) : false,
++    estornoProviderRef: ctx.ambiente === "REAL" ? estornoProviderRef : null,
+     motivo,
+     requerConciliacao: true,
+     podeReenviar: false,
+@@ -516,31 +588,20 @@
+   };
+ }
+ 
+-export async function consultarResultadoCancelamentoReal(
++async function consultarResultadoCancelamento(
+   pagamentoId: string,
+   executorId: string,
++  ctx: ContextoCancelamento,
+ ) {
+   validarPagamentoId(pagamentoId);
+-  const token = process.env.MP_ACCESS_TOKEN;
+-
+-  if (
+-    process.env.NODE_ENV !== "production" ||
+-    process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
+-    process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
+-    !token
+-  ) {
+-    throw new Error(
+-      "BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA"
+-    );
+-  }
++  validarContexto(ctx, false);
++  const token = ctx.token;
+ 
+   await validarExecutorEstorno(
+     executorId
+   );
+ 
+-  await validarBancoReal(
+-    prisma
+-  );
++  await validarBancoContexto(prisma, ctx);
+ 
+   const obrigacao =
+     await prisma.billingCancelamentoRecurso.findUniqueOrThrow({
+@@ -560,24 +621,13 @@
+   const pagamento =
+     obrigacao.pagamento;
+ 
+-  const meta = pagamento.meta;
+-
+-  if (
+-    meta &&
+-    typeof meta === "object" &&
+-    !Array.isArray(meta) &&
+-    meta.testeCancelamentoGrupo2 === true
+-  ) {
+-    throw new Error(
+-      "BILLING_CANCELAMENTO_PAGAMENTO_SIMULADO"
+-    );
+-  }
++  validarFixture(pagamento.meta, ctx);
+ 
+   if (
+     !tentativa ||
+-    tentativa.ambiente !== "REAL" ||
++    tentativa.ambiente !== ctx.ambiente ||
+     tentativa.cancelamentoId !== obrigacao.id ||
+-    !tentativa.postAutorizacaoConsumidaEm ||
++    (ctx.ambiente === "REAL" ? !tentativa.postAutorizacaoConsumidaEm : !!tentativa.postAutorizacaoConsumidaEm || tentativa.operacaoExternaExecutada || tentativa.estornoProviderRef !== null) ||
+     tentativa.chaveIdempotencia !==
+       `footera-cancelamento-refund-${pagamentoId}` ||
+     tentativa.providerRef !== pagamento.providerRef ||
+@@ -605,18 +655,16 @@
+   const externo =
+     await consultarPagamentoMercadoPago(
+       tentativa.providerRef,
+-      { token, fetchImpl: fetchSemRedirecionamento },
++      { token, fetchImpl: ctx.fetchImpl },
+     );
+ 
+   const estornos =
+     await consultarEstornosPagamentoMercadoPago(
+       tentativa.providerRef,
+-      { token, fetchImpl: fetchSemRedirecionamento },
+-    );
+-
+-  if (process.env.MP_ACCESS_TOKEN !== token) {
+-    throw new Error("BILLING_CANCELAMENTO_CREDENCIAL_ALTERADA");
+-  }
++      { token, fetchImpl: ctx.fetchImpl },
++    );
++
++  validarContexto(ctx, false);
+ 
+   const evidencia =
+     avaliarEvidenciaCancelamentoReal(
+@@ -651,12 +699,12 @@
+ 
+-export async function finalizarCancelamentoRealConciliado(
++async function finalizarCancelamentoConciliado(
+   pagamentoId: string,
+   executorId: string,
++  ctx: ContextoCancelamento,
+ ) {
+-  const tokenOriginal = process.env.MP_ACCESS_TOKEN;
+-  const consulta = await consultarResultadoCancelamentoReal(pagamentoId, executorId);
++  const consulta = await consultarResultadoCancelamento(pagamentoId, executorId, ctx);
+   const evidencia = consulta.evidencia;
+   if (!evidencia.confirmada) {
+     return { pagamentoId, tentativaId: consulta.tentativaId,
+@@ -665,23 +713,18 @@
+   }
+ 
+   return prisma.$transaction(async tx => {
+-    if (process.env.NODE_ENV !== "production" ||
+-        process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
+-        process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
+-        !process.env.MP_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN !== tokenOriginal) {
+-      throw new Error("BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA");
+-    }
+-    await validarBancoReal(tx);
++    validarContexto(ctx, false);
++    await validarBancoContexto(tx, ctx);
+     const locked = await tx.$queryRaw<Array<{id: string}>>`
+       SELECT "id" FROM "Pagamento" WHERE "id" = ${pagamentoId} FOR UPDATE
+     `;
+     if (locked.length !== 1) throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE");
+-    
++
+     await validarExecutorEstornoTx(
+     tx,
+     executorId,
+     );
+-    
++
+     const c = await tx.billingCancelamentoRecurso.findUniqueOrThrow({
+       where: { pagamentoId },
+       include: { tentativa: true, pagamento: { include: {
+@@ -689,14 +732,13 @@
+       } } },
+     });
+     const p = c.pagamento, t = c.tentativa, a = p.autorizacaoEstorno;
+-    const meta = p.meta;
++    validarFixture(p.meta, ctx);
+     const live = c.aulaAoVivoId !== null;
+     const recursoId = c.aulaAoVivoId ?? c.eventoId;
+     const tipo = live ? "AULA_AO_VIVO" : "EVENTO";
+     const plano = `${tipo}:${recursoId}`;
+     const b = p.beneficios[0];
+-    if ((meta && typeof meta === "object" && !Array.isArray(meta) && meta.testeCancelamentoGrupo2 === true) ||
+-        !recursoId || (c.eventoId !== null && c.aulaAoVivoId !== null) ||
++    if (!recursoId || (c.eventoId !== null && c.aulaAoVivoId !== null) ||
+         p.id !== pagamentoId || c.usuarioId !== p.usuarioId || p.plano !== plano ||
+         c.motivo !== (live ? "BILLING_LIVE_CANCELLED" : "BILLING_EVENT_CANCELLED") ||
+         p.provider !== "MERCADOPAGO" || p.providerRef !== evidencia.pagamentoProviderRef ||
+@@ -705,8 +747,8 @@
+         !p.pagoEm || p.canceladoEm || p.pendenciaEvento || p.compensacaoEvento ||
+         p.beneficios.length !== 1 || !b || b.usuarioId !== p.usuarioId ||
+         b.tipo !== tipo || b.recursoId !== recursoId || b.itemKey !== plano ||
+-        !t || t.id !== consulta.tentativaId || t.ambiente !== "REAL" ||
+-        t.cancelamentoId !== c.id || !t.postAutorizacaoConsumidaEm ||
++        !t || t.id !== consulta.tentativaId || t.ambiente !== ctx.ambiente ||
++        t.cancelamentoId !== c.id || (ctx.ambiente === "REAL" ? !t.postAutorizacaoConsumidaEm : !!t.postAutorizacaoConsumidaEm || t.operacaoExternaExecutada || t.estornoProviderRef !== null) ||
+         t.chaveIdempotencia !== `footera-cancelamento-refund-${pagamentoId}` ||
+         t.providerRef !== p.providerRef || t.moeda !== p.moeda || !t.valor.equals(p.valor) ||
+         (t.estornoProviderRef !== null && t.estornoProviderRef !== evidencia.estornoProviderRef) ||
+@@ -716,8 +758,12 @@
+         a.providerRef !== p.providerRef || a.moeda !== p.moeda || !a.valor.equals(p.valor)) {
+       throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_DADOS_INVALIDOS");
+     }
+-    const dadosEvidencia = { ...evidencia, ambiente: "REAL", origem: "CONSULTA_MERCADOPAGO" };
+-    const motivoRevogacao = "CANCELAMENTO_RECURSO_ESTORNO_CONFIRMADO";
++    const dadosEvidencia: Prisma.InputJsonObject = ctx.ambiente === "REAL"
++      ? { ...evidencia, ambiente: "REAL", origem: "CONSULTA_MERCADOPAGO" }
++      : { ambiente:"QA", origem:"LISTA_SIMULADA", operacaoExternaExecutada:false,
++          pagamentoId, pagamentoProviderRef:evidencia.pagamentoProviderRef,
++          estornoSimuladoId:evidencia.estornoProviderRef, valor:evidencia.valor, moeda:evidencia.moeda };
++    const motivoRevogacao = ctx.ambiente === "REAL" ? "CANCELAMENTO_RECURSO_ESTORNO_CONFIRMADO" : "CANCELAMENTO_RECURSO_QA_SIMULADO";
+     const resultado = (idempotente: boolean) => ({ pagamentoId, tentativaId: t.id,
+       motivo: "ESTORNO_CONFIRMADO", requerConciliacao: false, podeReenviar: false,
+       pagamentoAtualizado: !idempotente, idempotente });
+@@ -725,18 +771,18 @@
+       const e = t.evidencia;
+       if (p.status !== "REEMBOLSADO" || !p.reembolsadoEm || !c.resolvidoEm ||
+           !b.revogadoEm || b.motivoRevogacao !== motivoRevogacao || t.status !== "CONFIRMADA" ||
+-          !t.confirmadoEm || !t.evidenciaConfirmadaEm || !t.operacaoExternaExecutada ||
+-          t.estornoProviderRef !== evidencia.estornoProviderRef || !e || typeof e !== "object" ||
++          !t.confirmadoEm || !t.evidenciaConfirmadaEm ||
++          (ctx.ambiente === "REAL" && (!t.operacaoExternaExecutada || t.estornoProviderRef !== evidencia.estornoProviderRef)) || !e || typeof e !== "object" ||
+           Array.isArray(e) || Object.entries(dadosEvidencia).some(([k,v]) => e[k] !== v)) {
+         throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_INCONSISTENTE");
+       }
+       if (live) {
+         await validarLiveVinculadaCancelamentoTx(tx, recursoId, p.usuarioId, "CONFIRMADO");
+         const acesso = await tx.aulaAoVivoAcesso.findUnique({where:{aulaAoVivoId_usuarioId:{aulaAoVivoId:recursoId,usuarioId:p.usuarioId}}});
+-        if (acesso?.status !== "REVOGADO") throw new Error("BILLING_CANCELAMENTO_ACESSO_INCONSISTENTE");
++        if (acesso?.status !== "REVOGADO" || acesso.origem !== "PAGAMENTO" || !acesso.valorPago?.equals(p.valor)) throw new Error("BILLING_CANCELAMENTO_ACESSO_INCONSISTENTE");
+       } else {
+         const inscricao = await tx.inscricaoEvento.findUnique({where:{eventoId_usuarioId:{eventoId:recursoId,usuarioId:p.usuarioId}}});
+-        if (inscricao?.status !== "CANCELADA") throw new Error("BILLING_CANCELAMENTO_INSCRICAO_INCONSISTENTE");
++        if (inscricao?.status !== "CANCELADA" || inscricao.convidadoPorId !== null) throw new Error("BILLING_CANCELAMENTO_INSCRICAO_INCONSISTENTE");
+       }
+       return resultado(true);
+     }
+@@ -761,10 +807,38 @@
+       exigirUm(await tx.inscricaoEvento.updateMany({where:{eventoId:recursoId,usuarioId:p.usuarioId,status:"CONFIRMADA",convidadoPorId:null},data:{status:"CANCELADA"}}));
+     }
+     exigirUm(await tx.pagamentoBeneficio.updateMany({where:{id:b.id,pagamentoId,revogadoEm:null},data:{revogadoEm:agora,motivoRevogacao}}));
++    if (ctx.ambiente === "QA" && ctx.falharDepoisBeneficio) throw new Error("QA_CANCELAMENTO_FALHA_FORCADA");
+     exigirUm(await tx.pagamento.updateMany({where:{id:pagamentoId,status:"APROVADO",reembolsadoEm:null},data:{status:"REEMBOLSADO",reembolsadoEm:agora}}));
+-    exigirUm(await tx.billingCancelamentoRecurso.updateMany({where:{id:c.id,status:"AGUARDANDO_ESTORNO",resolvidoEm:null},data:{status:"ESTORNO_CONFIRMADO",resolvidoEm:agora,observacao:"Estorno integral confirmado por consulta ao provedor."}}));
+-    exigirUm(await tx.billingCancelamentoRecursoTentativa.updateMany({where:{id:t.id,ambiente:"REAL",status:t.status,confirmadoEm:null},data:{status:"CONFIRMADA",estornoProviderRef:evidencia.estornoProviderRef,operacaoExternaExecutada:true,evidencia:dadosEvidencia,evidenciaConfirmadaEm:agora,confirmadoEm:agora,observacao:"Evidência integral consultada no provedor."}}));
+-    await tx.auditLog.create({data:{acao:"BILLING_CANCELAMENTO_REEMBOLSO_REAL",entidade:"Pagamento",entidadeId:pagamentoId,descricao:"Finalização transacional após confirmação externa.",meta:{executorId,cancelamentoId:c.id,tentativaId:t.id,beneficioId:b.id,evidencia:dadosEvidencia}}});
++    exigirUm(await tx.billingCancelamentoRecurso.updateMany({where:{id:c.id,status:"AGUARDANDO_ESTORNO",resolvidoEm:null},data:{status:"ESTORNO_CONFIRMADO",resolvidoEm:agora,observacao:ctx.ambiente === "REAL" ? "Estorno integral confirmado por consulta ao provedor." : "QA: estorno integral simulado."}}));
++    exigirUm(await tx.billingCancelamentoRecursoTentativa.updateMany({where:{id:t.id,ambiente:ctx.ambiente,status:t.status,confirmadoEm:null},data:{status:"CONFIRMADA",estornoProviderRef:ctx.ambiente === "REAL" ? evidencia.estornoProviderRef : null,operacaoExternaExecutada:ctx.ambiente === "REAL",evidencia:dadosEvidencia,evidenciaConfirmadaEm:agora,confirmadoEm:agora,observacao:ctx.ambiente === "REAL" ? "Evidência integral consultada no provedor." : "QA: evidência simulada."}}));
++    await tx.auditLog.create({data:{acao:ctx.ambiente === "REAL" ? "BILLING_CANCELAMENTO_REEMBOLSO_REAL" : "BILLING_CANCELAMENTO_REEMBOLSO_QA_INTEGRADO",entidade:"Pagamento",entidadeId:pagamentoId,descricao:ctx.ambiente === "REAL" ? "Finalização transacional após confirmação externa." : "Finalização transacional simulada em QA.",meta:{executorId,cancelamentoId:c.id,tentativaId:t.id,beneficioId:b.id,evidencia:dadosEvidencia}}});
+     return resultado(false);
+   }, OPCOES);
+ }
++
++export async function validarPreflightCancelamentoReal(pagamentoId: string, executorId: string) {
++  return validarPreflightCancelamento(pagamentoId, executorId, contextoReal(true));
++}
++export async function executarCancelamentoRealControlado(pagamentoId: string, executorId: string, confirmacao: string) {
++  return executarCancelamento(pagamentoId, executorId, confirmacao, contextoReal(true));
++}
++export async function consultarResultadoCancelamentoReal(pagamentoId: string, executorId: string) {
++  return consultarResultadoCancelamento(pagamentoId, executorId, contextoReal(false));
++}
++export async function finalizarCancelamentoRealConciliado(pagamentoId: string, executorId: string) {
++  return finalizarCancelamentoConciliado(pagamentoId, executorId, contextoReal(false));
++}
++
++export async function executarCancelamentoIntegradoQa(pagamentoId: string, executorId: string, confirmacao: string, cenario: "TIMEOUT" | "APROVADO") {
++  if (!["TIMEOUT", "APROVADO"].includes(cenario)) throw new Error("QA_CENARIO_INVALIDO");
++  const ctx = await contextoQa(pagamentoId, cenario);
++  const resultado = await executarCancelamento(pagamentoId, executorId, confirmacao, ctx);
++  return { ...resultado, postSimulados: ctx.contagemQa!.post, getSimulados: ctx.contagemQa!.get };
++}
++export async function finalizarCancelamentoIntegradoQa(pagamentoId: string, executorId: string, cenario: "REEMBOLSADO" | "PARCIAL", falharDepoisBeneficio = false) {
++  if (!["REEMBOLSADO", "PARCIAL"].includes(cenario)) throw new Error("QA_CENARIO_INVALIDO");
++  const ctx = await contextoQa(pagamentoId, cenario, falharDepoisBeneficio);
++  const resultado = await finalizarCancelamentoConciliado(pagamentoId, executorId, ctx);
++  return { ...resultado, postSimulados: ctx.contagemQa!.post, getSimulados: ctx.contagemQa!.get };
++}
+--- /dev/null
++++ b/server/scripts/testBillingExecutorIntegradoGrupo2Qa.ts
+@@ -0,0 +1,139 @@
++import assert from "node:assert/strict";
++import { randomUUID, randomInt } from "node:crypto";
++import { prisma } from "../prisma.js";
++import { prepararCancelamentoEventoOuLiveTx } from "../services/eventoCancelamentoFinanceiroService.js";
++import { solicitarAutorizacaoEstorno, aprovarAutorizacaoEstorno } from "../services/billingEstornoAdministrativoService.js";
++import { executarCancelamentoIntegradoQa, finalizarCancelamentoIntegradoQa, executarCancelamentoRealControlado, finalizarCancelamentoRealConciliado } from "../services/billingCancelamentoRecursoExecucaoService.js";
++import { consultarHistoricoFinanceiroRecurso } from "../services/eventoProtecaoFinanceiraService.js";
++import { podeArquivarCancelamentoFinanceiroQaTx } from "../services/eventoArquivamentoFinanceiroQaService.js";
++
++let total = 0;
++const pass = (s: string) => { total++; console.log(`[PASS] ${s}`); };
++const txOptions = { isolationLevel: "Serializable" as const, timeout: 15000 };
++async function main() {
++  const url = new URL(process.env.DATABASE_URL ?? "");
++  if (process.env.NODE_ENV !== "test" || process.env.MP_ACCESS_TOKEN ||
++      process.env.BILLING_CUPOM_RESERVA_QA !== "true" ||
++      ["ENABLE_BILLING_SCHEDULER", "ENABLE_MP_CONCILIACAO_SCHEDULER", "ENABLE_EVENT_REFUNDS_REAL", "ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED", "BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED", "ENABLE_ACCOUNT_PURGE", "BILLING_CANCELAMENTO_REAL_HABILITADO", "BILLING_CANCELAMENTO_REGISTRO_REAL_HABILITADO"].some(k => process.env[k] !== "false") ||
++      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA !== "true" ||
++      url.protocol !== "postgresql:" || !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "5433" || url.pathname !== "/footera_billing_qa") throw new Error("QA_AMBIENTE_INSEGURO");
++  const banco = await prisma.$queryRaw<Array<{nome:string}>>`SELECT current_database() AS nome`;
++  assert.equal(banco[0]?.nome, "footera_billing_qa");
++  const admins = await prisma.administrador.findMany({where:{usuario:{deletedAt:null}},select:{usuarioId:true},orderBy:{usuarioId:"asc"},take:2});
++  assert.equal(admins.length,2);
++  const solicitante = admins[0].usuarioId, aprovador = admins[1].usuarioId;
++  process.env.BILLING_REFUND_REQUESTER_IDS = solicitante;
++  process.env.BILLING_REFUND_APPROVER_IDS = aprovador;
++  process.env.BILLING_REFUND_EXECUTOR_IDS = aprovador;
++  process.env.BILLING_REFUND_MAX_CENTAVOS = "10000";
++  const comprador = await prisma.usuario.findFirstOrThrow({where:{deletedAt:null,id:{notIn:[solicitante,aprovador]}},select:{id:true}});
++  const usuarioId = comprador.id;
++  pass("Banco QA e operadores confirmados");
++
++  for (const tipo of ["EVENTO", "LIVE", "VINCULADA"] as const) {
++    const live = tipo !== "EVENTO";
++    const aulaAoVivoId = live ? randomUUID() : null;
++    const eventoId = tipo !== "LIVE" ? randomUUID() : null;
++    const recursoId = aulaAoVivoId ?? eventoId!;
++    const plano = `${live ? "AULA_AO_VIVO" : "EVENTO"}:${recursoId}`;
++    const data = new Date(Date.now()+7*86400000);
++    const pg = await prisma.$transaction(async tx => {
++      if (aulaAoVivoId) await tx.aulaAoVivo.create({data:{id:aulaAoVivoId,titulo:`QA EXECUTOR ${tipo} ${recursoId}`,status:"AGENDADA",dataInicio:data,criadorUsuarioId:solicitante,acessoPago:true,precoAcesso:"25.00",vagas:10}});
++      if (eventoId) {
++        await tx.evento.create({data:{id:eventoId,titulo:`QA EXECUTOR ${tipo} ${recursoId}`,tipo:live?"AULA_AO_VIVO":"EVENTO",status:"ABERTO",dataEvento:data,creatorUsuarioId:solicitante,valorInscricao:"25.00",vagas:10,requisitos:[],aulaAoVivoId}});
++        await tx.inscricaoEvento.create({data:{eventoId,usuarioId,status:"CONFIRMADA"}});
++      }
++      if (aulaAoVivoId) await tx.aulaAoVivoAcesso.create({data:{aulaAoVivoId,usuarioId,status:"ATIVO",origem:"PAGAMENTO",valorPago:"25.00",pagoEm:new Date()}});
++      const p = await tx.pagamento.create({data:{usuarioId,plano,periodicidade:"Mensal",metodo:"PIX",provider:"MERCADOPAGO",providerRef:String(randomInt(1000000000,9999999999)),status:"APROVADO",valor:"25.00",moeda:"BRL",pagoEm:new Date(),meta:{testeCancelamentoGrupo2:true,testeExecutorIntegradoGrupo2:true}}});
++      await tx.pagamentoBeneficio.create({data:{pagamentoId:p.id,usuarioId,itemKey:plano,tipo:live?"AULA_AO_VIVO":"EVENTO",recursoId}});
++      return p;
++    },txOptions);
++    const args = {eventoId,aulaAoVivoId,canceladoPorUsuarioId:solicitante};
++    const ler = () => prisma.billingCancelamentoRecurso.findUniqueOrThrow({where:{pagamentoId:pg.id},include:{tentativa:true,pagamento:{include:{beneficios:true,autorizacaoEstorno:true}}}});
++    const avaliar = () => prisma.$transaction(async tx => {
++      if (eventoId) await tx.$queryRaw`SELECT id FROM "Evento" WHERE id=${eventoId} FOR UPDATE`;
++      if (aulaAoVivoId) await tx.$queryRaw`SELECT id FROM "AulaAoVivo" WHERE id=${aulaAoVivoId} FOR UPDATE`;
++      return podeArquivarCancelamentoFinanceiroQaTx(tx,args,await consultarHistoricoFinanceiroRecurso(tx,args));
++    },txOptions);
++    async function verificarAcessos(revogado: boolean) {
++      if (eventoId) assert.equal((await prisma.inscricaoEvento.findUniqueOrThrow({where:{eventoId_usuarioId:{eventoId,usuarioId}}})).status,revogado?"CANCELADA":"CONFIRMADA");
++      if (aulaAoVivoId) assert.equal((await prisma.aulaAoVivoAcesso.findUniqueOrThrow({where:{aulaAoVivoId_usuarioId:{aulaAoVivoId,usuarioId}}})).status,revogado?"REVOGADO":"ATIVO");
++    }
++    console.log(`${tipo}: pagamento=${pg.id}`);
++    await prisma.$transaction(async tx => {
++      if (eventoId) await tx.$queryRaw`SELECT id FROM "Evento" WHERE id=${eventoId} FOR UPDATE`;
++      if (aulaAoVivoId) await tx.$queryRaw`SELECT id FROM "AulaAoVivo" WHERE id=${aulaAoVivoId} FOR UPDATE`;
++      const r=await prepararCancelamentoEventoOuLiveTx(tx,args);
++      assert.equal(r.obrigacoesCriadas,1);
++      if (eventoId) await tx.evento.update({where:{id:eventoId},data:{status:"CANCELADO"}});
++      if (aulaAoVivoId) await tx.aulaAoVivo.update({where:{id:aulaAoVivoId},data:{status:"CANCELADA",cancelouEm:new Date(),chatAtivo:false}});
++    },txOptions);
++    await solicitarAutorizacaoEstorno(pg.id,solicitante,"Teste QA integrado de executor de cancelamento.");
++    await aprovarAutorizacaoEstorno(pg.id,aprovador);
++    const confirmacao = `ESTORNAR:${pg.id}:25.00:${pg.providerRef}`;
++    await assert.rejects(()=>executarCancelamentoRealControlado(pg.id,aprovador,confirmacao),/BILLING_CANCELAMENTO_EXECUCAO_REAL_DESABILITADA/);
++    await assert.rejects(()=>finalizarCancelamentoRealConciliado(pg.id,aprovador),/BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA/);
++    await assert.rejects(()=>executarCancelamentoIntegradoQa(pg.id,aprovador,"INCORRETA","TIMEOUT"),/BILLING_CONFIRMACAO_EXPLICITA_INVALIDA/);
++    assert.equal((await ler()).tentativa,null);
++    pass(`${tipo}: ambiente real e confirmacao incorreta bloqueados`);
++    const cenario = tipo === "LIVE" ? "APROVADO" : "TIMEOUT";
++    const concorrentes = await Promise.allSettled([
++      executarCancelamentoIntegradoQa(pg.id,aprovador,confirmacao,cenario),
++      executarCancelamentoIntegradoQa(pg.id,aprovador,confirmacao,cenario),
++    ]);
++    const vencedores = concorrentes.filter(r=>r.status==="fulfilled");
++    assert.equal(vencedores.length,1);
++    const vencedor = vencedores[0];
++    if (vencedor.status !== "fulfilled") throw new Error("QA_EXECUCAO_AUSENTE");
++    assert.equal(vencedor.value.postSimulados,1);
++    assert.equal(vencedor.value.getSimulados,2);
++    assert.equal(vencedor.value.podeReenviar,false);
++    const aberta=await ler();
++    assert.equal(aberta.tentativa?.status,cenario==="TIMEOUT"?"RESULTADO_DESCONHECIDO":"CONFIRMACAO_EXTERNA_PENDENTE");
++    assert.equal(aberta.pagamento.autorizacaoEstorno?.status,"CONSUMIDA");
++    assert.equal(aberta.tentativa?.operacaoExternaExecutada,false);
++    assert.equal(aberta.tentativa?.postAutorizacaoConsumidaEm,null);
++    assert.equal(aberta.tentativa?.estornoProviderRef,null);
++    assert.equal(aberta.pagamento.status,"APROVADO");
++    assert.equal(await avaliar(),false);
++    await verificarAcessos(false);
++    pass(`${tipo}: tentativa unica concorrente e resultado persistido`);
++    await assert.rejects(()=>executarCancelamentoIntegradoQa(pg.id,aprovador,confirmacao,cenario));
++    assert.equal((await ler()).tentativa?.id,aberta.tentativa?.id);
++    const parcial=await finalizarCancelamentoIntegradoQa(pg.id,aprovador,"PARCIAL");
++    assert.equal(parcial.pagamentoAtualizado,false);
++    assert.equal(parcial.postSimulados,0);
++    assert.equal(parcial.getSimulados,2);
++    assert.equal((await ler()).pagamento.status,"APROVADO");
++    pass(`${tipo}: reenvio bloqueado e evidencia parcial nao finaliza`);
++    await assert.rejects(()=>finalizarCancelamentoIntegradoQa(pg.id,aprovador,"REEMBOLSADO",true),/QA_CANCELAMENTO_FALHA_FORCADA/);
++    assert.equal((await ler()).pagamento.beneficios[0].revogadoEm,null);
++    assert.equal((await ler()).pagamento.status,"APROVADO");
++    assert.equal((await ler()).status,"AGUARDANDO_ESTORNO");
++    await verificarAcessos(false);
++    pass(`${tipo}: rollback da finalizacao compartilhada`);
++    const final=await finalizarCancelamentoIntegradoQa(pg.id,aprovador,"REEMBOLSADO");
++    assert.equal(final.pagamentoAtualizado,true);
++    assert.equal(final.postSimulados,0);
++    assert.equal(final.getSimulados,2);
++    const salvo=await ler();
++    assert.equal(salvo.pagamento.status,"REEMBOLSADO");
++    assert.equal(salvo.status,"ESTORNO_CONFIRMADO");
++    assert.equal(salvo.tentativa?.status,"CONFIRMADA");
++    assert.equal(salvo.tentativa?.ambiente,"QA");
++    assert.equal(salvo.tentativa?.operacaoExternaExecutada,false);
++    assert.equal(salvo.tentativa?.postAutorizacaoConsumidaEm,null);
++    assert.equal(salvo.tentativa?.estornoProviderRef,null);
++    assert.equal(salvo.pagamento.beneficios[0].motivoRevogacao,"CANCELAMENTO_RECURSO_QA_SIMULADO");
++    await verificarAcessos(true);
++    pass(`${tipo}: finalizacao compartilhada por GET sem operacao externa`);
++    const repetida=await finalizarCancelamentoIntegradoQa(pg.id,aprovador,"REEMBOLSADO");
++    assert.equal(repetida.idempotente,true);
++    assert.equal(repetida.postSimulados,0);
++    assert.equal(await avaliar(),true);
++    assert.equal(await prisma.auditLog.count({where:{entidade:"Pagamento",entidadeId:pg.id,acao:"BILLING_CANCELAMENTO_REEMBOLSO_QA_INTEGRADO"}}),1);
++    pass(`${tipo}: idempotencia e elegibilidade de arquivamento`);
++  }
++  console.log(`TOTAL APROVADO: ${total}`);
++}
++main().catch(e=>{console.error("[FAIL]",e);process.exitCode=1;}).finally(()=>prisma.$disconnect());

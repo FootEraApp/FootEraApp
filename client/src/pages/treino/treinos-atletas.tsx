@@ -2167,7 +2167,6 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
     return ad - bd;
   });
 
-  // ETAPA 22 — Treinos em andamento para retomada
   const treinosEmAndamento = treinosAgendados
     .filter((treino) => {
       const status = String(
@@ -3353,8 +3352,6 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
 
         {mainTab === "treinos" && (
           <div className="space-y-8">
-
-            {/* ETAPA 22 — Retomar treinos iniciados */}
             {treinosEmAndamento.length > 0 && (
               <section className="rounded-2xl border border-green-200 bg-green-50 p-4 shadow-sm">
                 <div className="mb-3">

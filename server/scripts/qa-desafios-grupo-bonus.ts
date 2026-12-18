@@ -6,9 +6,9 @@ const GRUPO = "ecf34204-723f-4f1f-bbf1-51b942741784";
 const ATRIBUICAO = "65c1086e-be1a-49ed-b938-726ad051af08";
 const DESAFIO = "02447114-42b4-4889-87cc-8416f1b39c34";
 const USUARIOS = {
-  admin: "f509e88c-2df8-4ad6-8972-ad5c2697a35b", // aaaaa
-  pro: "13f1f68c-516f-40d3-ba1e-84f13b02cf39", // atleta_pro
-  clube: "106373d1-099b-47f9-9757-ea1721ae9ae0", // clube_footera
+  admin: "f509e88c-2df8-4ad6-8972-ad5c2697a35b", 
+  pro: "13f1f68c-516f-40d3-ba1e-84f13b02cf39", 
+  clube: "106373d1-099b-47f9-9757-ea1721ae9ae0",
 };
 
 function variavel(nome: string): string {
@@ -114,7 +114,6 @@ async function main() {
   assert.equal(pro.pontosGanhos, 30);
   assert.equal(atribuicao.bonusDado, false, "Bônus já concedido: use outra atribuição QA");
 
-  // As duas contas restantes devem realizar a submissão somente uma vez.
   for (const [usuarioId, token] of [
     [USUARIOS.admin, tokenAdmin],
     [USUARIOS.clube, tokenClube],

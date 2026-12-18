@@ -136,7 +136,6 @@ async function main() {
     assert.equal(await prisma.billingCancelamentoRecurso.count({where:{pagamentoId:pg.id}}),0);
     assert.equal((await prisma.pagamento.findUniqueOrThrow({where:{id:pg.id}})).status,"PENDENTE");
     pass(`${tipo}: pagamento pendente bloqueia cancelamento`);
-    // Apenas a fixture nova: simula compra aprovada, sem provedor externo.
     await prisma.$transaction(async tx=>{
       const r=await tx.pagamento.updateMany({where:{id:pg.id,status:"PENDENTE"},data:{status:"APROVADO",pagoEm:new Date()}});
       assert.equal(r.count,1);
@@ -162,7 +161,6 @@ async function main() {
     await api("POST",`${base}/aprovar`,aprovador,200,{});
     assert.equal((await ler()).pagamento.autorizacaoEstorno?.status,"APROVADA");
     pass(`${tipo}: permissao administrativa e aprovacao independente pela API`);
-    // Não chama o endpoint de envio real; usa o mesmo executor homologado internamente.
     const confirmacao=`ESTORNAR:${pg.id}:25.00:${pg.providerRef}`;
     const exec=await executarCancelamentoIntegradoQa(pg.id,apr,confirmacao,"TIMEOUT");
     assert.equal(exec.postSimulados,1);

@@ -461,8 +461,6 @@ export default function MetodologiaUnicaPage() {
     setVideoConcluindo(true);
 
     try {
-      // Conclusão do item: mantém as regras existentes
-      // de progresso, pontos e idempotência.
       const sucesso = await concluirItem(
         estruturaIdAtual,
         itemIdAtual
@@ -472,8 +470,6 @@ export default function MetodologiaUnicaPage() {
         return;
       }
 
-      // Evitar que pause, ended ou limpeza do efeito
-      // salvem novamente a posição final.
       videoFinalizadoRef.current = true;
 
       const zerou = await zerarProgressoVideo(
@@ -490,7 +486,6 @@ export default function MetodologiaUnicaPage() {
         return;
       }
 
-      // Reinicia a posição visual do player.
       if (videoRef.current) {
         videoRef.current.currentTime = 0;
       }
@@ -700,11 +695,8 @@ export default function MetodologiaUnicaPage() {
 
     restaurandoVideoRef.current = true;
 
-    // O vídeo só deve reproduzir depois da tentativa
-    // de recuperação da posição.
     video.pause();
 
-    // ID novo por abertura: amostras de outra aba ou sessão não se misturam.
     const sessaoId = crypto.randomUUID();
     let filaAmostras = Promise.resolve(0);
     let ultimoPercentual = 0;
@@ -753,7 +745,6 @@ export default function MetodologiaUnicaPage() {
       return filaAmostras;
     }
 
-    // Durante reprodução normal: acumular trechos exclusivos a cada ~1 s.
     const intervaloReproducao = window.setInterval(() => {
       if (!video!.paused && !video!.seeking && !video!.ended &&
           !restaurandoVideoRef.current) {
@@ -913,9 +904,6 @@ export default function MetodologiaUnicaPage() {
         maxTimeRef.current = posicao;
         setMaxTime(posicao);
 
-        // Aguardar o navegador finalizar o seek.
-        // Enquanto isso, o handleSeeking não deve
-        // aplicar o bloqueio de avanço.
         await new Promise<void>((resolve) => {
           let finalizado = false;
 
@@ -999,7 +987,6 @@ export default function MetodologiaUnicaPage() {
 
     function handleSeeking() {
       if (restaurandoVideoRef.current) return;
-      // Pular é permitido, mas não conta os segundos atravessados pelo salto.
       void registrarAmostra(false);
       const posicao = Number(video!.currentTime);
       if (Number.isFinite(posicao) && posicao >= 0) {
@@ -1009,7 +996,7 @@ export default function MetodologiaUnicaPage() {
     }
 
     function handlePlay() {
-      void registrarAmostra(true); // nova linha de base, sem contar o salto
+      void registrarAmostra(true);
     }
 
     function handlePause() {
@@ -1022,7 +1009,6 @@ export default function MetodologiaUnicaPage() {
           videoConcluindoRef.current || videoFinalizadoRef.current) return;
       encerramentoEmAndamento = true;
       try {
-        // O último trecho visto é contabilizado antes do POST de conclusão.
         const percentual = await registrarAmostra(true);
         if (cancelado) return;
         setVideoPercentual(percentual);
@@ -1086,7 +1072,6 @@ export default function MetodologiaUnicaPage() {
       handlePageHide
     );
 
-    // Caso os metadados já tenham carregado.
     if (video.readyState >= 1) {
       void restaurar();
     }
@@ -1169,7 +1154,6 @@ export default function MetodologiaUnicaPage() {
 
   const concluIds = useMemo(() => new Set(data?.viewer?.progresso?.concluidos || []), [data]);
 
-  // ETAPA 22 — Próximo item pendente da metodologia
   const proximoItemPendente = useMemo(() => {
     for (const estrutura of estruturasOrdenadas) {
       for (const item of estrutura.itens ?? []) {

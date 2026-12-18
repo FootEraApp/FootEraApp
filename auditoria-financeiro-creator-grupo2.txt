@@ -1,0 +1,169 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 14
+Line       :   EventoPagamentoStatus,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3092
+Line       :   const valorFootera = Number((valorBruto * 
+             percentualFootera).toFixed(2));
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3093
+Line       :   const valorCreator = Number((valorBruto - 
+             valorFootera).toFixed(2));
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3095
+Line       :   const venda = await tx.creatorVenda.upsert({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3111
+Line       :       valorFootera,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3112
+Line       :       valorCreator,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8519
+Line       :       evento = await prisma.eventoPagamento.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8523
+Line       :           status: EventoPagamentoStatus.RECEBIDO,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8561
+Line       :   const adquirido = await prisma.eventoPagamento.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8589
+Line       :       await prisma.eventoPagamento.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8592
+Line       :           status: EventoPagamentoStatus.PROCESSANDO,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8596
+Line       :           status: EventoPagamentoStatus.CONCLUIDO,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8614
+Line       :     await prisma.eventoPagamento.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8673
+Line       :         valorFootera: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 8674
+Line       :         valorCreator: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 868
+Line       :           valorCreator: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 869
+Line       :           valorFootera: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 886
+Line       :     const ganhoCreator = vendasConfirmadas.reduce((acc, v) => 
+             acc + toNumber(v.valorCreator), 0);
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1411
+Line       :     const valorCreatorTotal = confirmadas.reduce(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1412
+Line       :       (acc, v) => acc + toNumber(v.valorCreator),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1416
+Line       :     const valorFooteraTotal = confirmadas.reduce(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1417
+Line       :       (acc, v) => acc + toNumber(v.valorFootera),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1426
+Line       :     const valorCreatorMes = vendasMes.reduce(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1427
+Line       :       (acc, v) => acc + toNumber(v.valorCreator),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1431
+Line       :     const valorFooteraMes = vendasMes.reduce(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1432
+Line       :       (acc, v) => acc + toNumber(v.valorFootera),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1452
+Line       :         valorCreatorTotal,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1453
+Line       :         valorFooteraTotal,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1455
+Line       :         valorCreatorMes,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1456
+Line       :         valorFooteraMes,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1504
+Line       :     const valorFootera = Number((valorBruto * 
+             percentualFootera).toFixed(2));
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1505
+Line       :     const valorCreator = Number((valorBruto - 
+             valorFootera).toFixed(2));
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1507
+Line       :     const venda = await prisma.creatorVenda.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1515
+Line       :         valorFootera,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 1516
+Line       :         valorCreator,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 241
+Line       :           !venda.valorFootera
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 242
+Line       :             .plus(venda.valorCreator)
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 366
+Line       :           await tx.creatorVenda.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 372
+Line       :               status: CreatorVendaStatus.REEMBOLSADA,
+
+
+

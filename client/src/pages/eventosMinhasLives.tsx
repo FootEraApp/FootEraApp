@@ -677,7 +677,6 @@ export default function EventosMinhasLives() {
             </div>
           </section>
 
-          {/* Mensagem das ações */}
           {mensagemAcao && (
             <p
               role="status"

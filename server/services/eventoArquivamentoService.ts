@@ -57,8 +57,6 @@ export async function arquivarEventoOuLive(
         let eventoId = params.eventoId ?? null;
         let aulaId = params.aulaAoVivoId ?? null;
 
-        // Lives vinculadas devem ser arquivadas
-        // pelo fluxo autorizado de eventos.
         if (aulaId && !eventoId) {
         const vinculado = await tx.evento.findUnique({
             where: {
@@ -77,7 +75,6 @@ export async function arquivarEventoOuLive(
         }
         }
 
-        // Bloquear o evento antes de verificar inscrições.
         if (eventoId) {
           await tx.$queryRaw`
             SELECT "id"
@@ -107,7 +104,6 @@ export async function arquivarEventoOuLive(
           aulaId = evento.aulaAoVivoId;
         }
 
-        // Bloquear a live antes de verificar seu estado.
         if (aulaId) {
           await tx.$queryRaw`
             SELECT "id"
@@ -280,8 +276,6 @@ export async function arquivarEventoOuLive(
           );
         }
 
-        // Não arquivar conteúdos de metodologias
-        // sem coordenar o acesso dos alunos.
         if (
           aula &&
           (
@@ -366,8 +360,6 @@ export async function arquivarEventoOuLive(
           }
         }
 
-        // Uma live agendada passa a cancelada.
-        // Uma live finalizada mantém seu histórico.
         if (aula && !aula.arquivadoEm) {
           if (
             aula.status === "AGENDADA" &&
@@ -414,8 +406,6 @@ export async function arquivarEventoOuLive(
           );
         }
 
-        // Evento aberto passa a cancelado.
-        // Evento cancelado ou encerrado mantém o status.
         if (evento && !evento.arquivadoEm) {
           const eventoAlterado =
             await tx.evento.updateMany({

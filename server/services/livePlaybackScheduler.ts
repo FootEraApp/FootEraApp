@@ -37,8 +37,6 @@ export async function verificarSessoesPlayback() {
     await exigirOperacaoIvsRealPermitida();
     const agora = new Date();
 
-    // Priorizar as sessoes expiradas.
-
     const expiradas =
       await prisma.livePlaybackSessao.findMany({
         where: {

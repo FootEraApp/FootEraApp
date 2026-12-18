@@ -104,10 +104,6 @@ export function syncSocketAuth(
     clearPresenceTimer();
 
     socket.auth = {};
-
-    // Cancela tambem tentativas
-    // de reconexao em andamento.
-
     socket.disconnect();
 
     return;

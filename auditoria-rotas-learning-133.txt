@@ -1,0 +1,47 @@
+﻿C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:15: sincronizarReplayAulaAoVivo,
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:18: listarReplaysPublicosPorContexto,
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:26: "/replays/contexto",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:27: listarReplaysPublicosPorContexto
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:43: "/:id/replay/sincronizar",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:44: sincronizarReplayAulaAoVivo
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:47: "/:id/sincronizar-replay",
+C:\dev\FootEraApp-app\server\routes\aulasAoVivoRoutes.ts:48: sincronizarReplayAulaAoVivo
+C:\dev\FootEraApp-app\server\routes\desafios.ts:233: const progresso =
+C:\dev\FootEraApp-app\server\routes\desafios.ts:243: progresso,
+C:\dev\FootEraApp-app\server\routes\desafiosEmGrupo.ts:3: import { progressoDesafioEmGrupo } from "server/controllers/desafioGrupoController.js";
+C:\dev\FootEraApp-app\server\routes\desafiosEmGrupo.ts:6: router.get("/:desafioEmGrupoId/progresso", authenticateToken, progressoDesafioEmGrupo);
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:12: consultarProgressoVideoAula,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:13: salvarProgressoVideoAula,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:14: listarReplaysEmAndamento,
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:30: "/replays/em-andamento",
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:32: listarReplaysEmAndamento
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:36: "/aulas/:aulaId/progresso-video",
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:38: consultarProgressoVideoAula
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:42: "/aulas/:aulaId/progresso-video",
+C:\dev\FootEraApp-app\server\routes\learningEventos.ts:44: salvarProgressoVideoAula
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:17: concluirItemMetodologia,
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:23: concluirEstruturaItemMetodologia,
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:111: "/metodologias-avulsas/:id/concluir-item",
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:113: concluirItemMetodologia
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:117: "/:id/concluir-item",
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:119: concluirItemMetodologia
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:153: "/metodologias-avulsas/:id/estruturas/:estruturaId/concluir-item",
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:155: concluirEstruturaItemMetodologia
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:158: "/:id/estruturas/:estruturaId/concluir-item",
+C:\dev\FootEraApp-app\server\routes\metodologiasRoutes.ts:160: concluirEstruturaItemMetodologia
+C:\dev\FootEraApp-app\server\routes\perfil.ts:7: getProgressoTreinos,
+C:\dev\FootEraApp-app\server\routes\perfil.ts:113: router.get("/:id/progresso", authenticateToken, getProgressoTreinos);
+C:\dev\FootEraApp-app\server\routes\sessoesTurma.ts:9: r.patch("/:id/progresso", authenticateToken, ctrl.atualizarProgresso);
+C:\dev\FootEraApp-app\server\routes\sessoesTurma.ts:14: r.patch("/:id/retomar", authenticateToken, ctrl.retomarSessao);
+C:\dev\FootEraApp-app\server\routes\treinos.ts:10: concluirTreino,
+C:\dev\FootEraApp-app\server\routes\treinos.ts:54: retomarTreinoAgendado,
+C:\dev\FootEraApp-app\server\routes\treinos.ts:56: consultarProgressoExerciciosTreino,
+C:\dev\FootEraApp-app\server\routes\treinos.ts:57: atualizarProgressoExercicioTreino,
+C:\dev\FootEraApp-app\server\routes\treinos.ts:108: router.post("/agendados/:id/complete", concluirTreino);
+C:\dev\FootEraApp-app\server\routes\treinos.ts:165: router.post("/:id/retomar", retomarTreinoAgendado);
+C:\dev\FootEraApp-app\server\routes\treinos.ts:173: "/:id/exercicios/progresso",
+C:\dev\FootEraApp-app\server\routes\treinos.ts:174: consultarProgressoExerciciosTreino
+C:\dev\FootEraApp-app\server\routes\treinos.ts:177: "/:id/exercicios/progresso",
+C:\dev\FootEraApp-app\server\routes\treinos.ts:178: atualizarProgressoExercicioTreino
+C:\dev\FootEraApp-app\server\routes\usuarioPapel.ts:5: concluirPapel,
+C:\dev\FootEraApp-app\server\routes\usuarioPapel.ts:54: router.patch("/me/papeis/:papel/concluir", concluirPapel);

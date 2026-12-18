@@ -337,9 +337,6 @@ async function main() {
           ).status;
     }
 
-    // CENARIO A
-    // O cancelamento obtém o bloqueio primeiro.
-
     const recursoA =
       await criarRecurso();
 
@@ -362,7 +359,6 @@ async function main() {
         },
       );
 
-    // Instalar tratamento de rejeição imediatamente.
     const resultadoCancelando =
       Promise.allSettled([cancelando]);
 
@@ -436,9 +432,6 @@ async function main() {
     pass(
       `${tipo}: cancelamento primeiro impede checkout`
     );
-
-    // CENARIO B
-    // Checkout obtém o bloqueio primeiro.
 
     const recursoB =
       await criarRecurso();
@@ -525,9 +518,6 @@ async function main() {
       `${tipo}: checkout primeiro protege cancelamento`
     );
 
-    // CENARIO C
-    // Reutilização da mesma operação.
-
     if (compraB.status !== "fulfilled") {
       throw new Error(
         "QA_CHECKOUT_NAO_CONFIRMADO"
@@ -574,9 +564,6 @@ async function main() {
     pass(
       `${tipo}: mesma chave nao duplica pagamento`
     );
-
-    // CENARIO D
-    // Nenhum benefício antes da aprovação.
 
     assert.equal(
       await prisma.pagamentoBeneficio.count({

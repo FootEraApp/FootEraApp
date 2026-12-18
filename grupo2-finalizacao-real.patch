@@ -1,0 +1,132 @@
+diff --git a/server/services/billingCancelamentoRecursoExecucaoService.ts b/server/services/billingCancelamentoRecursoExecucaoService.ts
+index 5a46d6a..bb415f7 100644
+--- a/server/services/billingCancelamentoRecursoExecucaoService.ts
++++ b/server/services/billingCancelamentoRecursoExecucaoService.ts
+@@ -17,6 +17,8 @@ import {
+   avaliarEvidenciaCancelamentoReal,
+ } from "./billingCancelamentoRecursoEvidenciaService.js";
+ 
++import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
++
+ const OPCOES = {
+   isolationLevel:
+     Prisma.TransactionIsolationLevel.Serializable,
+@@ -725,4 +727,118 @@ export async function consultarResultadoCancelamentoReal(
+     podeReenviar: false,
+     pagamentoAtualizado: false,
+   };
+-}
+\ No newline at end of file
++}
++
++export async function finalizarCancelamentoRealConciliado(
++  pagamentoId: string,
++  executorId: string,
++) {
++  const tokenOriginal = process.env.MP_ACCESS_TOKEN;
++  const consulta = await consultarResultadoCancelamentoReal(pagamentoId, executorId);
++  const evidencia = consulta.evidencia;
++  if (!evidencia.confirmada) {
++    return { pagamentoId, tentativaId: consulta.tentativaId,
++      motivo: evidencia.motivo, requerConciliacao: true,
++      podeReenviar: false, pagamentoAtualizado: false, idempotente: false };
++  }
++
++  return prisma.$transaction(async tx => {
++    if (process.env.NODE_ENV !== "production" ||
++        process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
++        process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
++        !process.env.MP_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN !== tokenOriginal) {
++      throw new Error("BILLING_CANCELAMENTO_CONSULTA_REAL_DESABILITADA");
++    }
++    await validarBancoReal(tx);
++    const locked = await tx.$queryRaw<Array<{id: string}>>`
++      SELECT "id" FROM "Pagamento" WHERE "id" = ${pagamentoId} FOR UPDATE
++    `;
++    if (locked.length !== 1) throw new Error("BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE");
++    const c = await tx.billingCancelamentoRecurso.findUniqueOrThrow({
++      where: { pagamentoId },
++      include: { tentativa: true, pagamento: { include: {
++        autorizacaoEstorno: true, beneficios: true, pendenciaEvento: true, compensacaoEvento: true,
++      } } },
++    });
++    const p = c.pagamento, t = c.tentativa, a = p.autorizacaoEstorno;
++    const meta = p.meta;
++    const live = c.aulaAoVivoId !== null;
++    const recursoId = c.aulaAoVivoId ?? c.eventoId;
++    const tipo = live ? "AULA_AO_VIVO" : "EVENTO";
++    const plano = `${tipo}:${recursoId}`;
++    const b = p.beneficios[0];
++    if ((meta && typeof meta === "object" && !Array.isArray(meta) && meta.testeCancelamentoGrupo2 === true) ||
++        !recursoId || (c.eventoId !== null && c.aulaAoVivoId !== null) ||
++        p.id !== pagamentoId || c.usuarioId !== p.usuarioId || p.plano !== plano ||
++        c.motivo !== (live ? "BILLING_LIVE_CANCELLED" : "BILLING_EVENT_CANCELLED") ||
++        p.provider !== "MERCADOPAGO" || p.providerRef !== evidencia.pagamentoProviderRef ||
++        c.providerRef !== p.providerRef || p.moeda !== "BRL" || c.moeda !== p.moeda || evidencia.moeda !== p.moeda ||
++        !p.valor.equals(c.valor) || !p.valor.equals(evidencia.valor) ||
++        !p.pagoEm || p.canceladoEm || p.pendenciaEvento || p.compensacaoEvento ||
++        p.beneficios.length !== 1 || !b || b.usuarioId !== p.usuarioId ||
++        b.tipo !== tipo || b.recursoId !== recursoId || b.itemKey !== plano ||
++        !t || t.id !== consulta.tentativaId || t.ambiente !== "REAL" ||
++        t.cancelamentoId !== c.id || !t.postAutorizacaoConsumidaEm ||
++        t.chaveIdempotencia !== `footera-cancelamento-refund-${pagamentoId}` ||
++        t.providerRef !== p.providerRef || t.moeda !== p.moeda || !t.valor.equals(p.valor) ||
++        (t.estornoProviderRef !== null && t.estornoProviderRef !== evidencia.estornoProviderRef) ||
++        !a || a.id !== t.autorizacaoId || a.pagamentoId !== pagamentoId ||
++        a.status !== "CONSUMIDA" || !a.consumidoEm || !a.aprovadoEm || !a.aprovadorId ||
++        a.solicitanteId === a.aprovadorId || a.revogadoEm ||
++        a.providerRef !== p.providerRef || a.moeda !== p.moeda || !a.valor.equals(p.valor)) {
++      throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_DADOS_INVALIDOS");
++    }
++    const dadosEvidencia = { ...evidencia, ambiente: "REAL", origem: "CONSULTA_MERCADOPAGO" };
++    const motivoRevogacao = "CANCELAMENTO_RECURSO_ESTORNO_CONFIRMADO";
++    const resultado = (idempotente: boolean) => ({ pagamentoId, tentativaId: t.id,
++      motivo: "ESTORNO_CONFIRMADO", requerConciliacao: false, podeReenviar: false,
++      pagamentoAtualizado: !idempotente, idempotente });
++    if (c.status === "ESTORNO_CONFIRMADO") {
++      const e = t.evidencia;
++      if (p.status !== "REEMBOLSADO" || !p.reembolsadoEm || !c.resolvidoEm ||
++          !b.revogadoEm || b.motivoRevogacao !== motivoRevogacao || t.status !== "CONFIRMADA" ||
++          !t.confirmadoEm || !t.evidenciaConfirmadaEm || !t.operacaoExternaExecutada ||
++          t.estornoProviderRef !== evidencia.estornoProviderRef || !e || typeof e !== "object" ||
++          Array.isArray(e) || Object.entries(dadosEvidencia).some(([k,v]) => e[k] !== v)) {
++        throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_INCONSISTENTE");
++      }
++      if (live) {
++        await validarLiveVinculadaCancelamentoTx(tx, recursoId, p.usuarioId, "CONFIRMADO");
++        const acesso = await tx.aulaAoVivoAcesso.findUnique({where:{aulaAoVivoId_usuarioId:{aulaAoVivoId:recursoId,usuarioId:p.usuarioId}}});
++        if (acesso?.status !== "REVOGADO") throw new Error("BILLING_CANCELAMENTO_ACESSO_INCONSISTENTE");
++      } else {
++        const inscricao = await tx.inscricaoEvento.findUnique({where:{eventoId_usuarioId:{eventoId:recursoId,usuarioId:p.usuarioId}}});
++        if (inscricao?.status !== "CANCELADA") throw new Error("BILLING_CANCELAMENTO_INSCRICAO_INCONSISTENTE");
++      }
++      return resultado(true);
++    }
++    if (c.status !== "AGUARDANDO_ESTORNO" || c.resolvidoEm || p.status !== "APROVADO" ||
++        p.reembolsadoEm || b.revogadoEm || t.confirmadoEm || t.evidenciaConfirmadaEm || t.evidencia !== null ||
++        !["RESULTADO_DESCONHECIDO", "CONFIRMACAO_EXTERNA_PENDENTE", "REVISAO_MANUAL"].includes(t.status)) {
++      throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_ESTADO_INVALIDO");
++    }
++    const base = await obterBaseCancelamentoEstornoTx(tx, pagamentoId, "CONCILIACAO");
++    if (base.id !== c.id || base.beneficioId !== b.id) throw new Error("BILLING_CANCELAMENTO_DADOS_ALTERADOS");
++    const agora = new Date();
++    const exigirUm = (r: {count:number}) => {
++      if (r.count !== 1) throw new Error("BILLING_CANCELAMENTO_FINALIZACAO_CONFLITO");
++    };
++    if (live) {
++      const vinculo = await validarLiveVinculadaCancelamentoTx(tx, recursoId, p.usuarioId, "PENDENTE");
++      exigirUm(await tx.aulaAoVivoAcesso.updateMany({where:{aulaAoVivoId:recursoId,usuarioId:p.usuarioId,status:"ATIVO",origem:"PAGAMENTO",valorPago:p.valor},data:{status:"REVOGADO"}}));
++      if (vinculo?.inscricao?.status === "CONFIRMADA") {
++        exigirUm(await tx.inscricaoEvento.updateMany({where:{id:vinculo.inscricao.id,status:"CONFIRMADA",convidadoPorId:null},data:{status:"CANCELADA"}}));
++      }
++    } else {
++      exigirUm(await tx.inscricaoEvento.updateMany({where:{eventoId:recursoId,usuarioId:p.usuarioId,status:"CONFIRMADA",convidadoPorId:null},data:{status:"CANCELADA"}}));
++    }
++    exigirUm(await tx.pagamentoBeneficio.updateMany({where:{id:b.id,pagamentoId,revogadoEm:null},data:{revogadoEm:agora,motivoRevogacao}}));
++    exigirUm(await tx.pagamento.updateMany({where:{id:pagamentoId,status:"APROVADO",reembolsadoEm:null},data:{status:"REEMBOLSADO",reembolsadoEm:agora}}));
++    exigirUm(await tx.billingCancelamentoRecurso.updateMany({where:{id:c.id,status:"AGUARDANDO_ESTORNO",resolvidoEm:null},data:{status:"ESTORNO_CONFIRMADO",resolvidoEm:agora,observacao:"Estorno integral confirmado por consulta ao provedor."}}));
++    exigirUm(await tx.billingCancelamentoRecursoTentativa.updateMany({where:{id:t.id,ambiente:"REAL",status:t.status,confirmadoEm:null},data:{status:"CONFIRMADA",estornoProviderRef:evidencia.estornoProviderRef,operacaoExternaExecutada:true,evidencia:dadosEvidencia,evidenciaConfirmadaEm:agora,confirmadoEm:agora,observacao:"Evidência integral consultada no provedor."}}));
++    await tx.auditLog.create({data:{acao:"BILLING_CANCELAMENTO_REEMBOLSO_REAL",entidade:"Pagamento",entidadeId:pagamentoId,descricao:"Finalização transacional após confirmação externa.",meta:{executorId,cancelamentoId:c.id,tentativaId:t.id,beneficioId:b.id,evidencia:dadosEvidencia}}});
++    return resultado(false);
++  }, OPCOES);
++}

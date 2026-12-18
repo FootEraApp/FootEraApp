@@ -909,7 +909,6 @@ async function revogarFuncaoAdministrativaGestor(
     return;
   }
 
-  // Nunca modificar o vínculo do proprietário.
   if (
     membership.funcao ===
     FuncaoMembroOrganizacao.PROPRIETARIO

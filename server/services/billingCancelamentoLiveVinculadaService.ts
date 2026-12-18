@@ -18,8 +18,6 @@ export async function validarLiveVinculadaCancelamentoTx(
       (fase !== "CONFIRMADO" && evento.arquivadoEm !== null)) {
     throw new Error("BILLING_CANCELAMENTO_LIVE_VINCULADA_REQUER_ANALISE");
   }
-  // Uma compra independente do evento não
-  // pertence à devolução financeira da live.
   const historicoEvento =
     await consultarHistoricoFinanceiroRecurso(
       tx,

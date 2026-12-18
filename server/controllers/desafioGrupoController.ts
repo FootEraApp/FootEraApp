@@ -157,8 +157,6 @@ export async function submeterDesafioGrupo(
   try {
     const resultado = await prisma.$transaction(
       async (tx) => {
-        // Bloqueia alterações concorrentes nesta atribuição
-        // enquanto a transação estiver aberta.
         await tx.$queryRaw`
           SELECT id
           FROM "DesafioEmGrupo"
@@ -416,8 +414,6 @@ export async function submeterDesafioGrupo(
       }
     );
 
-    // Recalcula depois de confirmar a transação.
-    // Uma falha no recálculo não desfaz a submissão.
     const falhas: string[] = [];
 
     for (const atletaId of new Set(
@@ -699,10 +695,6 @@ export const progressoDesafioEmGrupo = async (
   }
 };
 
-// ============================================================
-// MODERAÇÃO DE SUBMISSÕES DE DESAFIOS EM GRUPO
-// ============================================================
-
 type AcaoModeracaoDesafio =
   | "INVALIDAR"
   | "REVALIDAR";
@@ -757,7 +749,6 @@ async function moderarSubmissaoDesafioGrupo(
   }
 
   try {
-    // Consulta inicial para descobrir qual atribuição bloquear.
     const referencia =
       await prisma.submissaoDesafioEmGrupo.findUnique({
         where: {
@@ -777,8 +768,6 @@ async function moderarSubmissaoDesafioGrupo(
 
     const resultado = await prisma.$transaction(
       async (tx) => {
-        // Todas as operações de envio e moderação devem
-        // utilizar este mesmo bloqueio da atribuição.
         await tx.$queryRaw`
           SELECT id
           FROM "DesafioEmGrupo"
@@ -814,10 +803,8 @@ async function moderarSubmissaoDesafioGrupo(
           throw new Error("SUBMISSAO_NAO_ENCONTRADA");
         }
 
-        const grupoId =
-          submissao.desafioEmGrupo.grupoId;
+        const grupoId = submissao.desafioEmGrupo.grupoId;
 
-        // A autorização é específica para este grupo.
         const administrador =
           await tx.membroGrupo.findUnique({
             where: {
@@ -845,7 +832,6 @@ async function moderarSubmissaoDesafioGrupo(
         const tornarValida =
           acao === "REVALIDAR";
 
-        // Repetir a mesma operação não modifica os pontos.
         if (atualmenteValida === tornarValida) {
           return {
             alterado: false,
@@ -934,9 +920,6 @@ async function moderarSubmissaoDesafioGrupo(
 
         let bonusAlterado = false;
 
-        // ----------------------------------------------
-        // RETIRAR BÔNUS
-        // ----------------------------------------------
         if (
           atribuicao.bonusDado &&
           !todosConcluiram
@@ -982,9 +965,6 @@ async function moderarSubmissaoDesafioGrupo(
           bonusAlterado = true;
         }
 
-        // ----------------------------------------------
-        // RESTAURAR BÔNUS
-        // ----------------------------------------------
         if (
           !atribuicao.bonusDado &&
           todosConcluiram
@@ -1025,8 +1005,6 @@ async function moderarSubmissaoDesafioGrupo(
           bonusAlterado = true;
         }
 
-        // Descobre todos os atletas cuja pontuação
-        // pode ter sido afetada, inclusive antigos membros.
         const participacoes =
           await tx.submissaoDesafioEmGrupo.findMany({
             where: {
@@ -1064,7 +1042,6 @@ async function moderarSubmissaoDesafioGrupo(
       }
     );
 
-    // O recálculo acontece após a confirmação da transação.
     const falhas: string[] = [];
 
     for (const atletaId of resultado.atletaIds) {

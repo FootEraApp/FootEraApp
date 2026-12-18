@@ -5802,8 +5802,6 @@ async function protegerAprovacaoRecursoTx(
         );
       }
 
-      // Erros inesperados não devem ser
-      // classificados como indisponibilidade.
       throw erro;
     }
 
@@ -6017,8 +6015,6 @@ async function approvePaymentAndProvision(
           ) ||
           pagamentoAtual.valor.lessThanOrEqualTo(0)
         ) {
-          // Não existe uma cobrança externa elegível
-          // para compensação financeira.
           throw erro;
         }
 
@@ -9228,9 +9224,6 @@ async function reconhecerCancelamentoReembolsadoWebhook(
     ReturnType<typeof consultarPagamentoMercadoPago>
   >,
 ): Promise<boolean> {
-  // Este reconhecimento não executa estorno,
-  // não revoga benefícios e não altera pagamentos.
-
   if (
     process.env.NODE_ENV !== "production" ||
     process.env.BILLING_CUPOM_RESERVA_QA === "true" ||

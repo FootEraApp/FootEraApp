@@ -813,7 +813,6 @@ async function registrarPresencaInterna(
       async (tx) => {
         const agoraInicial = new Date();
 
-        // Garante que a linha exista antes de bloqueá-la.
         await tx.aulaAoVivoPresenca.upsert({
           where: {
             aulaAoVivoId_usuarioId: {
@@ -834,7 +833,6 @@ async function registrarPresencaInterna(
           update: {},
         });
 
-        // Serializa as atualizações deste usuário/aula.
         const linhas = await tx.$queryRaw<
           Array<{
             ultimoPingEm: Date;
@@ -863,8 +861,6 @@ async function registrarPresencaInterna(
             1000
           : 0;
 
-        // Só contabiliza quando dois pings consecutivos
-        // indicam reprodução durante uma live.
         const intervaloValido =
           estaAoVivo &&
           reproduzindo &&
@@ -1138,9 +1134,6 @@ export async function getBroadcastConfigSessao(
         );
 
       } catch {
-        // O monitor persistido deve recuperar
-        // sessoes cujo encerramento falhou.
-
         console.error(
           "[LIVE-IVS] Encerramento pendente.",
           {
@@ -2315,8 +2308,6 @@ export async function deletarAulaAoVivoAvulsa(
       });
     }
 
-    // Uma live vinculada a evento precisa ser
-    // gerenciada pelo controller de eventos.
     const eventoVinculado =
       await prisma.evento.findUnique({
         where: {
@@ -2545,10 +2536,6 @@ export async function iniciarAulaAoVivo(req: AuthRequest, res: Response) {
           }
 
         } else {
-          // Compatibilidade temporaria com o fluxo antigo.
-          // Nunca permitir que uma sessao V2 utilize
-          // o caminho antigo para iniciar a transmissao.
-
           const provisionamentoV2 =
             await tx.liveIvsProvisionamento.findFirst({
               where: {
@@ -4159,8 +4146,6 @@ export async function listarReplaysPublicosPorContexto(
         });
       }
 
-            // Preservar os replays cadastrados diretamente
-      // no contexto da organização.
       const contextosPermitidos: Prisma.AulaAoVivoWhereInput[] = [
         {
           contextoKind: "ORGANIZATION",
@@ -4169,8 +4154,6 @@ export async function listarReplaysPublicosPorContexto(
         },
       ];
 
-      // Resolver a organização real, mesmo quando
-      // o perfil fornece apenas o ID antigo do clube/escola.
       let organizacaoRealId = contextoOrganizacaoId;
 
       if (!organizacaoRealId && contextoLegacyOrganizationId) {
@@ -4204,8 +4187,6 @@ export async function listarReplaysPublicosPorContexto(
         }
       }
 
-      // Incluir somente replays explicitamente
-      // associados à organização.
       if (organizacaoRealId) {
         const organizacao = await prisma.organizacao.findUnique({
           where: {
@@ -4230,7 +4211,7 @@ export async function listarReplaysPublicosPorContexto(
       contextoWhere = {
         OR: contextosPermitidos,
       };
-    } // Fecha o else do contexto ORGANIZATION
+    }
 
     const agora =
       new Date();
@@ -5354,8 +5335,6 @@ async function sincronizarReplayPartesInterno(
   for (const canal of canais) {
     canal.semEntregaConfirmada = false;
 
-    // Nunca ignorar canais legados
-    // utilizando essa classificação.
     if (canal.provisionamentoId === null) {
       continue;
     }

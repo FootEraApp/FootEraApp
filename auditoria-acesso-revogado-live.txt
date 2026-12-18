@@ -1,0 +1,1043 @@
+﻿
+  server\controllers\aulasAoVivoController.ts:802:    
+  server\controllers\aulasAoVivoController.ts:803:        await 
+tx.aulaAoVivoPresenca.upsert({
+  server\controllers\aulasAoVivoController.ts:804:          where: {
+> server\controllers\aulasAoVivoController.ts:805:            
+aulaAoVivoId_usuarioId: {
+  server\controllers\aulasAoVivoController.ts:806:              
+aulaAoVivoId: aulaId,
+  server\controllers\aulasAoVivoController.ts:807:              usuarioId,
+  server\controllers\aulasAoVivoController.ts:808:            },
+  server\controllers\aulasAoVivoController.ts:809:          },
+  server\controllers\aulasAoVivoController.ts:810:          create: {
+  server\controllers\aulasAoVivoController.ts:865:
+  server\controllers\aulasAoVivoController.ts:866:        const registro = 
+await tx.aulaAoVivoPresenca.update({
+  server\controllers\aulasAoVivoController.ts:867:          where: {
+> server\controllers\aulasAoVivoController.ts:868:            
+aulaAoVivoId_usuarioId: {
+  server\controllers\aulasAoVivoController.ts:869:              
+aulaAoVivoId: aulaId,
+  server\controllers\aulasAoVivoController.ts:870:              usuarioId,
+  server\controllers\aulasAoVivoController.ts:871:            },
+  server\controllers\aulasAoVivoController.ts:872:          },
+  server\controllers\aulasAoVivoController.ts:873:          data: {
+  server\controllers\aulasAoVivoController.ts:1610:    const 
+camposImutaveis = [
+  server\controllers\aulasAoVivoController.ts:1611:      "precoAcesso",
+  server\controllers\aulasAoVivoController.ts:1612:      "valorInscricao",
+> server\controllers\aulasAoVivoController.ts:1613:      "acessoPago",
+  server\controllers\aulasAoVivoController.ts:1614:      "status",
+  server\controllers\aulasAoVivoController.ts:1615:      "tipo",
+  server\controllers\aulasAoVivoController.ts:1616:      "chatAtivo",
+  server\controllers\aulasAoVivoController.ts:1617:      "gravacaoAtiva",
+  server\controllers\aulasAoVivoController.ts:1618:      
+"replayDisponivel",
+  server\controllers\aulasAoVivoController.ts:1698:
+  server\controllers\aulasAoVivoController.ts:1699:      
+validarLinkLivePaga(
+  server\controllers\aulasAoVivoController.ts:1700:        linkFinal,
+> server\controllers\aulasAoVivoController.ts:1701:        
+aulaBloqueada.acessoPago,
+  server\controllers\aulasAoVivoController.ts:1702:        
+aulaBloqueada.precoAcesso
+  server\controllers\aulasAoVivoController.ts:1703:      );
+  server\controllers\aulasAoVivoController.ts:1704:
+  server\controllers\aulasAoVivoController.ts:1705:      const 
+usuariosInscritos =
+  server\controllers\aulasAoVivoController.ts:1706:        await 
+listarUsuariosComVagaLive(
+  server\controllers\aulasAoVivoController.ts:2553:        );
+  server\controllers\aulasAoVivoController.ts:2554:
+  server\controllers\aulasAoVivoController.ts:2555:        const acessos =
+> server\controllers\aulasAoVivoController.ts:2556:          await 
+tx.aulaAoVivoAcesso.count({
+  server\controllers\aulasAoVivoController.ts:2557:            where: {
+  server\controllers\aulasAoVivoController.ts:2558:              
+aulaAoVivoId: id,
+  server\controllers\aulasAoVivoController.ts:2559:            },
+  server\controllers\aulasAoVivoController.ts:2560:          });
+  server\controllers\aulasAoVivoController.ts:2561:
+  server\controllers\aulasAoVivoController.ts:3264:
+  server\controllers\aulasAoVivoController.ts:3265:          thumbUrl: 
+true,
+  server\controllers\aulasAoVivoController.ts:3266:
+> server\controllers\aulasAoVivoController.ts:3267:          acessoPago: 
+true,
+  server\controllers\aulasAoVivoController.ts:3268:          precoAcesso: 
+true,
+  server\controllers\aulasAoVivoController.ts:3269:
+  server\controllers\aulasAoVivoController.ts:3270:          vagas: true,
+  server\controllers\aulasAoVivoController.ts:3271:          
+linkInscricao: true,
+  server\controllers\aulasAoVivoController.ts:3272:
+  server\controllers\aulasAoVivoController.ts:3676:          thumbUrl: 
+true,
+  server\controllers\aulasAoVivoController.ts:3677:
+  server\controllers\aulasAoVivoController.ts:3678:          precoAcesso: 
+true,
+> server\controllers\aulasAoVivoController.ts:3679:          acessoPago: 
+true,
+  server\controllers\aulasAoVivoController.ts:3680:
+  server\controllers\aulasAoVivoController.ts:3681:          
+criadorUsuarioId:
+  server\controllers\aulasAoVivoController.ts:3682:            true,
+  server\controllers\aulasAoVivoController.ts:3683:
+  server\controllers\aulasAoVivoController.ts:3684:          
+criadorUsuario: {
+  server\controllers\aulasAoVivoController.ts:3818:                0
+  server\controllers\aulasAoVivoController.ts:3819:            );
+  server\controllers\aulasAoVivoController.ts:3820:
+> server\controllers\aulasAoVivoController.ts:3821:          const 
+acessoPago =
+> server\controllers\aulasAoVivoController.ts:3822:            
+aula.acessoPago ===
+  server\controllers\aulasAoVivoController.ts:3823:              true ||
+  server\controllers\aulasAoVivoController.ts:3824:            (
+  server\controllers\aulasAoVivoController.ts:3825:              
+Number.isFinite(
+  server\controllers\aulasAoVivoController.ts:3826:                preco
+  server\controllers\aulasAoVivoController.ts:3827:              ) &&
+  server\controllers\aulasAoVivoController.ts:3863:                
+?.capaUrl ||
+  server\controllers\aulasAoVivoController.ts:3864:              null,
+  server\controllers\aulasAoVivoController.ts:3865:
+> server\controllers\aulasAoVivoController.ts:3866:            acessoPago,
+  server\controllers\aulasAoVivoController.ts:3867:
+  server\controllers\aulasAoVivoController.ts:3868:            precoAcesso:
+> server\controllers\aulasAoVivoController.ts:3869:              acessoPago
+  server\controllers\aulasAoVivoController.ts:3870:                ? preco
+  server\controllers\aulasAoVivoController.ts:3871:                : 0,
+  server\controllers\aulasAoVivoController.ts:3872:
+  server\controllers\aulasAoVivoController.ts:3873:            
+replayExpiraEm:
+  server\controllers\aulasAoVivoController.ts:3874:              expiraEm,
+  server\controllers\aulasAoVivoController.ts:4099:      gravacaoAtiva,
+  server\controllers\aulasAoVivoController.ts:4100:      convidados,
+  server\controllers\aulasAoVivoController.ts:4101:      precoAcesso,
+> server\controllers\aulasAoVivoController.ts:4102:      acessoPago,
+  server\controllers\aulasAoVivoController.ts:4103:    } = req.body || {};
+  server\controllers\aulasAoVivoController.ts:4104:
+  server\controllers\aulasAoVivoController.ts:4105:    const tituloTrim = 
+String(titulo || "").trim();
+  server\controllers\aulasAoVivoController.ts:4106:
+  server\controllers\aulasAoVivoController.ts:4107:    if (!tituloTrim) {
+  server\controllers\aulasAoVivoController.ts:4214:      );
+  server\controllers\aulasAoVivoController.ts:4215:    }
+  server\controllers\aulasAoVivoController.ts:4216:
+> server\controllers\aulasAoVivoController.ts:4217:    const 
+acessoPagoFinal =
+> server\controllers\aulasAoVivoController.ts:4218:      acessoPago === 
+true ||
+> server\controllers\aulasAoVivoController.ts:4219:      acessoPago === 
+"true" ||
+  server\controllers\aulasAoVivoController.ts:4220:      Number(precoFinal 
+?? 0) > 0;
+  server\controllers\aulasAoVivoController.ts:4221:
+  server\controllers\aulasAoVivoController.ts:4222:    if (
+> server\controllers\aulasAoVivoController.ts:4223:      acessoPagoFinal &&
+  server\controllers\aulasAoVivoController.ts:4224:      Number(precoFinal 
+?? 0) <= 0
+  server\controllers\aulasAoVivoController.ts:4225:    ) {
+  server\controllers\aulasAoVivoController.ts:4226:      throw new 
+LiveInscricaoError(
+  server\controllers\aulasAoVivoController.ts:4227:        
+"PRECO_INVALIDO",
+  server\controllers\aulasAoVivoController.ts:4228:        "Uma live paga 
+precisa possuir um valor positivo."
+  server\controllers\aulasAoVivoController.ts:4231:
+  server\controllers\aulasAoVivoController.ts:4232:    validarLinkLivePaga(
+  server\controllers\aulasAoVivoController.ts:4233:      linkInscricao,
+> server\controllers\aulasAoVivoController.ts:4234:      acessoPagoFinal,
+  server\controllers\aulasAoVivoController.ts:4235:      precoFinal
+  server\controllers\aulasAoVivoController.ts:4236:    );
+  server\controllers\aulasAoVivoController.ts:4237:
+  server\controllers\aulasAoVivoController.ts:4238:    const 
+convidadosValidados =
+  server\controllers\aulasAoVivoController.ts:4239:      
+normalizarConvidadosEvento(convidados) ?? [];
+  server\controllers\aulasAoVivoController.ts:4282:          
+criadorUsuarioId: userId,
+  server\controllers\aulasAoVivoController.ts:4283:          
+...contextoData,
+  server\controllers\aulasAoVivoController.ts:4284:          precoAcesso: 
+precoFinal,
+> server\controllers\aulasAoVivoController.ts:4285:          acessoPago: 
+acessoPagoFinal,
+  server\controllers\aulasAoVivoController.ts:4286:
+  server\controllers\aulasAoVivoController.ts:4287:          vagas,
+  server\controllers\aulasAoVivoController.ts:4288:          linkInscricao,
+  server\controllers\aulasAoVivoController.ts:4289:
+  server\controllers\aulasAoVivoController.ts:4290:          
+convidadoUsuarioId:
+  server\controllers\billingController.ts:2502:          status:
+  server\controllers\billingController.ts:2503:            true,
+  server\controllers\billingController.ts:2504:
+> server\controllers\billingController.ts:2505:          acessoPago:
+  server\controllers\billingController.ts:2506:            true,
+  server\controllers\billingController.ts:2507:
+  server\controllers\billingController.ts:2508:          precoAcesso:
+  server\controllers\billingController.ts:2509:            true,
+  server\controllers\billingController.ts:2510:
+  server\controllers\billingController.ts:2549:    );
+  server\controllers\billingController.ts:2550:
+  server\controllers\billingController.ts:2551:  if (
+> server\controllers\billingController.ts:2552:    aula.acessoPago !==
+  server\controllers\billingController.ts:2553:      true ||
+  server\controllers\billingController.ts:2554:    !Number.isFinite(
+  server\controllers\billingController.ts:2555:      valor
+  server\controllers\billingController.ts:2556:    ) ||
+  server\controllers\billingController.ts:2557:    valor <= 0
+  server\controllers\billingController.ts:2640:
+  server\controllers\billingController.ts:2641:  if (usuarioId) {
+  server\controllers\billingController.ts:2642:    const acessoExistente =
+> server\controllers\billingController.ts:2643:      await 
+db.aulaAoVivoAcesso.findUnique({
+  server\controllers\billingController.ts:2644:        where: {
+> server\controllers\billingController.ts:2645:          
+aulaAoVivoId_usuarioId: {
+  server\controllers\billingController.ts:2646:            aulaAoVivoId: 
+aula.id,
+  server\controllers\billingController.ts:2647:            usuarioId,
+  server\controllers\billingController.ts:2648:          },
+  server\controllers\billingController.ts:2649:        },
+  server\controllers\billingController.ts:2650:        select: {
+  server\controllers\billingController.ts:3424:        id: true,
+  server\controllers\billingController.ts:3425:        titulo: true,
+  server\controllers\billingController.ts:3426:        precoAcesso: true,
+> server\controllers\billingController.ts:3427:        acessoPago: true,
+  server\controllers\billingController.ts:3428:        status: true,
+  server\controllers\billingController.ts:3429:      },
+  server\controllers\billingController.ts:3430:    });
+  server\controllers\billingController.ts:3431:
+  server\controllers\billingController.ts:3432:    if (!aula) {
+  server\controllers\billingController.ts:3435:
+  server\controllers\billingController.ts:3436:    const valor = 
+Number(aula.precoAcesso || 0);
+  server\controllers\billingController.ts:3437:
+> server\controllers\billingController.ts:3438:    if (!aula.acessoPago || 
+valor <= 0) {
+  server\controllers\billingController.ts:3439:      return 0;
+  server\controllers\billingController.ts:3440:    }
+  server\controllers\billingController.ts:3441:
+  server\controllers\billingController.ts:3442:    return valor;
+  server\controllers\billingController.ts:3443:  }
+  server\controllers\billingController.ts:5624:        arquivadoEm: true,
+  server\controllers\billingController.ts:5625:        vagas: true,
+  server\controllers\billingController.ts:5626:        linkInscricao: true,
+> server\controllers\billingController.ts:5627:        acessoPago: true,
+  server\controllers\billingController.ts:5628:        precoAcesso: true,
+  server\controllers\billingController.ts:5629:      },
+  server\controllers\billingController.ts:5630:    });
+  server\controllers\billingController.ts:5631:
+  server\controllers\billingController.ts:5632:  const evento =
+  server\controllers\billingController.ts:5646:  if (
+  server\controllers\billingController.ts:5647:    aula.arquivadoEm ||
+  server\controllers\billingController.ts:5648:    aula.status === 
+"CANCELADA" ||
+> server\controllers\billingController.ts:5649:    !aula.acessoPago ||
+  server\controllers\billingController.ts:5650:    Number(aula.precoAcesso 
+?? 0) <= 0 ||
+  server\controllers\billingController.ts:5651:    aula.linkInscricao ||
+  server\controllers\billingController.ts:5652:    evento?.arquivadoEm ||
+  server\controllers\billingController.ts:5653:    evento?.status === 
+"CANCELADO" ||
+  server\controllers\billingController.ts:5654:    evento?.linkInscricao ||
+  server\controllers\billingController.ts:5662:  }
+  server\controllers\billingController.ts:5663:
+  server\controllers\billingController.ts:5664:  const acesso =
+> server\controllers\billingController.ts:5665:    await 
+tx.aulaAoVivoAcesso.findUnique({
+  server\controllers\billingController.ts:5666:      where: {
+> server\controllers\billingController.ts:5667:        
+aulaAoVivoId_usuarioId: {
+  server\controllers\billingController.ts:5668:          aulaAoVivoId: 
+aulaId,
+  server\controllers\billingController.ts:5669:          usuarioId,
+  server\controllers\billingController.ts:5670:        },
+  server\controllers\billingController.ts:5671:      },
+  server\controllers\billingController.ts:5672:      select: {
+  server\controllers\billingController.ts:6474:          ? 
+financeiroItem.valorFinalCentavos / 100
+  server\controllers\billingController.ts:6475:          : await 
+priceFor(pid, it.periodicidade);
+  server\controllers\billingController.ts:6476:
+> server\controllers\billingController.ts:6477:        await 
+tx.aulaAoVivoAcesso.upsert({
+  server\controllers\billingController.ts:6478:          where: {
+> server\controllers\billingController.ts:6479:            
+aulaAoVivoId_usuarioId: {
+  server\controllers\billingController.ts:6480:              aulaAoVivoId,
+  server\controllers\billingController.ts:6481:              usuarioId: 
+pg.usuarioId,
+  server\controllers\billingController.ts:6482:            },
+  server\controllers\billingController.ts:6483:          },
+  server\controllers\billingController.ts:6484:          update: {
+  server\controllers\billingController.ts:9922:                null,
+  server\controllers\billingController.ts:9923:            
+metodologiaAvulsaId:
+  server\controllers\billingController.ts:9924:              null,
+> server\controllers\billingController.ts:9925:            acessoPago:
+  server\controllers\billingController.ts:9926:              true,
+  server\controllers\billingController.ts:9927:            precoAcesso: {
+  server\controllers\billingController.ts:9928:              gt:
+  server\controllers\billingController.ts:9929:                0,
+  server\controllers\billingController.ts:9930:            },
+  server\controllers\billingController.ts:10003:            precoAcesso:
+  server\controllers\billingController.ts:10004:              true,
+  server\controllers\billingController.ts:10005:
+> server\controllers\billingController.ts:10006:            acessoPago:
+  server\controllers\billingController.ts:10007:              true,
+  server\controllers\billingController.ts:10008:
+  server\controllers\billingController.ts:10009:            status:
+  server\controllers\billingController.ts:10010:              true,
+  server\controllers\billingController.ts:10011:
+  server\controllers\creatorController.ts:796:          gravacaoAtiva: 
+true,
+  server\controllers\creatorController.ts:797:          
+totalParticipantes: true,
+  server\controllers\creatorController.ts:798:
+> server\controllers\creatorController.ts:799:          acessoPago: true,
+  server\controllers\creatorController.ts:800:          precoAcesso: true,
+  server\controllers\creatorController.ts:801:          vagas: true,
+  server\controllers\creatorController.ts:802:          linkInscricao: 
+true,
+  server\controllers\creatorController.ts:803:
+  server\controllers\creatorController.ts:804:          metodologiaId: 
+true,
+  server\controllers\eventosContextoController.ts:316:        
+...contextoAula, chatAtivo: req.body?.chatAtivo !== false,
+  server\controllers\eventosContextoController.ts:317:        
+gravacaoAtiva: req.body?.gravacaoAtiva !== false,
+  server\controllers\eventosContextoController.ts:318:        
+replayDisponivel: false,
+> server\controllers\eventosContextoController.ts:319:        acessoPago: 
+(valorInscricao ?? 0) > 0,
+  server\controllers\eventosContextoController.ts:320:        precoAcesso: 
+valorInscricao ?? 0,
+  server\controllers\eventosContextoController.ts:321:        
+convidadoUsuarioId:
+  server\controllers\eventosContextoController.ts:322:          
+convidados[0]?.usuarioId ?? null,
+  server\controllers\eventosContextoController.ts:323:
+  server\controllers\eventosContextoController.ts:324:        
+convidadoNome:
+  server\controllers\eventosContextoController.ts:660:      "status",
+  server\controllers\eventosContextoController.ts:661:      
+"valorInscricao",
+  server\controllers\eventosContextoController.ts:662:      "precoAcesso",
+> server\controllers\eventosContextoController.ts:663:      "acessoPago",
+  server\controllers\eventosContextoController.ts:664:      "aulaAoVivoId",
+  server\controllers\eventosContextoController.ts:665:      "clubeId",
+  server\controllers\eventosContextoController.ts:666:      "escolinhaId",
+  server\controllers\eventosContextoController.ts:667:      "marcaId",
+  server\controllers\eventosContextoController.ts:668:      "federacaoId",
+  server\controllers\eventosContextoController.ts:731:      aula &&
+  server\controllers\eventosContextoController.ts:732:      linkInscricao 
+&&
+  server\controllers\eventosContextoController.ts:733:      (
+> server\controllers\eventosContextoController.ts:734:        
+aula.acessoPago ||
+  server\controllers\eventosContextoController.ts:735:        
+Number(aula.precoAcesso ?? 0) > 0 ||
+  server\controllers\eventosContextoController.ts:736:        
+Number(evento.valorInscricao ?? 0) > 0
+  server\controllers\eventosContextoController.ts:737:      )
+  server\controllers\eventosContextoController.ts:738:    ) {
+  server\controllers\eventosContextoController.ts:739:      return 
+res.status(400).json({
+  server\controllers\eventosContextoController.ts:1068:    }
+  server\controllers\eventosContextoController.ts:1069:
+  server\controllers\eventosContextoController.ts:1070:    if (aula) {
+> server\controllers\eventosContextoController.ts:1071:      const acessos 
+= await prisma.aulaAoVivoAcesso.count({ where: { aulaAoVivoId: aula.id } 
+});
+  server\controllers\eventosContextoController.ts:1072:      if (acessos) 
+return res.status(409).json({ code: "LIVE_COM_ACESSOS", message: "Aula 
+possui acessos concedidos; verifique historico antes do cancelamento." });
+  server\controllers\eventosContextoController.ts:1073:    }
+  server\controllers\eventosContextoController.ts:1074:    await 
+executarTransacaoAutorizacao(async tx => {
+  server\controllers\eventosContextoController.ts:1075:      const 
+eventoAutorizado =
+  server\controllers\eventosContextoController.ts:1076:        await 
+eventoGerenciavelNoContexto(
+  server\controllers\eventosContextoController.ts:1137:
+  server\controllers\eventosContextoController.ts:1138:      if (aula) {
+  server\controllers\eventosContextoController.ts:1139:        const 
+acessos =
+> server\controllers\eventosContextoController.ts:1140:          await 
+tx.aulaAoVivoAcesso.count({
+  server\controllers\eventosContextoController.ts:1141:            where: {
+  server\controllers\eventosContextoController.ts:1142:              
+aulaAoVivoId: aula.id,
+  server\controllers\eventosContextoController.ts:1143:            },
+  server\controllers\eventosContextoController.ts:1144:          });
+  server\controllers\eventosContextoController.ts:1145:
+  server\controllers\eventosController.ts:999:            chatAtivo: 
+req.body?.chatAtivo !== false,
+  server\controllers\eventosController.ts:1000:            gravacaoAtiva: 
+req.body?.gravacaoAtiva !== false,
+  server\controllers\eventosController.ts:1001:            
+replayDisponivel: false,
+> server\controllers\eventosController.ts:1002:            acessoPago: 
+precoLive > 0,
+  server\controllers\eventosController.ts:1003:            precoAcesso: 
+precoLive,
+  server\controllers\eventosController.ts:1004:            vagas:
+  server\controllers\eventosController.ts:1005:              vagas != null 
+&& vagas !== ""
+  server\controllers\eventosController.ts:1006:                ? 
+Number(vagas)
+  server\controllers\eventosController.ts:1007:                : null,
+  server\controllers\eventosController.ts:1179:    const camposImutaveis = 
+[
+  server\controllers\eventosController.ts:1180:      "valorInscricao",
+  server\controllers\eventosController.ts:1181:      "precoAcesso",
+> server\controllers\eventosController.ts:1182:      "acessoPago",
+  server\controllers\eventosController.ts:1183:      "tipo",
+  server\controllers\eventosController.ts:1184:      "status",
+  server\controllers\eventosController.ts:1185:      "aulaAoVivoId",
+  server\controllers\eventosController.ts:1186:      "clubeId",
+  server\controllers\eventosController.ts:1187:      "escolinhaId",
+  server\controllers\eventosController.ts:1295:
+  server\controllers\eventosController.ts:1296:  
+  server\controllers\eventosController.ts:1297:    if (
+> server\controllers\eventosController.ts:1298:      
+evento.aulaAoVivo?.acessoPago &&
+  server\controllers\eventosController.ts:1299:      linkInscricao
+  server\controllers\eventosController.ts:1300:    ) {
+  server\controllers\eventosController.ts:1301:      return 
+res.status(400).json({
+  server\controllers\eventosController.ts:1302:        code: 
+"LIVE_PAGA_LINK_EXTERNO_INCOMPATIVEL",
+  server\controllers\eventosController.ts:1303:        message: "Live paga 
+utiliza o checkout FootEra.",
+  server\controllers\eventosController.ts:1531:      message: "Live 
+iniciada/finalizada não pode ser cancelada pelo evento. Preserve a 
+gravação.",
+  server\controllers\eventosController.ts:1532:    });
+  server\controllers\eventosController.ts:1533:    if 
+(evento.aulaAoVivoId) {
+> server\controllers\eventosController.ts:1534:      const acessos = await 
+prisma.aulaAoVivoAcesso.count({
+  server\controllers\eventosController.ts:1535:        where: {
+  server\controllers\eventosController.ts:1536:          aulaAoVivoId: 
+evento.aulaAoVivoId,
+  server\controllers\eventosController.ts:1537:        },
+  server\controllers\eventosController.ts:1538:      });
+  server\controllers\eventosController.ts:1539:
+  server\controllers\eventosController.ts:1616:      }
+  server\controllers\eventosController.ts:1617:
+  server\controllers\eventosController.ts:1618:      if 
+(evento.aulaAoVivo) {
+> server\controllers\eventosController.ts:1619:        const acessos = 
+await tx.aulaAoVivoAcesso.count({
+  server\controllers\eventosController.ts:1620:          where: {
+  server\controllers\eventosController.ts:1621:            aulaAoVivoId: 
+evento.aulaAoVivo.id,
+  server\controllers\eventosController.ts:1622:          },
+  server\controllers\eventosController.ts:1623:        });
+  server\controllers\eventosController.ts:1624:
+  server\controllers\eventosController.ts:2305:          }
+  server\controllers\eventosController.ts:2306:
+  server\controllers\eventosController.ts:2307:          if (
+> server\controllers\eventosController.ts:2308:            
+aulaAtual.acessoPago ||
+  server\controllers\eventosController.ts:2309:            precoLive > 0
+  server\controllers\eventosController.ts:2310:          ) {
+  server\controllers\eventosController.ts:2311:            return {
+  server\controllers\eventosController.ts:2312:              tipo: 
+"PAGAMENTO_NECESSARIO" as const,
+  server\controllers\eventosController.ts:2313:              valor: Number(
+  server\controllers\eventosController.ts:3729:        "status",
+  server\controllers\eventosController.ts:3730:        "valorInscricao",
+  server\controllers\eventosController.ts:3731:        "precoAcesso",
+> server\controllers\eventosController.ts:3732:        "acessoPago",
+  server\controllers\eventosController.ts:3733:        "aulaAoVivoId",
+  server\controllers\eventosController.ts:3734:        "creatorUsuarioId",
+  server\controllers\eventosController.ts:3735:        "organizacaoId",
+  server\controllers\eventosController.ts:3736:      ].some((campo) => 
+req.body?.[campo] !== undefined)
+  server\controllers\eventosController.ts:3737:    ) {
+  server\controllers\learningEventosController.ts:898:
+  server\controllers\learningEventosController.ts:899:  const 
+aulaAvulsaGratuita =
+  server\controllers\learningEventosController.ts:900:    produtoTipo === 
+"AULA_AO_VIVO" &&
+> server\controllers\learningEventosController.ts:901:    aula.acessoPago 
+!== true &&
+  server\controllers\learningEventosController.ts:902:    
+Number.isFinite(precoAulaAoVivo) &&
+  server\controllers\learningEventosController.ts:903:    precoAulaAoVivo 
+=== 0 &&
+  server\controllers\learningEventosController.ts:904:    
+!aula.metodologiaId &&
+  server\controllers\learningEventosController.ts:905:    
+!aula.metodologiaAvulsaId &&
+  server\controllers\learningEventosController.ts:906:    
+!aula.estruturaId &&
+  server\controllers\learningEventosController.ts:1547:      return 
+res.status(400).json({ message: "Amostra de replay inválida." });
+  server\controllers\learningEventosController.ts:1548:    }
+  server\controllers\learningEventosController.ts:1549:    const acesso = 
+await verificarAcessoProgressoReplay(aulaId, usuarioId);
+> server\controllers\learningEventosController.ts:1550:    if 
+(!acesso.autorizado) return res.status(acesso.status).json({ message: 
+acesso.message });
+  server\controllers\learningEventosController.ts:1551:    const chave = { 
+aulaAoVivoId: aulaId, usuarioId };
+  server\controllers\learningEventosController.ts:1552:    for (let 
+tentativa = 0; tentativa < 6; tentativa++) {
+  server\controllers\learningEventosController.ts:1553:      let atual = 
+await prisma.aulaAoVivoProgressoVideo.findUnique({
+> server\controllers\learningEventosController.ts:1554:        where: { 
+aulaAoVivoId_usuarioId: chave },
+  server\controllers\learningEventosController.ts:1555:      });
+  server\controllers\learningEventosController.ts:1556:      if (!atual) {
+  server\controllers\learningEventosController.ts:1557:        try {
+  server\controllers\learningEventosController.ts:1558:          atual = 
+await prisma.aulaAoVivoProgressoVideo.create({
+  server\controllers\learningEventosController.ts:1559:            data: { 
+...chave, duracaoSegundos: duracao, trechosAssistidos: [], versao: 0 },
+  server\controllers\learningEventosController.ts:1643:      );
+  server\controllers\learningEventosController.ts:1644:
+  server\controllers\learningEventosController.ts:1645:    if 
+(!acesso.autorizado) {
+> server\controllers\learningEventosController.ts:1646:      return 
+res.status(acesso.status).json({
+  server\controllers\learningEventosController.ts:1647:        message: 
+acesso.message,
+  server\controllers\learningEventosController.ts:1648:      });
+  server\controllers\learningEventosController.ts:1649:    }
+  server\controllers\learningEventosController.ts:1650:
+  server\controllers\learningEventosController.ts:1651:    const progresso 
+=
+  server\controllers\learningEventosController.ts:1652:      await 
+prisma.aulaAoVivoProgressoVideo.findUnique({
+  server\controllers\learningEventosController.ts:1653:        where: {
+> server\controllers\learningEventosController.ts:1654:          
+aulaAoVivoId_usuarioId: {
+  server\controllers\learningEventosController.ts:1655:            
+aulaAoVivoId: aulaId,
+  server\controllers\learningEventosController.ts:1656:            
+usuarioId,
+  server\controllers\learningEventosController.ts:1657:          },
+  server\controllers\learningEventosController.ts:1658:        },
+  server\controllers\learningEventosController.ts:1659:      });
+  server\controllers\learningEventosController.ts:1694:    if (!aulaId) 
+return res.status(400).json({ message: "ID da aula obrigatório." });
+  server\controllers\learningEventosController.ts:1695:
+  server\controllers\learningEventosController.ts:1696:    const acesso = 
+await verificarAcessoProgressoReplay(aulaId, usuarioId);
+> server\controllers\learningEventosController.ts:1697:    if 
+(!acesso.autorizado) return res.status(acesso.status).json({ message: 
+acesso.message });
+  server\controllers\learningEventosController.ts:1698:
+  server\controllers\learningEventosController.ts:1699:    const posicao = 
+Number(req.body?.posicaoSegundos);
+  server\controllers\learningEventosController.ts:1700:    const duracao = 
+req.body?.duracaoSegundos == null ? null : 
+Number(req.body.duracaoSegundos);
+  server\controllers\learningEventosController.ts:1701:    const reiniciar 
+= req.body?.reiniciar === true;
+  server\controllers\learningEventosController.ts:1702:    const 
+solicitouConclusao = req.body?.concluido === true;
+  server\controllers\learningEventosController.ts:1713:    const chave = { 
+aulaAoVivoId: aulaId, usuarioId };
+  server\controllers\learningEventosController.ts:1714:    for (let 
+tentativa = 0; tentativa < 6; tentativa++) {
+  server\controllers\learningEventosController.ts:1715:      const 
+progressoAnterior = await prisma.aulaAoVivoProgressoVideo.findUnique({
+> server\controllers\learningEventosController.ts:1716:        where: { 
+aulaAoVivoId_usuarioId: chave },
+  server\controllers\learningEventosController.ts:1717:      });
+  server\controllers\learningEventosController.ts:1718:      const 
+duracaoRegistrada = progressoAnterior?.duracaoSegundos ?? duracao;
+  server\controllers\learningEventosController.ts:1719:      const 
+percentualAssistido = calcularPercentualReplay(
+  server\controllers\learningEventosController.ts:1720:        
+progressoAnterior?.trechosAssistidos,
+  server\controllers\learningEventosController.ts:1721:        
+duracaoRegistrada
+  server\controllers\learningEventosController.ts:1787:      });
+  server\controllers\learningEventosController.ts:1788:      if 
+(update.count !== 1) continue;
+  server\controllers\learningEventosController.ts:1789:      const 
+progresso = await prisma.aulaAoVivoProgressoVideo.findUnique({
+> server\controllers\learningEventosController.ts:1790:        where: { 
+aulaAoVivoId_usuarioId: chave },
+  server\controllers\learningEventosController.ts:1791:      });
+  server\controllers\learningEventosController.ts:1792:      return 
+res.json({ ok: true, progresso, percentualAssistido });
+  server\controllers\learningEventosController.ts:1793:    }
+  server\controllers\learningEventosController.ts:1794:    return 
+res.status(409).json({ code: "REPLAY_GRAVACOES_CONCORRENTES", message: 
+"Tente novamente." });
+  server\controllers\learningEventosController.ts:1795:  } catch (error) {
+  server\controllers\learningEventosController.ts:2147:            
+precoAcesso:
+  server\controllers\learningEventosController.ts:2148:              true,
+  server\controllers\learningEventosController.ts:2149:
+> server\controllers\learningEventosController.ts:2150:            
+acessoPago:
+  server\controllers\learningEventosController.ts:2151:              true,
+  server\controllers\learningEventosController.ts:2152:
+  server\controllers\learningEventosController.ts:2153:            
+thumbUrl:
+  server\controllers\learningEventosController.ts:2154:              true,
+  server\controllers\learningEventosController.ts:2155:
+  server\controllers\learningEventosController.ts:2375:                0
+  server\controllers\learningEventosController.ts:2376:            ),
+  server\controllers\learningEventosController.ts:2377:
+> server\controllers\learningEventosController.ts:2378:          
+acessoPago:
+> server\controllers\learningEventosController.ts:2379:            
+aula.acessoPago ===
+  server\controllers\learningEventosController.ts:2380:              true 
+||
+  server\controllers\learningEventosController.ts:2381:            Number(
+  server\controllers\learningEventosController.ts:2382:              
+aula.precoAcesso ??
+  server\controllers\learningEventosController.ts:2383:                0
+  server\controllers\learningEventosController.ts:2384:            ) > 0,
+  server\controllers\learningEventosController.ts:2695:          
+aulaAtual.estruturaAvulsaId ||
+  server\controllers\learningEventosController.ts:2696:          
+aulaAtual.itemId ||
+  server\controllers\learningEventosController.ts:2697:          
+aulaAtual.itemAvulsaId ||
+> server\controllers\learningEventosController.ts:2698:          
+aulaAtual.acessoPago ||
+  server\controllers\learningEventosController.ts:2699:          
+!Number.isFinite(precoAtual) ||
+  server\controllers\learningEventosController.ts:2700:          
+precoAtual !== 0
+  server\controllers\learningEventosController.ts:2701:        ) {
+  server\controllers\learningEventosController.ts:2702:          throw 
+criarErroHttp(
+  server\controllers\learningEventosController.ts:2703:            "Esta 
+live não permite aquisição gratuita direta.",
+  server\controllers\learningEventosController.ts:2706:        }
+  server\controllers\learningEventosController.ts:2707:
+  server\controllers\learningEventosController.ts:2708:        const 
+acessoExistente =
+> server\controllers\learningEventosController.ts:2709:          await 
+tx.aulaAoVivoAcesso.findUnique({
+  server\controllers\learningEventosController.ts:2710:            where: {
+> server\controllers\learningEventosController.ts:2711:              
+aulaAoVivoId_usuarioId: {
+  server\controllers\learningEventosController.ts:2712:                
+aulaAoVivoId: aulaAtual.id,
+  server\controllers\learningEventosController.ts:2713:                
+usuarioId: userId,
+  server\controllers\learningEventosController.ts:2714:              },
+  server\controllers\learningEventosController.ts:2715:            },
+  server\controllers\learningEventosController.ts:2716:          });
+  server\controllers\learningEventosController.ts:2854:          );
+  server\controllers\learningEventosController.ts:2855:        }
+  server\controllers\learningEventosController.ts:2856:
+> server\controllers\learningEventosController.ts:2857:        return 
+tx.aulaAoVivoAcesso.create({
+  server\controllers\learningEventosController.ts:2858:          data: {
+  server\controllers\learningEventosController.ts:2859:            
+aulaAoVivoId: aulaAtual.id,
+  server\controllers\learningEventosController.ts:2860:            
+usuarioId: userId,
+  server\controllers\learningEventosController.ts:2861:            status: 
+"ATIVO",
+  server\controllers\learningEventosController.ts:2862:            origem: 
+"GRATUITO",
+  server\controllers\learningEventosController.ts:3228:    return null;
+  server\controllers\learningEventosController.ts:3229:  }
+  server\controllers\learningEventosController.ts:3230:
+> server\controllers\learningEventosController.ts:3231:  return 
+prisma.aulaAoVivoAcesso.findFirst({
+  server\controllers\learningEventosController.ts:3232:    where: {
+  server\controllers\learningEventosController.ts:3233:      usuarioId: 
+params.usuarioId,
+  server\controllers\learningEventosController.ts:3234:      aulaAoVivoId: 
+params.aulaAoVivoId,
+  server\controllers\learningEventosController.ts:3235:      status: 
+"ATIVO",
+  server\controllers\learningEventosController.ts:3236:
+  server\controllers\metodologiasController.ts:5889:          await 
+Promise.all([
+  server\controllers\metodologiasController.ts:5890:            
+prisma.aulaAoVivoPresenca.findUnique({
+  server\controllers\metodologiasController.ts:5891:              where: {
+> server\controllers\metodologiasController.ts:5892:                
+aulaAoVivoId_usuarioId: {
+  server\controllers\metodologiasController.ts:5893:                  
+aulaAoVivoId: aula.id,
+  server\controllers\metodologiasController.ts:5894:                  
+usuarioId: userId,
+  server\controllers\metodologiasController.ts:5895:                },
+  server\controllers\metodologiasController.ts:5896:              },
+  server\controllers\metodologiasController.ts:5897:              select: {
+  server\controllers\metodologiasController.ts:5901:
+  server\controllers\metodologiasController.ts:5902:            
+prisma.aulaAoVivoProgressoVideo.findUnique({
+  server\controllers\metodologiasController.ts:5903:              where: {
+> server\controllers\metodologiasController.ts:5904:                
+aulaAoVivoId_usuarioId: {
+  server\controllers\metodologiasController.ts:5905:                  
+aulaAoVivoId: aula.id,
+  server\controllers\metodologiasController.ts:5906:                  
+usuarioId: userId,
+  server\controllers\metodologiasController.ts:5907:                },
+  server\controllers\metodologiasController.ts:5908:              },
+  server\controllers\metodologiasController.ts:5909:              select: {
+  server\controllers\metodologiasController.ts:9507:    const acesso = 
+await validarAcessoVideoMetodologia({
+  server\controllers\metodologiasController.ts:9508:      usuarioId, 
+metodologiaId, itemId, origemTipo,
+  server\controllers\metodologiasController.ts:9509:    });
+> server\controllers\metodologiasController.ts:9510:    if (!acesso.ok) 
+return res.status(acesso.status).json({ message: acesso.message });
+  server\controllers\metodologiasController.ts:9511:
+  server\controllers\metodologiasController.ts:9512:    const chave: 
+ChaveVideo = { usuarioId, origemTipo, metodologiaId, itemId };
+  server\controllers\metodologiasController.ts:9513:    for (let tentativa 
+= 0; tentativa < 6; tentativa++) {
+  server\controllers\metodologiasController.ts:9514:      let atual = 
+await prisma.metodologiaProgressoVideo.findUnique({
+  server\controllers\metodologiasController.ts:9515:        where: { 
+usuarioId_origemTipo_metodologiaId_itemId: chave },
+  server\controllers\metodologiasController.ts:9619:    });
+  server\controllers\metodologiasController.ts:9620:
+  server\controllers\metodologiasController.ts:9621:    if (!acesso.ok) {
+> server\controllers\metodologiasController.ts:9622:      return 
+res.status(acesso.status).json({
+  server\controllers\metodologiasController.ts:9623:        message: 
+acesso.message,
+  server\controllers\metodologiasController.ts:9624:      });
+  server\controllers\metodologiasController.ts:9625:    }
+  server\controllers\metodologiasController.ts:9626:
+  server\controllers\metodologiasController.ts:9627:    const progresso =
+  server\controllers\metodologiasController.ts:9750:    });
+  server\controllers\metodologiasController.ts:9751:
+  server\controllers\metodologiasController.ts:9752:    if (!acesso.ok) {
+> server\controllers\metodologiasController.ts:9753:      return 
+res.status(acesso.status).json({
+  server\controllers\metodologiasController.ts:9754:        message: 
+acesso.message,
+  server\controllers\metodologiasController.ts:9755:      });
+  server\controllers\metodologiasController.ts:9756:    }
+  server\controllers\metodologiasController.ts:9757:
+  server\controllers\metodologiasController.ts:9758:    const chave = {
+  server\controllers\treinosController.ts:12147:    );
+  server\controllers\treinosController.ts:12148:
+  server\controllers\treinosController.ts:12149:    if 
+(!acesso.autorizado) {
+> server\controllers\treinosController.ts:12150:      return 
+res.status(acesso.status).json({
+  server\controllers\treinosController.ts:12151:        message: 
+acesso.message,
+  server\controllers\treinosController.ts:12152:      });
+  server\controllers\treinosController.ts:12153:    }
+  server\controllers\treinosController.ts:12154:
+  server\controllers\treinosController.ts:12155:    const progresso =
+  server\controllers\treinosController.ts:12228:    );
+  server\controllers\treinosController.ts:12229:
+  server\controllers\treinosController.ts:12230:    if 
+(!acesso.autorizado) {
+> server\controllers\treinosController.ts:12231:      return 
+res.status(acesso.status).json({
+  server\controllers\treinosController.ts:12232:        message: 
+acesso.message,
+  server\controllers\treinosController.ts:12233:      });
+  server\controllers\treinosController.ts:12234:    }
+  server\controllers\treinosController.ts:12235:
+  server\controllers\treinosController.ts:12236:    const treino = 
+acesso.treino;
+  server\scripts\testBillingCancelamentoRecursoQa.ts:94:            
+criadorUsuarioId:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:95:              
+usuarioId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:96:
+> server\scripts\testBillingCancelamentoRecursoQa.ts:97:            
+acessoPago: true,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:98:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:99:            
+precoAcesso: "25.00",
+  server\scripts\testBillingCancelamentoRecursoQa.ts:100:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:101:            
+vagas: 10,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:102:          },
+  server\scripts\testBillingCancelamentoRecursoQa.ts:103:        });
+  server\scripts\testBillingCancelamentoRecursoQa.ts:104:
+> server\scripts\testBillingCancelamentoRecursoQa.ts:105:        await 
+tx.aulaAoVivoAcesso.create({
+  server\scripts\testBillingCancelamentoRecursoQa.ts:106:          data: {
+  server\scripts\testBillingCancelamentoRecursoQa.ts:107:            
+aulaAoVivoId: recursoId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:108:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:109:            
+usuarioId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:110:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:556:      await 
+prisma.aulaAoVivoAcesso
+  server\scripts\testBillingCancelamentoRecursoQa.ts:557:        
+.findUniqueOrThrow({
+  server\scripts\testBillingCancelamentoRecursoQa.ts:558:          where: {
+> server\scripts\testBillingCancelamentoRecursoQa.ts:559:            
+aulaAoVivoId_usuarioId: {
+  server\scripts\testBillingCancelamentoRecursoQa.ts:560:              
+aulaAoVivoId: recursoId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:561:              
+usuarioId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:562:            },
+  server\scripts\testBillingCancelamentoRecursoQa.ts:563:          },
+  server\scripts\testBillingCancelamentoRecursoQa.ts:564:        });
+  server\scripts\testBillingCancelamentoRecursoQa.ts:565:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:566:    assert.equal(
+> server\scripts\testBillingCancelamentoRecursoQa.ts:567:      
+acesso.status,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:568:      "ATIVO",
+  server\scripts\testBillingCancelamentoRecursoQa.ts:569:    );
+  server\scripts\testBillingCancelamentoRecursoQa.ts:570:  } else {
+  server\scripts\testBillingCancelamentoRecursoQa.ts:571:    const 
+inscricao =
+  server\scripts\testBillingCancelamentoRecursoQa.ts:572:      await 
+prisma.inscricaoEvento
+  server\scripts\testBillingCancelamentoRecursoQa.ts:664:      await 
+prisma.aulaAoVivoAcesso
+  server\scripts\testBillingCancelamentoRecursoQa.ts:665:        
+.findUniqueOrThrow({
+  server\scripts\testBillingCancelamentoRecursoQa.ts:666:          where: {
+> server\scripts\testBillingCancelamentoRecursoQa.ts:667:            
+aulaAoVivoId_usuarioId: {
+  server\scripts\testBillingCancelamentoRecursoQa.ts:668:              
+aulaAoVivoId: recursoId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:669:              
+usuarioId,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:670:            },
+  server\scripts\testBillingCancelamentoRecursoQa.ts:671:          },
+  server\scripts\testBillingCancelamentoRecursoQa.ts:672:        });
+  server\scripts\testBillingCancelamentoRecursoQa.ts:673:
+  server\scripts\testBillingCancelamentoRecursoQa.ts:674:    assert.equal(
+> server\scripts\testBillingCancelamentoRecursoQa.ts:675:      
+acesso.status,
+  server\scripts\testBillingCancelamentoRecursoQa.ts:676:      "REVOGADO",
+  server\scripts\testBillingCancelamentoRecursoQa.ts:677:    );
+  server\scripts\testBillingCancelamentoRecursoQa.ts:678:  } else {
+  server\scripts\testBillingCancelamentoRecursoQa.ts:679:    const 
+inscricao =
+  server\scripts\testBillingCancelamentoRecursoQa.ts:680:      await 
+prisma.inscricaoEvento
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:106:          status: 
+"AGENDADA",
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:107:          
+dataInicio: dataFutura,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:108:          
+criadorUsuarioId: usuarioId,
+> server\scripts\testBillingCompensacaoGrupo2Qa.ts:109:          
+acessoPago: true,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:110:          
+precoAcesso: "25.00",
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:111:          vagas: 10,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:112:        },
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:113:      });
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:114:
+> server\scripts\testBillingCompensacaoGrupo2Qa.ts:115:      await 
+tx.aulaAoVivoAcesso.create({
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:116:        data: {
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:117:          
+aulaAoVivoId: recursoId,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:118:          usuarioId,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:119:          status: 
+"ATIVO",
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:120:          origem: 
+"PAGAMENTO",
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:569:        await 
+prisma.aulaAoVivoAcesso
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:570:            
+.findUniqueOrThrow({
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:571:            where: {
+> server\scripts\testBillingCompensacaoGrupo2Qa.ts:572:                
+aulaAoVivoId_usuarioId: {
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:573:                
+aulaAoVivoId: recursoId,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:574:                
+usuarioId,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:575:                },
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:576:            },
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:577:            });
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:578:
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:579:        
+assert.equal(
+> server\scripts\testBillingCompensacaoGrupo2Qa.ts:580:        
+acesso.status,
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:581:        "ATIVO",
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:582:        );
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:583:
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:584:        
+assert.equal(
+  server\scripts\testBillingCompensacaoGrupo2Qa.ts:585:        
+acesso.valorPago?.toString(),
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:256:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:257:   
+     if (live) {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:258:   
+       const acesso =
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:259:   
+         await tx.aulaAoVivoAcesso.findUnique({
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:260:   
+           where: {
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:261:   
+             aulaAoVivoId_usuarioId: {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:262:   
+               aulaAoVivoId: recursoId,
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:263:   
+               usuarioId: pg.usuarioId,
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:264:   
+             },
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:265:   
+           },
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:266:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:271:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:272:   
+       if (
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:273:   
+         !acesso ||
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:274:   
+         acesso.status !== "REVOGADO"
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:275:   
+       ) {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:276:   
+         throw new Error(
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:277:   
+           "QA_CANCELAMENTO_ACESSO_INCONSISTENTE"
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:278:   
+         );
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:279:   
+       }
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:367:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:368:   
+   if (live) {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:369:   
+     const acesso =
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:370:   
+       await tx.aulaAoVivoAcesso.findUnique({
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:371:   
+         where: {
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:372:   
+           aulaAoVivoId_usuarioId: {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:373:   
+             aulaAoVivoId: recursoId,
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:374:   
+             usuarioId: pg.usuarioId,
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:375:   
+           },
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:376:   
+         },
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:377:   
+       });
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:378:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:379:   
+     if (
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:380:   
+       !acesso ||
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:381:   
+       acesso.status !== "ATIVO" ||
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:382:   
+       acesso.origem !== "PAGAMENTO" ||
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:383:   
+       !acesso.valorPago ||
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:384:   
+       !acesso.valorPago.equals(pg.valor)
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:385:   
+     ) {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:386:   
+       throw new Error(
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:389:   
+     }
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:390:
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:391:   
+     const atualizado =
+> server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:392:   
+       await tx.aulaAoVivoAcesso.updateMany({
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:393:   
+         where: {
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:394:   
+           id: acesso.id,
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:395:   
+           status: "ATIVO",
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:396:   
+           origem: "PAGAMENTO",
+  server\services\billingCancelamentoRecursoFinalizacaoQaService.ts:397:   
+         },
+  server\services\billingCancelamentoRecursoService.ts:487:    : [];
+  server\services\billingCancelamentoRecursoService.ts:488:
+  server\services\billingCancelamentoRecursoService.ts:489:  const acessos 
+= args.aulaAoVivoId
+> server\services\billingCancelamentoRecursoService.ts:490:    ? await 
+tx.aulaAoVivoAcesso.findMany({
+  server\services\billingCancelamentoRecursoService.ts:491:        where: {
+  server\services\billingCancelamentoRecursoService.ts:492:          
+aulaAoVivoId:
+  server\services\billingCancelamentoRecursoService.ts:493:            
+args.aulaAoVivoId,
+  server\services\billingCancelamentoRecursoService.ts:494:
+  server\services\billingCancelamentoRecursoService.ts:495:          
+status: "ATIVO",
+  server\services\billingCompensacaoRecursoService.ts:148:    : 0;
+  server\services\billingCompensacaoRecursoService.ts:149:
+  server\services\billingCompensacaoRecursoService.ts:150:  const acessos 
+= aulaAoVivoId
+> server\services\billingCompensacaoRecursoService.ts:151:    ? await 
+db.aulaAoVivoAcesso.count({
+  server\services\billingCompensacaoRecursoService.ts:152:        where: {
+  server\services\billingCompensacaoRecursoService.ts:153:          
+aulaAoVivoId,
+  server\services\billingCompensacaoRecursoService.ts:154:          
+usuarioId,
+  server\services\billingCompensacaoRecursoService.ts:155:          
+status: "ATIVO",
+  server\services\billingCompensacaoRecursoService.ts:156:        },
+  server\services\eventoArquivamentoService.ts:335:
+  server\services\eventoArquivamentoService.ts:336:        if (aula) {
+  server\services\eventoArquivamentoService.ts:337:          const acessos 
+=
+> server\services\eventoArquivamentoService.ts:338:            await 
+tx.aulaAoVivoAcesso.count({
+  server\services\eventoArquivamentoService.ts:339:              where: {
+  server\services\eventoArquivamentoService.ts:340:                
+aulaAoVivoId: aula.id,
+  server\services\eventoArquivamentoService.ts:341:              },
+  server\services\eventoArquivamentoService.ts:342:            });
+  server\services\eventoArquivamentoService.ts:343:
+  server\services\liveInscricoesService.ts:94:
+  server\services\liveInscricoesService.ts:95:export function 
+validarLinkLivePaga(
+  server\services\liveInscricoesService.ts:96:  linkInscricao: string | 
+null,
+> server\services\liveInscricoesService.ts:97:  acessoPago: boolean,
+  server\services\liveInscricoesService.ts:98:  precoAcesso: unknown
+  server\services\liveInscricoesService.ts:99:) {
+  server\services\liveInscricoesService.ts:100:  if (
+  server\services\liveInscricoesService.ts:101:    linkInscricao &&
+  server\services\liveInscricoesService.ts:102:    (
+> server\services\liveInscricoesService.ts:103:      acessoPago ||
+  server\services\liveInscricoesService.ts:104:      Number(precoAcesso ?? 
+0) > 0
+  server\services\liveInscricoesService.ts:105:    )
+  server\services\liveInscricoesService.ts:106:  ) {
+  server\services\liveInscricoesService.ts:107:    throw new 
+LiveInscricaoError(
+  server\services\liveInscricoesService.ts:108:      
+"LIVE_PAGA_LINK_EXTERNO_INCOMPATIVEL",
+  server\services\liveInscricoesService.ts:117:  eventoId?: string | null
+  server\services\liveInscricoesService.ts:118:): Promise<Set<string>> {
+  server\services\liveInscricoesService.ts:119:  const acessos =
+> server\services\liveInscricoesService.ts:120:    await 
+tx.aulaAoVivoAcesso.findMany({
+  server\services\liveInscricoesService.ts:121:      where: {
+  server\services\liveInscricoesService.ts:122:        aulaAoVivoId,
+  server\services\liveInscricoesService.ts:123:        status: "ATIVO",
+  server\services\liveInscricoesService.ts:124:
+  server\services\liveInscricoesService.ts:125:        OR: [
+
+

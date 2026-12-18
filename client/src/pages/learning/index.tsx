@@ -1170,7 +1170,6 @@ export default function LearningPage() {
     [assinadas]
   );
 
-  // ETAPA 22 — Metodologias em andamento
   const metodologiasEmAndamento = useMemo(() => {
     return assinadas
       .filter((item) => {
@@ -1321,8 +1320,6 @@ export default function LearningPage() {
           item?.origemRegistro ?? ""
         ).toUpperCase();
 
-        // Metodologias Learning não possuem necessariamente
-        // um preço individual comparável ao de uma avulsa.
         if (origem !== "AVULSA") {
           return false;
         }
@@ -2095,7 +2092,6 @@ export default function LearningPage() {
 
         {!loading && tab === "minhas" ? (
           <div className="space-y-5">
-            {/* ETAPA 22 — Continue sua evolução */}
             {metodologiasEmAndamento.length > 0 && (
               <section className="rounded-2xl border border-green-200 bg-green-50 p-4 sm:p-5">
                 <h2 className="text-lg font-extrabold text-green-900">

@@ -1,0 +1,428 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 169
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 178
+Line       :           "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 449
+Line       : async function isDonoDaAula(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 471
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 567
+Line       :     !(await isDonoDaAula(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 929
+Line       :     const owner = await isDonoDaAula(aula, userId);
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 990
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 1439
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 1942
+Line       :     if (!(await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2018
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2224
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2462
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2958
+Line       :     const owner = await isDonoDaAula(aula, userId);
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 4064
+Line       :             "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 4793
+Line       :     if (! (await isDonoDaAula(aula, userId))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 27
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1463
+Line       :         await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1502
+Line       :         await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1636
+Line       :             const organizacao = await 
+             garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1699
+Line       :             const organizacao = await 
+             garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\clubesController.ts
+LineNumber : 5
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\clubesController.ts
+LineNumber : 147
+Line       :           await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\convitesController.ts
+LineNumber : 11
+Line       :   sincronizarMembroOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\convitesController.ts
+LineNumber : 926
+Line       :     await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\convitesController.ts
+LineNumber : 987
+Line       :   await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\convitesController.ts
+LineNumber : 1062
+Line       :     await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\convitesController.ts
+LineNumber : 1106
+Line       :   await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\escolinhasController.
+             ts
+LineNumber : 6
+Line       : import { garantirOrganizacaoLegada } from 
+             "../services/organizacoes.js";
+
+Path       : C:\dev\FootEraApp-app\server\controllers\escolinhasController.
+             ts
+LineNumber : 105
+Line       :           await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 77
+Line       :     if (!(await canPermission(usuarioId, "CRIAR_EVENTO")) || 
+             (live && !(await canPermission(usuarioId, 
+             "CRIAR_AULA_AO_VIVO")))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 275
+Line       :               "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 635
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 796
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1043
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1092
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 1261
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 727
+Line       :       "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 921
+Line       :       if (!(await canPermission(usuarioId, 
+             "CRIAR_AULA_AO_VIVO"))) {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 923
+Line       :           code: "CRIAR_AULA_AO_VIVO_NEGADO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1360
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1578
+Line       :             "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1972
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 4133
+Line       :         "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\formadoresController.
+             ts
+LineNumber : 7
+Line       :   sincronizarMembroOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\formadoresController.
+             ts
+LineNumber : 114
+Line       :           await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 13
+Line       :   sincronizarMembroOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 466
+Line       :           await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1283
+Line       :           await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1491
+Line       :             await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 760
+Line       :     "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 257
+Line       :       "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 28
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5791
+Line       :             await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5843
+Line       :             await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5895
+Line       :             await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5947
+Line       :             await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 8
+Line       :   sincronizarMembroOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 1013
+Line       :           await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 12
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2780
+Line       :           await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 10
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 11
+Line       :   sincronizarMembroOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 31
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 55
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 79
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 103
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 139
+Line       :     await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 177
+Line       :     await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 232
+Line       :     await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 270
+Line       :       await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 288
+Line       :       await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 362
+Line       :       await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillOrganizacoes.ts
+LineNumber : 380
+Line       :       await sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillRelacionamentosOr
+             ganizacao.ts
+LineNumber : 10
+Line       :   garantirOrganizacaoLegada,
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillRelacionamentosOr
+             ganizacao.ts
+LineNumber : 68
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillRelacionamentosOr
+             ganizacao.ts
+LineNumber : 77
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillRelacionamentosOr
+             ganizacao.ts
+LineNumber : 86
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillRelacionamentosOr
+             ganizacao.ts
+LineNumber : 95
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 213
+Line       :               "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 428
+Line       : export async function garantirOrganizacaoLegada(
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 439
+Line       :         garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 566
+Line       : export async function sincronizarMembroOrganizacaoLegada(
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 581
+Line       :         sincronizarMembroOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 591
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\services\organizacoes.ts
+LineNumber : 658
+Line       :     await garantirOrganizacaoLegada({
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 28
+Line       :   | "CRIAR_AULA_AO_VIVO"
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 38
+Line       :     "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 59
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 66
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 72
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 125
+Line       :           "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 134
+Line       :           "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 145
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 151
+Line       :         "CRIAR_AULA_AO_VIVO",
+
+
+

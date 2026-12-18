@@ -1,0 +1,283 @@
+﻿
+  server\controllers\billingController.ts:9936:        message:
+  server\controllers\billingController.ts:9937:          "Selecione um 
+perfil ativo para continuar.",
+  server\controllers\billingController.ts:9938:      });
+  server\controllers\billingController.ts:9939:    }
+  server\controllers\billingController.ts:9940:
+  server\controllers\billingController.ts:9941:    if (
+  server\controllers\billingController.ts:9942:      
+!BILLING_SHOW_METODOLOGIAS_AVULSAS &&
+  server\controllers\billingController.ts:9943:      
+!isTipoLearningEspecial(tipo)
+  server\controllers\billingController.ts:9944:    ) {
+  server\controllers\billingController.ts:9945:      return res.json({ 
+items: [] });
+  server\controllers\billingController.ts:9946:    }
+  server\controllers\billingController.ts:9947:
+  server\controllers\billingController.ts:9948:    const metodologias = 
+await prisma.metodologiaAvulsa.findMany({
+  server\controllers\billingController.ts:9949:      where: {
+  server\controllers\billingController.ts:9950:        ativo: true,
+  server\controllers\billingController.ts:9951:      },
+  server\controllers\billingController.ts:9952:      include: {
+  server\controllers\billingController.ts:9953:        estruturas: {
+  server\controllers\billingController.ts:9954:          include: {
+  server\controllers\billingController.ts:9955:            itens: true,
+  server\controllers\billingController.ts:9956:          },
+  server\controllers\billingController.ts:9957:        },
+  server\controllers\billingController.ts:9958:      },
+  server\controllers\billingController.ts:9959:      orderBy: {
+  server\controllers\billingController.ts:9960:        criadoEm: "desc",
+  server\controllers\billingController.ts:9961:      },
+  server\controllers\billingController.ts:9962:    });
+  server\controllers\billingController.ts:9963:
+  server\controllers\billingController.ts:9964:    const items = 
+metodologias.map((m) => {
+  server\controllers\billingController.ts:9965:      const estruturas = 
+m.estruturas || [];
+  server\controllers\billingController.ts:9966:      const itens = 
+estruturas.flatMap((e) => e.itens || []);
+  server\controllers\billingController.ts:9967:
+  server\controllers\billingController.ts:9968:      const videoCount = 
+itens.filter((i) => i.tipo === "VIDEO" || i.tipo === "AULA").length;
+  server\controllers\billingController.ts:9969:      const treinoCount = 
+itens.filter((i) => i.tipo === "TREINO").length;
+  server\controllers\billingController.ts:9970:      const aulaAoVivoCount 
+= itens.filter((i) => i.tipo === "AULA_AO_VIVO").length;
+  server\controllers\billingController.ts:9971:      const somaPontos = 
+itens.reduce((acc, i) => acc + Number(i.pontos || 0), 0);
+  server\controllers\billingController.ts:9972:
+  server\controllers\billingController.ts:9973:      const totalSemanas = 
+estruturas.reduce(
+  server\controllers\billingController.ts:9974:        (acc, e) => 
+Math.max(acc, Number(e.duracaoSemanas || 0)),
+  server\controllers\billingController.ts:9975:        0
+  server\controllers\billingController.ts:9976:      );
+  server\controllers\billingController.ts:9977:
+  server\controllers\billingController.ts:9978:      return {
+  server\controllers\billingController.ts:9979:        id: m.id,
+  server\controllers\billingController.ts:9980:        titulo: m.titulo,
+  server\controllers\billingController.ts:9981:        descricao: 
+m.descricao,
+  server\controllers\billingController.ts:9982:        capaUrl: m.capaUrl,
+  server\controllers\billingController.ts:9983:        nivel: null,
+  server\controllers\billingController.ts:9984:        publicoAlvo: 
+m.publicoAlvo ?? null,
+  server\controllers\billingController.ts:9985:        totalSemanas,
+  server\controllers\billingController.ts:9986:        videoCount,
+  server\controllers\billingController.ts:9987:        treinoCount,
+  server\controllers\billingController.ts:9988:        aulaAoVivoCount,
+  server\controllers\billingController.ts:9989:        
+precoAssinaturaMensal: Number(m.precoAssinaturaMensal ?? 0),
+  server\controllers\billingController.ts:9990:        pontosTotal: 
+somaPontos,
+  server\controllers\billingController.ts:9991:        planoId: 
+`METODOLOGIA_AVULSA:${m.id}`,
+  server\controllers\billingController.ts:9992:        _count: {
+  server\controllers\billingController.ts:9993:          itens: 
+itens.length,
+  server\controllers\billingController.ts:9994:          assinantes: 0,
+  server\controllers\billingController.ts:9995:        },
+  server\controllers\billingController.ts:9996:      };
+  server\controllers\billingController.ts:9997:    });
+  server\controllers\billingController.ts:9998:
+  server\controllers\billingController.ts:9999:    return res.json({ items 
+});
+  server\controllers\billingController.ts:10000:  } catch (err) {
+  server\controllers\billingController.ts:10001:    console.error(err);
+  server\controllers\billingController.ts:10002:    return 
+res.status(500).json({ message: "Erro ao carregar metodologias avulsas" });
+  server\controllers\billingController.ts:10003:  }
+  server\controllers\billingController.ts:10004:}
+  server\controllers\billingController.ts:10005:
+  server\controllers\billingController.ts:10006:export async function 
+resetMetodologiasAvulsasDev(req: AuthenticatedRequest, res: Response) {
+  server\controllers\billingController.ts:10007:  try {
+  server\controllers\billingController.ts:10008:    if 
+(process.env.NODE_ENV === "production") {
+  server\controllers\billingController.ts:10009:      return 
+res.status(403).json({ message: "Operação desativada em produção" });
+  server\controllers\billingController.ts:10010:    }
+  server\controllers\billingController.ts:10011:
+  server\controllers\billingController.ts:10012:    const usuarioId = 
+getUserId(req);
+  server\controllers\billingController.ts:10013:    if (!usuarioId) return 
+res.status(401).json({ message: "Não autenticado" });
+  server\controllers\billingController.ts:10014:
+  server\controllers\billingController.ts:10015:    const tipo =
+  server\controllers\billingController.ts:10016:      normalizeTipoBilling(
+  server\controllers\billingController.ts:10017:        
+getBillingTipo(req) || ""
+  server\controllers\billingController.ts:10018:      );
+  server\controllers\billingController.ts:10019:
+  server\controllers\billingController.ts:10020:    if (!tipo) {
+  server\controllers\billingController.ts:10021:      return 
+res.status(403).json({
+  server\controllers\billingController.ts:10022:        code:
+  server\controllers\billingController.ts:10023:          
+"ACTIVE_CONTEXT_REQUIRED",
+  server\controllers\billingController.ts:10024:
+  server\controllers\billingController.ts:10025:        message:
+  server\controllers\billingController.ts:10026:          "Selecione um 
+perfil ativo para continuar.",
+  server\controllers\billingController.ts:10027:      });
+  server\controllers\billingController.ts:10028:    }
+  server\controllers\billingController.ts:10029:    if 
+(String(tipo).toLowerCase() !== "admin") {
+  server\controllers\billingController.ts:10030:      return 
+res.status(403).json({ message: "Apenas admin pode resetar (dev)" });
+  server\controllers\billingController.ts:10031:    }
+  server\controllers\billingController.ts:10032:
+  server\controllers\billingController.ts:10033:    await 
+prisma.metodologiaAssinante.deleteMany({});
+  server\controllers\billingController.ts:10034:    await 
+prisma.metodologiaItem.deleteMany({});
+  server\controllers\billingController.ts:10035:    await 
+prisma.metodologiaTreino.deleteMany({});
+> server\controllers\billingController.ts:10036:    await 
+prisma.metodologia.deleteMany({});
+  server\controllers\billingController.ts:10037:
+  server\controllers\billingController.ts:10038:    return res.json({ ok: 
+true });
+  server\controllers\billingController.ts:10039:  } catch (err) {
+  server\controllers\billingController.ts:10040:    console.error(err);
+  server\controllers\billingController.ts:10041:    return 
+res.status(500).json({ message: "Erro ao resetar metodologias (dev)" });
+  server\controllers\billingController.ts:10042:  }
+  server\controllers\billingController.ts:10043:}
+  server\controllers\billingController.ts:10044:
+  server\controllers\billingController.ts:10045:export async function 
+redeemGift(req: Request, res: Response) {
+  server\controllers\billingController.ts:10046:  try {
+  server\controllers\billingController.ts:10047:    const usuarioId = 
+getUserId(req);
+  server\controllers\billingController.ts:10048:    const 
+contextoPagamento =
+  server\controllers\billingController.ts:10049:      
+getContextoPagamentoData(req);
+  server\controllers\billingController.ts:10050:
+  server\controllers\billingController.ts:10051:    const activeContext =
+  server\controllers\billingController.ts:10052:      
+getBillingActiveContext(req);
+  server\controllers\billingController.ts:10053:
+  server\controllers\billingController.ts:10054:    if (
+  server\controllers\billingController.ts:10055:      !contextoPagamento ||
+  server\controllers\billingController.ts:10056:      !activeContext
+  server\controllers\billingController.ts:10057:    ) {
+  server\controllers\billingController.ts:10058:      return 
+res.status(403).json({
+  server\controllers\billingController.ts:10059:        code:
+  server\controllers\billingController.ts:10060:          
+"ACTIVE_CONTEXT_REQUIRED",
+  server\controllers\billingController.ts:10061:
+  server\controllers\billingController.ts:10062:        message:
+  server\controllers\billingController.ts:10063:          "Selecione um 
+perfil ativo para resgatar o presente.",
+  server\controllers\billingController.ts:10064:      });
+  server\controllers\billingController.ts:10065:    }
+  server\controllers\billingController.ts:10066:    if (!usuarioId) return 
+res.status(401).json({ message: "Não autenticado" });
+  server\controllers\billingController.ts:10067:
+  server\controllers\billingController.ts:10068:    const { codigo, 
+planoId, periodicidade } = req.body as {
+  server\controllers\billingController.ts:10069:      codigo: string;
+  server\controllers\billingController.ts:10070:      planoId: string;
+  server\controllers\billingController.ts:10071:      periodicidade: 
+Periodicidade;
+  server\controllers\billingController.ts:10072:    };
+  server\controllers\billingController.ts:10073:
+  server\controllers\billingController.ts:10074:    const tipo =
+  server\controllers\billingController.ts:10075:      normalizeTipoBilling(
+  server\controllers\billingController.ts:10076:        
+getBillingTipo(req) || ""
+  server\controllers\billingController.ts:10077:      );
+  server\controllers\billingController.ts:10078:
+  server\controllers\billingController.ts:10079:    if (!tipo) {
+  server\controllers\billingController.ts:10080:      return 
+res.status(403).json({
+  server\controllers\billingController.ts:10081:        code:
+  server\controllers\billingController.ts:10082:          
+"ACTIVE_CONTEXT_REQUIRED",
+  server\controllers\billingController.ts:10083:
+  server\controllers\billingController.ts:10084:        message:
+  server\controllers\billingController.ts:10085:          "Selecione um 
+perfil ativo para continuar.",
+  server\controllers\billingController.ts:10086:      });
+  server\controllers\billingController.ts:10087:    }
+  server\controllers\billingController.ts:10088:    
+assertPlanoPermitido(tipo, planoId);
+  server\controllers\billingController.ts:10089:
+  server\controllers\billingController.ts:10090:    const cupom = await 
+prisma.cupom.findUnique({ where: { codigo } });
+  server\controllers\billingController.ts:10091:    if (!cupom || 
+!cupom.ativo || cupom.tipo !== "PRESENTE") {
+  server\controllers\billingController.ts:10092:      return 
+res.status(400).json({ message: "Presente inválido" });
+  server\controllers\billingController.ts:10093:    }
+  server\controllers\billingController.ts:10094:    if (cupom.expiraEm && 
+cupom.expiraEm < new Date())
+  server\controllers\billingController.ts:10095:      return 
+res.status(400).json({ message: "Presente expirado" });
+  server\controllers\billingController.ts:10096:    if (cupom.usosMax != 
+null && cupom.usosAtuais >= cupom.usosMax)
+  server\controllers\billingController.ts:10097:      return 
+res.status(400).json({ message: "Presente esgotado" });
+  server\controllers\billingController.ts:10098:
+  server\controllers\billingController.ts:10099:    const planoNorm = 
+normalizePlanoId(planoId);
+  server\controllers\billingController.ts:10100:
+  server\controllers\billingController.ts:10101:    if (cupom.plano && 
+cupom.plano !== planoNorm)
+  server\controllers\billingController.ts:10102:      return 
+res.status(400).json({ message: "Presente não válido para este plano" });
+  server\controllers\billingController.ts:10103:    if 
+(cupom.periodicidade && cupom.periodicidade !== periodicidade)
+  server\controllers\billingController.ts:10104:      return 
+res.status(400).json({ message: "Presente não válido para esta 
+periodicidade" });
+  server\controllers\billingController.ts:10105:
+  server\controllers\billingController.ts:10106:    const pagamento = 
+await prisma.pagamento.create({
+  server\controllers\billingController.ts:10107:      data: {
+  server\controllers\billingController.ts:10108:        usuarioId,
+  server\controllers\billingController.ts:10109:        
+...contextoPagamento,
+  server\controllers\billingController.ts:10110:        plano: planoNorm,
+  server\controllers\billingController.ts:10111:        periodicidade,
+  server\controllers\billingController.ts:10112:        metodo: "PIX",
+  server\controllers\billingController.ts:10113:        status: "APROVADO",
+  server\controllers\billingController.ts:10114:        valor: 0 as any,
+  server\controllers\billingController.ts:10115:        moeda: "BRL",
+  server\controllers\billingController.ts:10116:        provider: 
+"INTERNAL_FAKE",
+  server\controllers\billingController.ts:10117:        providerRef: 
+`GIFT-${Date.now()}`,
+  server\controllers\billingController.ts:10118:        cupomId: cupom.id,
+  server\controllers\billingController.ts:10119:        pagoEm: new Date(),
+  server\controllers\billingController.ts:10120:      } as any,
+  server\controllers\billingController.ts:10121:    });
+  server\controllers\billingController.ts:10122:
+  server\controllers\billingController.ts:10123:    if 
+(isMetodologiaAvulsa(planoNorm)) {
+  server\controllers\billingController.ts:10124:      const mid = 
+extractMetodologiaId(planoNorm);
+  server\controllers\billingController.ts:10125:      await 
+prisma.metodologiaAssinante.upsert({
+  server\controllers\billingController.ts:10126:        where: { 
+metodologiaId_usuarioId: { metodologiaId: mid, usuarioId } },
+  server\controllers\billingController.ts:10127:        update: { status: 
+"ATIVA", cancelouEm: null },
+  server\controllers\billingController.ts:10128:        create: { 
+metodologiaId: mid, usuarioId, status: "ATIVA" },
+  server\controllers\billingController.ts:10129:      });
+  server\controllers\billingController.ts:10130:    } else {
+  server\controllers\billingController.ts:10131:      await 
+upsertSubscription(
+  server\controllers\billingController.ts:10132:        usuarioId,
+  server\controllers\billingController.ts:10133:        activeContext,
+  server\controllers\billingController.ts:10134:        planoNorm,
+  server\controllers\billingController.ts:10135:        periodicidade
+  server\controllers\billingController.ts:10136:      );
+
+

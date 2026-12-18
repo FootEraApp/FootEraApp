@@ -735,7 +735,6 @@ export async function upsertConvocacaoEvento(
           ),
         ];
 
-        // Remove somente quem saiu da convocação.
         await tx.eventoConvocado.deleteMany({
           where: {
             eventoId,
@@ -746,7 +745,6 @@ export async function upsertConvocacaoEvento(
           },
         });
 
-        // Preserva o status dos atletas que continuam convocados.
         for (const convocado of convocadosDesejados) {
           await tx.eventoConvocado.upsert({
             where: {

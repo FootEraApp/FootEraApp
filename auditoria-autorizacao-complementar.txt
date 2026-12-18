@@ -1,0 +1,1388 @@
+﻿
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminAdminsController
+             .ts
+LineNumber : 411
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminAdminsController
+             .ts
+LineNumber : 470
+Line       :         await tx.administrador.delete({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminAdminsController
+             .ts
+LineNumber : 490
+Line       :             tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 44
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 55
+Line       :             deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 68
+Line       :             deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 78
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 85
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 92
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminController.ts
+LineNumber : 400
+Line       :         tokenVersion:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminRestoreControlle
+             r.ts
+LineNumber : 9
+Line       :     select: { id: true, deletedAt: true, deleteScheduledAt: 
+             true },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminRestoreControlle
+             r.ts
+LineNumber : 18
+Line       :       deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminRestoreControlle
+             r.ts
+LineNumber : 20
+Line       :       tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 650
+Line       :           blockedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 658
+Line       :           deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 821
+Line       :     blockedAt: (u as any).blockedAt ?? null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 823
+Line       :     deletedAt: (u as any).deletedAt ?? null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1045
+Line       :       blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1047
+Line       :       deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1062
+Line       :     blockedAt: u.blockedAt,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1064
+Line       :     deletedAt: u.deletedAt,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1130
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1228
+Line       :         deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1231
+Line       :         deletedAt: agora,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsersController.
+             ts
+LineNumber : 1234
+Line       :         tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 11
+Line       :   blockedAt: u.blockedAt,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 13
+Line       :   deletedAt: u.deletedAt,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 28
+Line       :       blockedAt: new Date(),
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 30
+Line       :       tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 55
+Line       :       blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\adminUsuariosStatusCo
+             ntroller.ts
+LineNumber : 58
+Line       :       tokenVersion: { increment: 1 }, 
+
+Path       : C:\dev\FootEraApp-app\server\controllers\assinaturasController
+             .ts
+LineNumber : 63
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\assinaturasController
+             .ts
+LineNumber : 92
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\assinaturasController
+             .ts
+LineNumber : 297
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 81
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 103
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 148
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 763
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 1460
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 1993
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2207
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\aulasAoVivoController
+             .ts
+LineNumber : 2947
+Line       :           contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authController.ts
+LineNumber : 238
+Line       :         tokenVersion: usuario.tokenVersion ?? 0,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 41
+Line       :       tokenVersion: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 42
+Line       :       deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 96
+Line       :       deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 98
+Line       :       tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 101
+Line       :     select: { id: true, tipo: true, tokenVersion: true, 
+             nomeDeUsuario: true },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\authRestoreController
+             .ts
+LineNumber : 105
+Line       :     { id: updated.id, tipo: updated.tipo, tokenVersion: 
+             updated.tokenVersion },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 1144
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 1356
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 1378
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 1435
+Line       :                 contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 1755
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3506
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 3550
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5138
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5170
+Line       :     contextoOrganizacaoId: string | null;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5212
+Line       :     contextoOrganizacaoId: pg.contextoOrganizacaoId,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5234
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\billingController.ts
+LineNumber : 5585
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 981
+Line       :               deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 982
+Line       :               blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1215
+Line       :         tokenVersion: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1792
+Line       :           tokenVersion: usuario.tokenVersion ?? 0,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\cadastroController.ts
+LineNumber : 1940
+Line       :       tokenVersion: usuario.tokenVersion ?? 0,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesControll
+             er.ts
+LineNumber : 273
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesControll
+             er.ts
+LineNumber : 410
+Line       :         deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesControll
+             er.ts
+LineNumber : 413
+Line       :         deletedAt: now,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesControll
+             er.ts
+LineNumber : 415
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesPerfilCo
+             ntroller.ts
+LineNumber : 979
+Line       :       select: { senhaHash: true, tokenVersion: true },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesPerfilCo
+             ntroller.ts
+LineNumber : 993
+Line       :         tokenVersion: (u.tokenVersion ?? 0) + 1,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesPerfilCo
+             ntroller.ts
+LineNumber : 1030
+Line       :       select: { tokenVersion: true },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesPerfilCo
+             ntroller.ts
+LineNumber : 1038
+Line       :         tokenVersion: (u?.tokenVersion ?? 0) + 1,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\configuracoesPerfilCo
+             ntroller.ts
+LineNumber : 1165
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 169
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 268
+Line       :           await tx.usuarioPapel.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 282
+Line       :             deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 286
+Line       :             contextoOrganizacaoId: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\creatorController.ts
+LineNumber : 767
+Line       :                 contextoOrganizacaoId: organizacaoId,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\desafioGrupoControlle
+             r.ts
+LineNumber : 166
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\desafioGrupoControlle
+             r.ts
+LineNumber : 786
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\documentosNascimentoC
+             ontroller.ts
+LineNumber : 235
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\documentosNascimentoC
+             ontroller.ts
+LineNumber : 242
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventoConvocacaoContr
+             oller.ts
+LineNumber : 544
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 274
+Line       :               deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 275
+Line       :               blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 674
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 682
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 794
+Line       :                   deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 795
+Line       :                   blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 922
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosContextoContro
+             ller.ts
+LineNumber : 930
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 932
+Line       :             contextoOrganizacaoId: organizacaoId,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1247
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1255
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1425
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 1433
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 2033
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 2070
+Line       :             FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\eventosController.ts
+LineNumber : 3750
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\explorarController.ts
+LineNumber : 1343
+Line       :             deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\explorarController.ts
+LineNumber : 1987
+Line       :             deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarAtletasContr
+             oller.ts
+LineNumber : 89
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 710
+Line       :   await prisma.organizacaoGestor.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 954
+Line       :       await prisma.organizacaoGestor.createMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1133
+Line       :       : await prisma.organizacaoGestor.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1421
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1422
+Line       :             contextoOrganizacaoId: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1539
+Line       :         const atualizado = await 
+             tx.membroOrganizacao.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1562
+Line       :             tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1657
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1658
+Line       :             blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1855
+Line       :         deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\gerenciarOrganizacoes
+             Controller.ts
+LineNumber : 1856
+Line       :         blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\googleAuthController.
+             ts
+LineNumber : 101
+Line       :       tokenVersion: usuario.tokenVersion ?? 0,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\googleAuthController.
+             ts
+LineNumber : 1004
+Line       :               deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\googleAuthController.
+             ts
+LineNumber : 1005
+Line       :               blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 169
+Line       :       tokenVersion:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2649
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\learningEventosContro
+             ller.ts
+LineNumber : 2656
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\mensagensController.t
+             s
+LineNumber : 593
+Line       :             contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 218
+Line       :       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 240
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 700
+Line       :             contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 773
+Line       :     contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 1035
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 1363
+Line       :       WHERE "id" = ${assinaturaId.id} FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 5951
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\metodologiasControlle
+             r.ts
+LineNumber : 6144
+Line       :           WHERE "id" = ${assinatura.id} FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5539
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5811
+Line       :               contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5863
+Line       :               contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5915
+Line       :               contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\perfilController.ts
+LineNumber : 5967
+Line       :               contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 107
+Line       :   await prisma.organizacaoGestor.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\professoresController
+             .ts
+LineNumber : 473
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 307
+Line       :               deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 314
+Line       :               tokenVersion: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 520
+Line       :                   deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 619
+Line       :               deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 1950
+Line       :                     deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2089
+Line       :         deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2095
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2211
+Line       :           deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 2733
+Line       :             deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 3269
+Line       :       await tx.$queryRaw`SELECT 
+             pg_advisory_xact_lock(hashtext(${original.atletaId}))::text`;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 3522
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 3653
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 3841
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4019
+Line       :         deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4025
+Line       :         tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 4983
+Line       :         id, deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\responsaveisControlle
+             r.ts
+LineNumber : 5035
+Line       :       await tx.$queryRaw`SELECT 
+             pg_advisory_xact_lock(hashtext(${atletaId}))::text`;
+
+Path       : C:\dev\FootEraApp-app\server\controllers\senhaController.ts
+LineNumber : 92
+Line       :           tokenVersion:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\senhaController.ts
+LineNumber : 139
+Line       :           tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 593
+Line       :       SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 1219
+Line       :         SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 1321
+Line       :         SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 1490
+Line       :           SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 1690
+Line       :           SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 1740
+Line       :           SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 2249
+Line       :           SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 2337
+Line       :             SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\sessoesTurmaControlle
+             r.ts
+LineNumber : 2638
+Line       :           SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\submissoesController.
+             ts
+LineNumber : 1021
+Line       :             SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\controllers\treinosController.ts
+LineNumber : 1750
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioController.ts
+LineNumber : 432
+Line       :               contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioController.ts
+LineNumber : 601
+Line       :             deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioController.ts
+LineNumber : 602
+Line       :             blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioController.ts
+LineNumber : 647
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioController.ts
+LineNumber : 648
+Line       :           blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 781
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 782
+Line       :           blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 800
+Line       :       const novoPapel = await prisma.usuarioPapel.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 858
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 859
+Line       :           blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 924
+Line       :               select: { deletedAt: true },
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1022
+Line       :       await prisma.usuarioPapel.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1253
+Line       :                       deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1254
+Line       :                       blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1301
+Line       :               deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1302
+Line       :               blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1306
+Line       :               contextoOrganizacaoId: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1641
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1642
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1774
+Line       :               deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1775
+Line       :               blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1920
+Line       :               deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 1921
+Line       :               blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2096
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2097
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2151
+Line       :               deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2152
+Line       :               blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2183
+Line       :                   deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2184
+Line       :                   blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2272
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2273
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2336
+Line       :         deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2337
+Line       :         blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2579
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2580
+Line       :             blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2834
+Line       :           await tx.usuarioPapel.create({
+
+Path       : C:\dev\FootEraApp-app\server\controllers\usuarioPapelControlle
+             r.ts
+LineNumber : 2849
+Line       :             contextoOrganizacaoId: organizacao.id,
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 24
+Line       :     tokenVersion: true;
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 27
+Line       :     deletedAt: true;
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 29
+Line       :     blockedAt: true;
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 88
+Line       :         tokenVersion: true,
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 91
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\middlewares\auth.ts
+LineNumber : 93
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1313
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1340
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1403
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1430
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1479
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1505
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1767
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1806
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1844
+Line       :           contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1885
+Line       :           contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 1996
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 2026
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 2056
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 2089
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\prisma\seed.ts
+LineNumber : 2583
+Line       :         await prisma.organizacaoGestor.create({
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillActiveContext.ts
+LineNumber : 18
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\scripts\backfillActiveContext.ts
+LineNumber : 143
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\scripts\testBilling.ts
+LineNumber : 96
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\scripts\testBillingSchedulerFinal
+             Qa.ts
+LineNumber : 43
+Line       :     const avisoUser = await prisma.usuario.findUnique({ 
+             where: { id: AVISO_USER }, select: { id: true, nomeDeUsuario: 
+             true, email: true, deletedAt: true } });
+
+Path       : C:\dev\FootEraApp-app\server\scripts\testBillingSchedulerFinal
+             Qa.ts
+LineNumber : 44
+Line       :     const bloqueioUser = await prisma.usuario.findUnique({ 
+             where: { id: BLOQUEIO_USER }, select: { id: true, 
+             nomeDeUsuario: true, email: true, deletedAt: true } });
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 437
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 438
+Line       :           blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 626
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 627
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 628
+Line       :         contextoOrganizacaoId: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 765
+Line       :       deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 766
+Line       :       blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 904
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\services\activeContext.ts
+LineNumber : 984
+Line       :         contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCheckoutOperacaoS
+             ervice.ts
+LineNumber : 347
+Line       :           contextoOrganizacaoId: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 284
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 523
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             EnvioService.ts
+LineNumber : 802
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 261
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             FinalizacaoService.ts
+LineNumber : 433
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingCompensacaoEvento
+             RegistroService.ts
+LineNumber : 27
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 33
+Line       :     select: { usuarioId: true, usuario: { select: { 
+             deletedAt: true } } },
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoAdministra
+             tivoService.ts
+LineNumber : 78
+Line       :     SELECT "id" FROM "Pagamento" WHERE "id" = ${pagamentoId} 
+             FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingEstornoOperaciona
+             lService.ts
+LineNumber : 59
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 141
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\billingReembolsoService.
+             ts
+LineNumber : 254
+Line       :           FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 99
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 382
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 388
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 413
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 414
+Line       :           blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 545
+Line       :                       deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 546
+Line       :                       blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\correcaoNascimentoServic
+             e.ts
+LineNumber : 596
+Line       :                   tokenVersion: {
+
+Path       : C:\dev\FootEraApp-app\server\services\diagnosticoExclusaoConta
+             .ts
+LineNumber : 47
+Line       :       deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\documentosNascimentoRete
+             ncaoService.ts
+LineNumber : 74
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\documentosNascimentoRete
+             ncaoService.ts
+LineNumber : 81
+Line       :         FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 73
+Line       :             FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\eventoArquivamentoServic
+             e.ts
+LineNumber : 103
+Line       :             FOR UPDATE
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 334
+Line       :       deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 547
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 551
+Line       :           contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 555
+Line       :           tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 692
+Line       :           deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 867
+Line       :           deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 871
+Line       :           contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\services\exclusaoContaService.ts
+LineNumber : 875
+Line       :           tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\services\limiteDiarioTreinos.serv
+             ice.ts
+LineNumber : 273
+Line       :     SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\services\limiteDiarioTreinos.serv
+             ice.ts
+LineNumber : 325
+Line       :         SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\services\limiteDiarioTreinos.serv
+             ice.ts
+LineNumber : 413
+Line       :         SELECT pg_advisory_xact_lock(
+
+Path       : C:\dev\FootEraApp-app\server\services\liveConvidadosService.ts
+LineNumber : 114
+Line       :       deletedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\liveConvidadosService.ts
+LineNumber : 115
+Line       :       blockedAt: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 167
+Line       :         deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\permissions.ts
+LineNumber : 168
+Line       :         blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\planResolver.ts
+LineNumber : 181
+Line       :                       contextoOrganizacaoId:
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 184
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 185
+Line       :             blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 186
+Line       :             contextoOrganizacaoId: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 193
+Line       :             deletedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 194
+Line       :             blockedAt: true,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 292
+Line       :         await tx.membroOrganizacao.update({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 300
+Line       :         await tx.membroOrganizacao.create({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 311
+Line       :         await tx.membroOrganizacao.updateMany({
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 488
+Line       :             contextoOrganizacaoId: organizacao.id,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 491
+Line       :             contextoOrganizacaoId: null,
+
+Path       : C:\dev\FootEraApp-app\server\services\transferenciaOrganizacao
+             Service.ts
+LineNumber : 500
+Line       :           tokenVersion: { increment: 1 },
+
+Path       : C:\dev\FootEraApp-app\server\utils\authResponse.ts
+LineNumber : 36
+Line       :       tokenVersion: usuario.tokenVersion ?? 0,
+
+Path       : C:\dev\FootEraApp-app\server\socket.ts
+LineNumber : 115
+Line       :               tokenVersion:
+
+Path       : C:\dev\FootEraApp-app\server\socket.ts
+LineNumber : 121
+Line       :               deletedAt:
+
+Path       : C:\dev\FootEraApp-app\server\socket.ts
+LineNumber : 127
+Line       :               blockedAt:
+
+
+

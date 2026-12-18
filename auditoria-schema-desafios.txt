@@ -1,0 +1,41 @@
+83: progressosVideo                 AulaAoVivoProgressoVideo[]
+599: desafioId         String?
+610: desafio DesafioOficial? @relation("DesafioMensagemReferencia", fields: [desafioId], references: [id])
+954: progressos               MetodologiaProgressoEstrutura[]
+1001: model MetodologiaProgressoEstrutura {
+1005: iniciadoEm             DateTime?
+1007: status                 MetodologiaProgressoStatus @default(NAO_INICIADA)
+1013: progresso              Json?
+1084: progresso           Json?
+1092: progressosEstrutura MetodologiaProgressoEstrutura[]
+1266: progressosVideo AulaAoVivoProgressoVideo[]
+1356: model AulaAoVivoProgressoVideo {
+1506: submissaoDesafioId String?
+1522: submissaoDesafio   SubmissaoDesafio? @relation("Midias_SubmissaoDesafio", fields: [submissaoDesafioId], references: [id], onDelete: Cascade)
+1685: desafioId          String
+1701: desafio            DesafioOficial            @relation(fields: [desafioId], references: [id])
+1846: desafioEmGrupoId  String?
+1852: desafioEmGrupo DesafioEmGrupo? @relation(fields: [desafioEmGrupoId], references: [id])
+1859: @@index([desafioEmGrupoId])
+1950: tempoAtivoAcumuladoMs    BigInt                             @default(0)
+1951: tempoAtivoDesde          DateTime?
+1957: progressoExercicios      TreinoAgendadoExercicioProgresso[]
+1978: model TreinoAgendadoExercicioProgresso {
+2108: desafioOficialId String
+2119: desafioOficial   DesafioOficial            @relation("DesafioOficial_EmGrupo", fields: [desafioOficialId], references: [id])
+2126: @@index([desafioOficialId])
+2132: submissaoDesafioId String
+2133: desafioEmGrupoId   String
+2139: desafioEmGrupo     DesafioEmGrupo   @relation(fields: [desafioEmGrupoId], references: [id])
+2140: submissaoDesafio   SubmissaoDesafio @relation(fields: [submissaoDesafioId], references: [id])
+2143: @@unique([desafioEmGrupoId, usuarioId])
+2144: @@index([desafioEmGrupoId])
+2438: submissaoDesafioId String?
+2945: iniciadoEm  DateTime  @default(now())
+2954: @@index([status, iniciadoEm])
+3167: iniciadoEm         DateTime?
+3168: finalizadoEm       DateTime?
+3277: tempoAtivoAcumuladoMs BigInt                       @default(0)
+3278: tempoAtivoDesde       DateTime?
+3403: progresso         Int                @default(0)
+4044: enum MetodologiaProgressoStatus {

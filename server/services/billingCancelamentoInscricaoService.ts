@@ -222,7 +222,6 @@ export async function solicitarCancelamentoInscricaoTx(tx: Prisma.TransactionCli
     );
   }
 
-  // Bloqueia os pagamentos em ordem consistente.
   for (const pagamento of pagamentos) {
     await tx.$queryRaw`
       SELECT "id"
@@ -272,8 +271,6 @@ export async function solicitarCancelamentoInscricaoTx(tx: Prisma.TransactionCli
       );
     }
 
-    // O próprio comprador pode consultar/repetir a mesma solicitação
-    // enquanto a autorização financeira individual estiver em análise.
     if (pagamento.autorizacaoEstorno &&
         !pagamento.cancelamentoRecurso && !pagamento.compensacaoEvento &&
         !pagamento.pendenciaEvento && planos.includes(pagamento.plano)) {

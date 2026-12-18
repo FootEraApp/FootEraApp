@@ -789,9 +789,6 @@ export default function LearningLiveStudioPage() {
       );
 
     } catch {
-      // Se a requisicao nao chegar ao servidor,
-      // o prazo da sessao e o worker devem
-      // recuperar a revogacao.
     }
   }
 
@@ -812,9 +809,6 @@ export default function LearningLiveStudioPage() {
   function exigirSessaoTransmissaoLocal(
     sessaoId?: string,
   ) {
-    // Compatibilidade temporaria
-    // com o fluxo legado.
-
     if (!sessaoId) {
       return;
     }
@@ -1084,10 +1078,6 @@ export default function LearningLiveStudioPage() {
           );
         }
       }
-
-      // Uma falha temporaria de rede nao
-      // aumenta o prazo da autorizacao.
-
     } finally {
       window.clearTimeout(timeout);
 
@@ -3343,28 +3333,18 @@ export default function LearningLiveStudioPage() {
             token,
         };
 
-        // Uma resposta atrasada nao pode
-        // reativar uma sessao encerrada.
-
         if (
           !estudioMontadoRef.current ||
-
           estudioSessaoInvalidadaRef.current ||
-
           !estudioAutorizadoRef.current ||
-
           geracao !==
             estudioGeracaoRef.current ||
-
           token !== getToken() ||
-
           Date.now() >=
             estudioAutorizadoAteRef.current ||
-
           !Number.isFinite(
             novaSessao.expiraEm
           ) ||
-
           novaSessao.expiraEm <=
             Date.now()
         ) {
@@ -3424,19 +3404,13 @@ export default function LearningLiveStudioPage() {
           : {}),
       };
 
-      // O token exclusivo fica somente na ref.
-      // Nao armazenar no estado visual.
-
       setBroadcastConfig({
         ingestEndpoint:
           resultado.ingestEndpoint,
-
         streamKey: "",
-
         playbackUrl:
           resultado.playbackUrl,
       });
-
       return resultado;
 
     } catch (error) {

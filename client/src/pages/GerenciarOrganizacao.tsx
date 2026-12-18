@@ -1012,7 +1012,6 @@ export default function GerenciarOrganizacao({
                         )}
                       </div>
 
-                      {/* Permissões administrativas */}
                       {podeGerenciarGestores && (
                         <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                           <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-zinc-800">

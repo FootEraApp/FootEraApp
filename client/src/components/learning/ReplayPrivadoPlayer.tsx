@@ -385,8 +385,6 @@ export default function ReplayPrivadoPlayer(
         }
 
         } catch {
-        // Falhas de rede não devem
-        // fabricar cobertura assistida.
         }
     })();
 
@@ -785,8 +783,6 @@ export default function ReplayPrivadoPlayer(
         );
     }
 
-    // A gravação está carregada.
-    // Liberar os controles e o progresso.
     atualizarPartePronta(true);
 
     if (
@@ -1012,8 +1008,6 @@ export default function ReplayPrivadoPlayer(
     finalizandoRef.current = true;
 
     try {
-      // O evento ended ocorreu após a reprodução
-    // alcançar o final desta parte.
       await enviarAmostra(true, true);
       await enviarAmostra(false, true);
 
@@ -1034,8 +1028,6 @@ export default function ReplayPrivadoPlayer(
 
         if (!autorizado()) return;
 
-        // Não contabilizar como reprodução
-        // contínua a troca de arquivo.
         sessaoIdRef.current =
           crypto.randomUUID();
         posicaoInicialRef.current =
@@ -1342,8 +1334,6 @@ export default function ReplayPrivadoPlayer(
             const posicaoDaPausa =
               obterPosicaoGlobal();
 
-            // Salvar a posição imediatamente,
-            // sem aguardar as amostras.
             setPosicao(posicaoDaPausa);
 
             void salvarPosicao(
@@ -1356,8 +1346,7 @@ export default function ReplayPrivadoPlayer(
                 );
               }
             });
-
-            // Registrar a cobertura separadamente.
+            
             void (async () => {
               await enviarAmostra(true, true);
 

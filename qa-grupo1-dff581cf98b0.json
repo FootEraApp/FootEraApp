@@ -1,0 +1,329 @@
+﻿{
+    "Execucao":  "dff581cf98b0",
+    "RecursosCriados":  [
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "Evento",
+                                "Id":  "90e5ec2d-9082-4452-96b5-26b959d15079"
+                            },
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "EventoLive",
+                                "Id":  "6c2c8845-2195-415c-a7af-4659100c86b9",
+                                "AulaId":  "728e2abf-a579-4a29-ad10-d1132b8a1e1a"
+                            },
+                            {
+                                "Perfil":  "Clube",
+                                "Tipo":  "LiveAvulsa",
+                                "Id":  "641f0904-fa37-4229-95d3-7cb581409500"
+                            }
+                        ],
+    "Resultados":  [
+                       {
+                           "Perfil":  "Sem login",
+                           "Teste":  "Criacao exige autenticacao",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Creator",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       },
+                       {
+                           "Perfil":  "Professor",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       },
+                       {
+                           "Perfil":  "Olheiro",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Listagem autenticada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Data passada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Inscricoes invertidas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Convidado em evento comum recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar evento gratuito",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Duplicidade recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar titulo e preservar inscricoes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Preco imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Outro usuario nao edita",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Outro usuario nao arquiva",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Evento cancelado nao editavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar evento",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivado fora da listagem e detalhe publico",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar evento com live e convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Convidado persistido e replay indisponivel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar evento sincroniza live e preserva convidado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar vagas de live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Local de live vinculada imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Link invalido recusado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar link externo da live vinculada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live vinculada aceita 1000 vagas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live vinculada recusa 1001 vagas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live vinculada recusa vagas booleanas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Inscricao antes do prazo recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Edicao direta de live vinculada recusada",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar evento cancela live",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar evento remove live das minhas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Criar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Payload nao libera replay antecipado",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar vagas de live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live avulsa aceita 1000 vagas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live avulsa recusa 1001 vagas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live avulsa recusa vagas booleanas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Vagas negativas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Vagas fracionadas recusadas",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Preco da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Replay da live avulsa imutavel",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Editar link externo da live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Remover link externo sem participantes",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Cancelar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Arquivar live avulsa",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Clube",
+                           "Teste":  "Live arquivada nao permite nova aquisicao",
+                           "Resultado":  "PASS",
+                           "Detalhe":  ""
+                       },
+                       {
+                           "Perfil":  "Escolinha",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       },
+                       {
+                           "Perfil":  "Marca",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       },
+                       {
+                           "Perfil":  "Federacao",
+                           "Teste":  "Suite do perfil",
+                           "Resultado":  "SKIP",
+                           "Detalhe":  "Sem token ou pre-requisito"
+                       }
+                   ]
+}

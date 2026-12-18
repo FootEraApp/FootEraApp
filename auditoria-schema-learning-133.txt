@@ -1,0 +1,32 @@
+﻿471: concluidoEm  DateTime?
+855: model CertificadoMetodologia {
+864: concluidoEm            DateTime?
+879: model Metodologia {
+928: model MetodologiaEstrutura {
+960: model MetodologiaTreino {
+973: model MetodologiaEstruturaItem {
+1001: model MetodologiaProgressoEstrutura {
+1006: concluidoEm            DateTime?
+1021: model MetodologiaItem {
+1046: model MetodologiaItemSubmissao {
+1074: model MetodologiaAssinante {
+1102: model MetodologiaAvulsa {
+1143: model MetodologiaAvulsaEstrutura {
+1174: model MetodologiaAvulsaEstruturaItem {
+1201: model AulaAoVivo {
+1284: model AulaAoVivoAcesso {
+1302: model AulaAoVivoConvidado {
+1318: model AulaAoVivoMensagem {
+1338: model AulaAoVivoPresenca {
+1356: model AulaAoVivoProgressoVideo {
+1366: concluidoEm DateTime?
+1765: model AvaliacaoMetodologia {
+1978: model TreinoAgendadoExercicioProgresso {
+1983: concluidoEm      DateTime?
+3209: concluidoEm   DateTime?
+3313: concluidoEm              DateTime?
+3509: model CreatorUsoLearning {
+3520: model LearningProfile {
+3588: model LearningFavorito {
+3715: enum LearningFavoritoTipo {
+4048: enum MetodologiaProgressoStatus {
