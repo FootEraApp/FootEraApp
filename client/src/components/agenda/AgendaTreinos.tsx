@@ -44,9 +44,9 @@ export type TreinoProgramadoExercicioItem = {
   descanso?: string | null;
   exercicioId?: string | null;
   exercicioTemporarioId?: string | null;
-  exercicioPersonalizadoId?: string | null; 
+  exercicioPersonalizadoId?: string | null;
   exercicio?: {
-    tipo: "catalogo" | "temporario" | "personalizado"; 
+    tipo: "catalogo" | "temporario" | "personalizado";
     id: string;
     codigo?: string | null;
     nome: string;
@@ -54,7 +54,7 @@ export type TreinoProgramadoExercicioItem = {
     nivel?: string | null;
     categorias?: string[];
     videoUrl?: string | null;
-    videoPosterUrl?: string | null; 
+    videoPosterUrl?: string | null;
   } | null;
 };
 
@@ -91,7 +91,7 @@ export type AgendaFetchProgramados = () => Promise<any>;
 export type AgendaOnAgendar = (args: {
   selectedDays: string[];
   treinoProgramadoId: string;
-  selectedTime: string; 
+  selectedTime: string;
 }) => Promise<void>;
 
 export type AgendaRenderItemActions = (t: TreinoAgendadoItem) => React.ReactNode;
@@ -245,7 +245,7 @@ export function normalizeAgendadosPayload(payload: any): TreinoAgendadoItem[] {
 
         const atletaUsuarioIdFinal =
           atletaObj?.usuarioId ?? atletaObj?.usuario?.id ?? t?.usuarioId ?? null;
-      
+
         const statusDerivado = aprovado ? "COMPLETED" : null;
         return {
           id: String(t?.id ?? ""),
@@ -436,7 +436,7 @@ function normalizeProgramadosPayload(payload: any): {
           repeticoes: e?.repeticoes ?? null,
           exercicioId: e?.exercicioId ?? null,
           exercicioTemporarioId: e?.exercicioTemporarioId ?? null,
-          exercicioPersonalizadoId: e?.exercicioPersonalizadoId ?? null, 
+          exercicioPersonalizadoId: e?.exercicioPersonalizadoId ?? null,
           exercicio: resolved
             ? {
                 tipo: tipoResolvido,
@@ -447,7 +447,7 @@ function normalizeProgramadosPayload(payload: any): {
                 nivel: resolved?.nivel ?? null,
                 categorias: Array.isArray(resolved?.categorias) ? resolved.categorias : [],
                 videoUrl,
-                videoPosterUrl: resolved?.videoPosterUrl ?? null, 
+                videoPosterUrl: resolved?.videoPosterUrl ?? null,
               }
             : null,
         };
@@ -509,7 +509,7 @@ export function useAgendaTreinos({
   additionalItems,
   groupByTreinoPerDay,
   title,
-  turmaId, 
+  turmaId,
 }: Pick<
   AgendaTreinosProps,
   | "open"
@@ -519,7 +519,7 @@ export function useAgendaTreinos({
   | "additionalItems"
   | "groupByTreinoPerDay"
   | "title"
-  | "turmaId" 
+  | "turmaId"
 >) {
   const [cursorMonth, setCursorMonth] = useState<Date>(() =>
     startOfMonth(initialMonth ?? new Date())
@@ -594,7 +594,7 @@ export function useAgendaTreinos({
         const list = await fetchAgendados3Meses(fetchAgendados, cursorMonth);
         setAgendados(list);
       } catch {}
-    }, 8000); 
+    }, 8000);
 
     return () => clearInterval(id);
   }, [open, cursorMonth, fetchAgendados]);
@@ -658,7 +658,7 @@ export function useAgendaTreinos({
   async function carregarAlunosDoTreinoTurma(args: {
     dayISO: string;
     treinoProgramadoId: string;
-    treinoKey: string; 
+    treinoKey: string;
   }) {
 
     if (!turmaId || !args.treinoProgramadoId) return;
@@ -750,7 +750,7 @@ export default function AgendaTreinos({
   const [isPro, setIsPro] = useState(true);
   const [proGateChecked, setProGateChecked] = useState(false);
   const parceirosCacheRef = useRef<TreinoProgramadoItem[]>([]);
-  
+
   async function checkIsPro() {
     const token =
       (Storage as any)?.token ||
@@ -877,8 +877,8 @@ export default function AgendaTreinos({
 
   const minTimeToday = useMemo(() => {
     return hhmmNow();
-  }, [hasTodaySelected]); 
-  
+  }, [hasTodaySelected]);
+
   useEffect(() => {
     if (!open) return;
     if (abaTreinos !== "footera") return;
@@ -959,7 +959,7 @@ export default function AgendaTreinos({
                     repeticoes: e?.repeticoes ?? null,
                     exercicioId: e?.exercicioId ?? null,
                     exercicioTemporarioId: e?.exercicioTemporarioId ?? null,
-                    exercicioPersonalizadoId: e?.exercicioPersonalizadoId ?? null, 
+                    exercicioPersonalizadoId: e?.exercicioPersonalizadoId ?? null,
                     exercicio: resolved
                       ? {
                           tipo: tipoResolvido,
@@ -970,7 +970,7 @@ export default function AgendaTreinos({
                           nivel: resolved?.nivel ?? null,
                           categorias: Array.isArray(resolved?.categorias) ? resolved.categorias : [],
                           videoUrl,
-                          videoPosterUrl: resolved?.videoPosterUrl ?? null, 
+                          videoPosterUrl: resolved?.videoPosterUrl ?? null,
                         }
                       : null,
                   };
@@ -1045,20 +1045,33 @@ export default function AgendaTreinos({
           treinoProgramadoId,
           selectedTime: horarioFinal,
         });
-        
+
       const list = await fetchAgendados3Meses(fetchAgendados, cursorMonth);
       setAgendados(list);
       setSelectedDays([]);
       toast.success("Treino(s) agendado(s) com sucesso!");
       setAba("agenda");
     } catch (e: any) {
-      const msg =
-        e?.response?.data?.message ||
-        (e?.response?.status === 409
-          ? "Já existe treino agendado em um dos dias selecionados."
-          : null) ||
-        "Erro ao agendar treinos.";
-      toast.error(msg);
+      const dados = e?.response?.data;
+      const codigo = String(dados?.code ?? "");
+
+      let mensagem = "";
+
+      if (codigo === "SESSAO_DUPLICADA") {
+        mensagem =
+          "Este treino já está agendado para esta turma " +
+          "na mesma data e horário. Escolha outro horário ou outro treino.";
+      } else {
+        mensagem =
+          dados?.message ||
+          dados?.error ||
+          e?.message ||
+          (e?.response?.status === 409
+            ? "Já existe um agendamento conflitante."
+            : "Erro ao agendar treinos.");
+      }
+
+      toast.error(mensagem);
     } finally {
       setSalvandoAgenda(false);
     }
@@ -1191,7 +1204,7 @@ export default function AgendaTreinos({
                     const opacity = inMonth ? "opacity-100" : "opacity-40";
                     const selected = selectedDays.includes(key);
                     const past = isPastDayISO(key);
-            
+
                     return (
                       <button
                         key={key}
@@ -1243,7 +1256,7 @@ export default function AgendaTreinos({
                         </div>
 
                         {hasTreino ? (
-                          <div className="hidden sm:block mt-1 text-[11px] opacity-90 truncate">   
+                          <div className="hidden sm:block mt-1 text-[11px] opacity-90 truncate">
                             {itemsSorted[0]?.treinoProgramado?.nome || itemsSorted[0]?.titulo || "Treino"}
                             {itemsSorted.length > 1 ? ` +${itemsSorted.length - 1}` : ""}
                           </div>
@@ -1660,7 +1673,7 @@ export default function AgendaTreinos({
                                           (ex as any)?.exercicioPersonalizado?.videoDemonstrativoUrl ||
                                           (ex as any)?.exercicioTemporario?.videoDemonstrativoUrl
                                         );
-                                        
+
                                         return (
                                           <div
                                             key={ex.id}

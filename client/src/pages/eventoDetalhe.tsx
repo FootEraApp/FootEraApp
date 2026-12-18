@@ -1,7 +1,11 @@
 import {
+  useContext,
   useEffect,
   useState,
 } from "react";
+import {
+  UserContext,
+} from "../context/UserContext.js";
 import axios from "axios";
 import {
   useLocation,
@@ -12,7 +16,7 @@ import {
 import {
   EventoTipo,
   labelEventoTipo,
-} from "@/utils/eventos.js";
+} from "../utils/eventos.js";
 import {
   useAuthGate,
 } from "../context/AuthGateContext.js";
@@ -24,10 +28,13 @@ import {
   toast,
 } from "@/lib/toast";
 import PublicShareModal from "../components/share/PublicShareModal.js";
-
 import {
   PUBLIC_PATHS,
 } from "../utils/publicRoutes.js";
+import {
+  tipoEventoPermiteConvocacao,
+} from "../utils/eventosConvocacao.js";
+import MinhaConvocacaoEvento from "../components/eventos/MinhaConvocacaoEvento.js";
 
 type Evento = {
   id: string;
@@ -37,6 +44,7 @@ type Evento = {
   dataEvento: string;
   inscricaoInicio?: string | null;
   inscricaoFim?: string | null;
+  arquivadoEm?: string | null;
   cidade?: string | null;
   estado?: string | null;
   endereco?: string | null;
@@ -55,12 +63,14 @@ type Evento = {
 
   inscricoesAbertas?: boolean;
   podeGerenciar?: boolean;
+  podeGerenciarLive?: boolean;
 
   organizador?: {
     tipo: string;
     id: string;
     nome: string;
     logo?: string | null;
+    fotoAlternativa?: string | null;
     nomeDeUsuario?: string | null;
   } | null;
 
@@ -70,7 +80,115 @@ type Evento = {
     | "CANCELADO";
 
   linkInscricao?: string | null;
+  aulaAoVivoId?: string | null;
+  aulaAoVivo?: {
+    dataFim?: string | null;
+    status: "AGENDADA" | "AO_VIVO" | "FINALIZADA" | "CANCELADA";
+    arquivadoEm?: string | null;
+  } | null;
 };
+
+const AVATAR_FALLBACK =
+  "/assets/usuarios/footera-logo-fundo-verde.png";
+
+function resolverFotoOrganizador(
+  valor?: string | null,
+): string | null {
+  const texto = valor?.trim();
+
+  if (!texto) {
+    return null;
+  }
+
+  if (
+    texto === AVATAR_FALLBACK ||
+    texto === AVATAR_FALLBACK.slice(1)
+  ) {
+    return AVATAR_FALLBACK;
+  }
+
+  try {
+    const url = new URL(
+      texto,
+      `${API.BASE_URL.replace(/\/+$/, "")}/`,
+    );
+
+    if (
+      !["http:", "https:"].includes(
+        url.protocol
+      ) ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+
+    return url.href;
+
+  } catch {
+    return null;
+  }
+}
+
+function FotoOrganizadorEvento({
+  logo,
+  fotoAlternativa,
+  nome,
+}: {
+  logo?: string | null;
+  fotoAlternativa?: string | null;
+  nome: string;
+}) {
+  const candidatos = Array.from(
+    new Set(
+      [
+        resolverFotoOrganizador(logo),
+
+        resolverFotoOrganizador(
+          fotoAlternativa
+        ),
+      ].filter(
+        (valor): valor is string =>
+          Boolean(valor) &&
+          valor !== AVATAR_FALLBACK
+      )
+    )
+  );
+
+  candidatos.push(AVATAR_FALLBACK);
+
+  const [indice, setIndice] =
+    useState(0);
+
+  const src =
+    candidatos[indice];
+
+  if (!src) {
+    return (
+      <div
+        role="img"
+        aria-label={`Foto de ${nome}`}
+        className="h-12 w-12 shrink-0 rounded-full bg-green-900"
+      />
+    );
+  }
+
+  return (
+    <img
+      key={src}
+      src={src}
+      alt={`Foto de ${nome}`}
+      className="h-12 w-12 shrink-0 rounded-full bg-green-900 object-cover"
+      onError={() => {
+        setIndice(atual =>
+          atual === indice
+            ? atual + 1
+            : atual
+        );
+      }}
+    />
+  );
+}
 
 function lerToken() {
   if (
@@ -90,6 +208,37 @@ function lerToken() {
   );
 }
 
+function obterLinkInscricaoSeguro(
+  valor?: string | null,
+): string | null {
+  if (
+    typeof valor !== "string" ||
+    !valor.trim()
+  ) {
+    return null;
+  }
+
+  try {
+    const url = new URL(
+      valor.trim()
+    );
+
+    if (
+      url.protocol !== "https:" ||
+      !url.hostname ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+
+    return url.href;
+
+  } catch {
+    return null;
+  }
+}
+
 export default function PaginaEventoDetalhe({
   eventoId,
 }: {
@@ -100,10 +249,16 @@ export default function PaginaEventoDetalhe({
 
   const {
     requireAuth,
+    handleAuthError,
   } = useAuthGate();
 
   const token =
     lerToken();
+
+  const contexto = useContext(UserContext);
+
+  const chaveContexto =
+    contexto?.activeContext?.key ?? "";
 
   const [ev, setEv] =
     useState<Evento | null>(
@@ -120,6 +275,12 @@ export default function PaginaEventoDetalhe({
     setParticipando,
   ] = useState(false);
 
+  const [cancelandoInscricao, setCancelandoInscricao] =
+    useState(false);
+
+  const [confirmarDesinscricao, setConfirmarDesinscricao] =
+    useState(false);
+
   const [
     shareOpen,
     setShareOpen,
@@ -127,6 +288,12 @@ export default function PaginaEventoDetalhe({
     useState(false);
 
   useEffect(() => {
+    if (contexto?.contextsLoading) {
+      setEv(null);
+      setLoading(true);
+      return;
+    }
+
     if (!eventoId) {
       setLoading(false);
       return;
@@ -134,6 +301,7 @@ export default function PaginaEventoDetalhe({
 
     let ativo = true;
 
+    setEv(null);
     setLoading(true);
 
     const headers =
@@ -182,6 +350,8 @@ export default function PaginaEventoDetalhe({
   }, [
     eventoId,
     token,
+    chaveContexto,
+    contexto?.contextsLoading,
   ]);
 
   async function participarEvento(
@@ -251,26 +421,43 @@ export default function PaginaEventoDetalhe({
           .json()
           .catch(() => ({}));
 
-      if (
-        data?.external &&
-        data?.linkInscricao
-      ) {
-        limparAcaoPendenteAuth();
-
-        window.open(
-          data.linkInscricao,
-          "_blank",
-          "noopener,noreferrer"
+      if (response.status === 401) {
+        handleAuthError(
+          { status: response.status },
+          options
         );
 
         return;
       }
 
       if (
-        response.status ===
-          402 &&
-        data?.code ===
-          "PAYMENT_REQUIRED"
+        response.ok &&
+        data?.external &&
+        data?.linkInscricao
+      ) {
+        const destino =
+          obterLinkInscricaoSeguro(
+            data.linkInscricao
+          );
+
+        if (!destino) {
+          throw new Error(
+            "O link de inscrição deste evento é inválido."
+          );
+        }
+
+        limparAcaoPendenteAuth();
+
+        window.location.assign(
+          destino
+        );
+
+        return;
+      }
+
+      if (
+        response.status === 402 &&
+        data?.code === "PAYMENT_REQUIRED"
       ) {
         limparAcaoPendenteAuth();
 
@@ -278,6 +465,22 @@ export default function PaginaEventoDetalhe({
           `/evento/${encodeURIComponent(
             evento.id
           )}`;
+
+        if (evento.aulaAoVivoId) {
+          const planoId =
+            `AULA_AO_VIVO:${evento.aulaAoVivoId}`;
+
+          navigate(
+            `/pagamentos?planoId=${encodeURIComponent(
+              planoId
+            )}` +
+              `&returnTo=${encodeURIComponent(
+                retorno
+              )}`
+          );
+
+          return;
+        }
 
         const planoId =
           `EVENTO:${evento.id}`;
@@ -327,9 +530,17 @@ export default function PaginaEventoDetalhe({
             : atual
       );
 
-      toast.success(
-        "Inscrição confirmada."
-      );
+      if (
+        data.status === "PENDENTE"
+      ) {
+        toast.success(
+          "Sua inscrição está aguardando confirmação."
+        );
+      } else {
+        toast.success(
+          "Inscrição confirmada."
+        );
+      }
     } catch (error: any) {
       limparAcaoPendenteAuth();
 
@@ -339,6 +550,93 @@ export default function PaginaEventoDetalhe({
       );
     } finally {
       setParticipando(false);
+    }
+  }
+
+  async function cancelarMinhaInscricao() {
+    if (
+      !ev ||
+      cancelandoInscricao ||
+      !confirmarDesinscricao
+    ) {
+      return;
+    }
+
+    const tokenAtual = lerToken();
+
+    if (!tokenAtual) {
+      toast.error(
+        "Entre na sua conta para cancelar a inscrição."
+      );
+
+      return;
+    }
+
+    try {
+      setCancelandoInscricao(true);
+
+      const resposta = await fetch(
+        `${API.BASE_URL}/api/eventos/${encodeURIComponent(
+          ev.id
+        )}/desinscrever`,
+        {
+          method: "POST",
+
+          headers: {
+            Authorization:
+              `Bearer ${tokenAtual}`,
+          },
+        }
+      );
+
+      const dados =
+        await resposta.json()
+          .catch(() => ({}));
+
+      if (!resposta.ok) {
+        throw new Error(
+          dados.message ||
+          "Não foi possível cancelar a inscrição."
+        );
+      }
+
+      setConfirmarDesinscricao(false);
+
+      toast.success(
+        "Inscrição cancelada com sucesso."
+      );
+
+      try {
+        const { data } = await axios.get(
+          `${API.BASE_URL}/api/eventos/${encodeURIComponent(
+            ev.id
+          )}`,
+          {
+            headers: {
+              Authorization:
+                `Bearer ${tokenAtual}`,
+            },
+          }
+        );
+
+        setEv(atual =>
+          atual?.id === data?.id
+            ? data
+            : atual
+        );
+
+      } catch {
+        window.location.reload();
+      }
+
+    } catch (erro: any) {
+      toast.error(
+        erro?.message ||
+        "Não foi possível cancelar a inscrição."
+      );
+
+    } finally {
+      setCancelandoInscricao(false);
     }
   }
 
@@ -374,10 +672,14 @@ export default function PaginaEventoDetalhe({
       }
 
       if (
-        !ev.podeGerenciar
+        !ev.podeGerenciar ||
+        !contexto?.can("GERENCIAR_TURMA") ||
+        ev.status !== "ABERTO" ||
+        ev.aulaAoVivoId ||
+        !tipoEventoPermiteConvocacao(ev.tipo)
       ) {
         toast.error(
-          "Seu tipo de perfil não possui permissão para convocar atletas."
+          "A convocação não está disponível para este evento."
         );
 
         return;
@@ -393,38 +695,70 @@ export default function PaginaEventoDetalhe({
   useEffect(() => {
     if (
       !token ||
-      !ev?.id
+      !ev?.id ||
+      loading ||
+      participando ||
+      contexto?.contextsLoading
     ) {
       return;
     }
 
-    const action =
-      lerAcaoPendenteAuth();
+    const action = lerAcaoPendenteAuth();
 
     if (
       !action ||
-      action.type !==
-        "JOIN_EVENT" ||
-      action.eventoId !==
-        String(ev.id)
+      action.type !== "JOIN_EVENT" ||
+      action.eventoId !== String(ev.id)
     ) {
       return;
     }
 
-    void participarEvento(
-      true
-    );
+    if (ev.inscrito) {
+      limparAcaoPendenteAuth();
+      return;
+    }
+
+    if (ev.podeGerenciar) {
+      limparAcaoPendenteAuth();
+      return;
+    }
+
+    if (
+      ev.inscricoesAbertas === false ||
+      ev.vagasDisponiveis === 0
+    ) {
+      limparAcaoPendenteAuth();
+
+      toast.error(
+        "As inscrições para este evento não estão mais disponíveis."
+      );
+
+      return;
+    }
+
+    limparAcaoPendenteAuth();
+
+    void participarEvento(false);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     token,
     ev?.id,
+    ev?.inscrito,
+    ev?.podeGerenciar,
+    ev?.inscricoesAbertas,
+    ev?.vagasDisponiveis,
+    loading,
+    participando,
+    chaveContexto,
+    contexto?.contextsLoading,
   ]);
 
   useEffect(() => {
     if (
       !token ||
-      !ev?.id
+      !ev?.id ||
+      contexto?.contextsLoading
     ) {
       return;
     }
@@ -445,10 +779,14 @@ export default function PaginaEventoDetalhe({
     limparAcaoPendenteAuth();
 
     if (
-      !ev.podeGerenciar
+      !ev.podeGerenciar ||
+      !contexto?.can("GERENCIAR_TURMA") ||
+      ev.status !== "ABERTO" ||
+      ev.aulaAoVivoId ||
+      !tipoEventoPermiteConvocacao(ev.tipo)
     ) {
       toast.error(
-        "Seu tipo de perfil não possui permissão para convocar atletas."
+        "A convocação não está disponível para este evento."
       );
 
       return;
@@ -471,9 +809,14 @@ export default function PaginaEventoDetalhe({
   }, [
     token,
     ev?.id,
+    ev?.podeGerenciar,
+    ev?.status,
+    ev?.tipo,
+    ev?.aulaAoVivoId,
+    chaveContexto,
+    contexto?.contextsLoading,
     navigate,
   ]);
-
 
   if (loading) {
     return (
@@ -541,15 +884,44 @@ export default function PaginaEventoDetalhe({
     ev.requisitos.length >
       0;
 
-  const podeConvocar =
-    Boolean(
-      token &&
-      ev.podeGerenciar &&
+  const linkInscricaoSeguro =
+    obterLinkInscricaoSeguro(
+      ev.linkInscricao
+    );
+
+  const ehLive =
+    Boolean(ev.aulaAoVivoId) ||
+    ev.tipo === "AULA_AO_VIVO" ||
+    String(ev.tipo) === "LIVE";
+
+  const possuiInscricaoExterna =
+    Boolean(linkInscricaoSeguro) &&
+
+    !(
+      ehLive &&
+      Number(ev.valorInscricao ?? 0) > 0
+    );
+
+  const podeAbrirInscricaoExterna =
+    possuiInscricaoExterna &&
+
+    (
+      ev.podeGerenciar === true ||
+
       (
-        ev.clubeId ||
-        ev.escolinhaId
+        ev.inscricoesAbertas === true &&
+        ev.vagasDisponiveis !== 0
       )
     );
+
+  const podeConvocar = Boolean(
+    token &&
+    ev.podeGerenciar &&
+    contexto?.can("GERENCIAR_TURMA") &&
+    ev.status === "ABERTO" &&
+    !ev.aulaAoVivoId &&
+    tipoEventoPermiteConvocacao(ev.tipo)
+  );
 
   return (
     <div className="p-6 max-w-2xl mx-auto bg-cream text-green-900">
@@ -566,6 +938,35 @@ export default function PaginaEventoDetalhe({
           ev.tipo
         )}
       </p>
+
+      {ev.aulaAoVivoId && (ev.tipo === "AULA_AO_VIVO" || String(ev.tipo) === "LIVE") && (
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a
+            href={PUBLIC_PATHS.learningEvento(ev.aulaAoVivoId)}
+            className="rounded-lg bg-green-700 px-4 py-2 text-white"
+          >
+            {ev.aulaAoVivo?.status === "AGENDADA"
+              ? "Ver live e inscrições"
+              : "Assistir aula ao vivo / replay"}
+          </a>
+          {ev.podeGerenciarLive &&
+            ev.status === "ABERTO" &&
+            !ev.aulaAoVivo?.arquivadoEm &&
+            (
+              ev.aulaAoVivo?.status === "AGENDADA" ||
+              ev.aulaAoVivo?.status === "AO_VIVO"
+            ) && (
+              <a
+                href={`/learning/live-studio?aulaId=${encodeURIComponent(
+                  ev.aulaAoVivoId
+                )}`}
+                className="rounded-lg border border-green-700 px-4 py-2"
+              >
+                Entrar no estúdio
+              </a>
+          )}
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 bg-white rounded-lg border p-4">
         <div className="flex items-center justify-between gap-3">
@@ -635,9 +1036,11 @@ export default function PaginaEventoDetalhe({
           <b>
             Valor da inscrição:
           </b>{" "}
-          {valorNum === 0
+          {ev.tipo === "AULA_AO_VIVO" && valorNum == null
             ? "Gratuito"
-            : valorFmt}
+            : valorNum === 0
+              ? "Gratuito"
+              : valorFmt ?? "Não informado"}
         </div>
 
         <div className="text-sm">
@@ -647,22 +1050,66 @@ export default function PaginaEventoDetalhe({
               : "Sem limite informado"}
         </div>
 
+        {possuiInscricaoExterna &&
+          linkInscricaoSeguro && (
+            <div className="text-sm min-w-0">
+              <b>Link de inscrição:</b>
+
+              {podeAbrirInscricaoExterna ? (
+                ev.podeGerenciar ? (
+                  <a
+                    href={linkInscricaoSeguro}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 block break-all font-medium text-green-700 underline hover:text-green-900"
+                  >
+                    {linkInscricaoSeguro}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={participando}
+                    onClick={() =>
+                      void participarEvento(false)
+                    }
+                    className="mt-1 block max-w-full break-all text-left font-medium text-green-700 underline hover:text-green-900 disabled:opacity-50"
+                  >
+                    {linkInscricaoSeguro}
+                  </button>
+                )
+              ) : (
+                <p className="mt-1 text-gray-500">
+                  Inscrições indisponíveis no momento.
+                </p>
+              )}
+            </div>
+        )}
+
         {ev.organizador && (
           <div className="flex items-center gap-3">
-            {ev.organizador.logo && (
-              <img
-                src={ev.organizador.logo}
-                alt=""
-                className="h-10 w-10 rounded-full object-cover"
-              />
-            )}
+            <FotoOrganizadorEvento
+              key={[
+                ev.organizador.tipo,
+                ev.organizador.id,
+                ev.organizador.logo ?? "",
+                ev.organizador.fotoAlternativa ?? "",
+              ].join("|")}
 
-            <div>
+              logo={ev.organizador.logo}
+
+              fotoAlternativa={
+                ev.organizador.fotoAlternativa
+              }
+
+              nome={ev.organizador.nome}
+            />
+
+            <div className="min-w-0">
               <div className="text-xs text-gray-500">
                 Organizado por
               </div>
 
-              <div className="font-semibold">
+              <div className="break-words font-semibold">
                 {ev.organizador.nome}
               </div>
             </div>
@@ -709,6 +1156,62 @@ export default function PaginaEventoDetalhe({
             Compartilhar
           </button>
 
+          {confirmarDesinscricao && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-desinscricao"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+            >
+              <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+                <h2
+                  id="titulo-desinscricao"
+                  className="text-lg font-bold text-green-900"
+                >
+                  Cancelar inscrição?
+                </h2>
+
+                <p className="mt-3 text-sm text-gray-600">
+                  Deseja cancelar sua inscrição em
+                  {" "}
+                  <strong>{ev.titulo}</strong>?
+                </p>
+
+                <p className="mt-2 text-sm text-gray-600">
+                  Sua vaga será liberada. Para participar
+                  novamente, será necessário realizar
+                  uma nova inscrição, caso ainda existam vagas.
+                </p>
+
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={cancelandoInscricao}
+                    onClick={() =>
+                      setConfirmarDesinscricao(false)
+                    }
+                    className="rounded-lg border px-4 py-2 text-green-900"
+                  >
+                    Voltar
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cancelandoInscricao}
+                    onClick={() =>
+                      void cancelarMinhaInscricao()
+                    }
+                    className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white disabled:opacity-50"
+                  >
+                    {cancelandoInscricao
+                      ? "Cancelando..."
+                      : "Confirmar cancelamento"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {ev && (
             <PublicShareModal
               open={shareOpen}
@@ -723,6 +1226,19 @@ export default function PaginaEventoDetalhe({
               path={PUBLIC_PATHS.evento(
                 ev.id
               )}
+            />
+          )}
+
+          {token && tipoEventoPermiteConvocacao(ev.tipo) && (
+            <MinhaConvocacaoEvento
+              key={`${ev.id}:${chaveContexto}`}
+              eventoId={ev.id}
+              token={token}
+              podeResponder={
+                ev.status === "ABERTO" &&
+                !ev.aulaAoVivoId &&
+                new Date(ev.dataEvento).getTime() > Date.now()
+              }
             />
           )}
 
@@ -743,33 +1259,7 @@ export default function PaginaEventoDetalhe({
               <button
                 type="button"
                 onClick={() => {
-                  if (ev.clubeId) {
-                    navigate(
-                      `/eventos/clubes/${ev.clubeId}`
-                    );
-
-                    return;
-                  }
-
-                  if (ev.escolinhaId) {
-                    navigate(
-                      `/eventos/escolas/${ev.escolinhaId}`
-                    );
-
-                    return;
-                  }
-
-                  if (ev.creatorUsuarioId) {
-                    navigate(
-                      "/creator/eventos"
-                    );
-
-                    return;
-                  }
-
-                  toast.error(
-                    "A área de gerenciamento deste evento não está disponível nesta tela."
-                  );
+                  navigate("/eventos/minhas-lives");
                 }}
                 className="px-4 py-3 rounded-xl border border-green-700 text-green-800 font-semibold"
               >
@@ -777,12 +1267,56 @@ export default function PaginaEventoDetalhe({
               </button>
             </>
           ) : ev.inscrito ? (
-            <button
-              disabled
-              className="px-4 py-3 rounded-xl bg-green-100 text-green-800 font-semibold"
-            >
-              Inscrito
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                disabled
+                className="px-4 py-3 rounded-xl bg-green-100 text-green-800 font-semibold"
+              >
+                {ev.inscricaoStatus === "PENDENTE"
+                  ? "Inscrição pendente"
+                  : "Inscrito"}
+              </button>
+
+              {ev.status === "ABERTO" &&
+                !ev.arquivadoEm &&
+
+                new Date(ev.dataEvento).getTime() >
+                  Date.now() &&
+
+                Number(ev.valorInscricao ?? 0) === 0 &&
+
+                (
+                  !ev.aulaAoVivoId ||
+                  (
+                    ev.aulaAoVivo?.status === "AGENDADA" &&
+                    !ev.aulaAoVivo?.arquivadoEm
+                  )
+                ) && (
+                  <button
+                    type="button"
+                    disabled={cancelandoInscricao}
+                    onClick={() =>
+                      setConfirmarDesinscricao(true)
+                    }
+                    className="rounded-xl border border-red-300 px-4 py-3 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Cancelar inscrição
+                  </button>
+                )
+              }
+              {ev.status === "ABERTO" &&
+                !ev.arquivadoEm &&
+                new Date(ev.dataEvento).getTime() > Date.now() &&
+                Number(ev.valorInscricao ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/pagamentos")}
+                    className="rounded-xl border border-green-700 px-4 py-3 font-medium text-green-800 hover:bg-green-50"
+                  >
+                    Consultar meus pagamentos
+                  </button>
+                )}
+            </div>
           ) : (
             <button
               type="button"
@@ -801,18 +1335,17 @@ export default function PaginaEventoDetalhe({
               className="px-4 py-3 rounded-xl bg-green-800 text-white font-semibold disabled:opacity-50"
             >
               {participando
-                ? "Inscrevendo..."
-                : ev.vagasDisponiveis ===
-                    0
-                ? "Vagas esgotadas"
-                : ev.inscricoesAbertas ===
-                    false
-                ? "Inscrições indisponíveis"
-                : Number(
-                    ev.valorInscricao ?? 0
-                  ) > 0
-                ? "Inscrever-se"
-                : "Participar"}
+                ? "Carregando..."
+                : ev.vagasDisponiveis === 0
+                  ? "Vagas esgotadas"
+                  : ev.inscricoesAbertas === false
+                    ? "Inscrições indisponíveis"
+                    : possuiInscricaoExterna
+                      ? "Abrir inscrição"
+                      : ev.aulaAoVivoId ||
+                        Number(ev.valorInscricao ?? 0) > 0
+                        ? "Inscrever-se"
+                        : "Participar"}
             </button>
           )}
         </div>

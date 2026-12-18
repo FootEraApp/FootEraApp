@@ -56,6 +56,7 @@ async function main(): Promise<void> {
                 status: true,
                 motivo: true,
                 eventoId: true,
+                aulaAoVivoId: true,
                 resolvidoEm: true,
               },
             },

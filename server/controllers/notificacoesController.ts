@@ -120,6 +120,10 @@ function categoriaHabilitadaPorPreferencia(
       ? params.toUpperCase()
       : String(params?.tipo ?? "").toUpperCase();
 
+  if (tipo === "EVENTO") {
+    return prefs.notifEventos;
+  }
+
   const tituloNotificacao =
     typeof params === "string"
       ? ""
@@ -289,6 +293,57 @@ export async function enviarPushParaUsuario(params: {
       }
     })
   );
+}
+
+export async function distribuirNotificacaoPersistida(
+  notificacaoId: string,
+) {
+  const notificacao =
+    await prisma.notificacao.findUnique({
+      where: {
+        id: notificacaoId,
+      },
+    });
+
+  if (!notificacao) {
+    return;
+  }
+
+  const ambienteQa =
+    process.env.NODE_ENV === "test" ||
+    process.env.FOOTERA_QA_EVENTOS === "true";
+
+  // Atualiza o sininho também no QA.
+  await Promise.allSettled([
+    recomputeAndEmitBadge(
+      notificacao.usuarioId
+    ),
+  ]);
+
+  // Bloqueia exclusivamente os pushes externos.
+  if (ambienteQa) {
+    return;
+  }
+
+  const payload = {
+    usuarioId: notificacao.usuarioId,
+
+    titulo: notificacao.titulo,
+
+    mensagem: notificacao.mensagem,
+
+    tipo: notificacao.tipo,
+
+    link: notificacao.link,
+
+    notificacaoId: notificacao.id,
+  };
+
+  await Promise.allSettled([
+    enviarPushParaUsuario(payload),
+
+    enviarPushNativoParaUsuario(payload),
+  ]);
 }
 
 export async function criarNotificacaoEEnviarPush(params: {

@@ -1,10 +1,9 @@
-
 import {
   StatusResponsavelAtleta,
   StatusUsuarioPapel,
   TipoUsuario,
 } from "@prisma/client";
-
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { getActiveContext } from "./activeContext.js";
 
@@ -85,4 +84,125 @@ export async function verificarPermissaoResponsavelAtleta({
   }
 
   return vinculo[permissao] === true;
+}
+
+export async function
+listarAtletasAutorizadosParaConvocacao(
+  usuarioId: string,
+
+  db: Prisma.TransactionClient = prisma,
+): Promise<string[]> {
+  const contexto =
+    await getActiveContext(
+      usuarioId,
+      db
+    );
+
+  if (
+    !contexto ||
+    contexto.kind !== "PERSONAL"
+  ) {
+    return [];
+  }
+
+  if (
+    contexto.tipoUsuario === TipoUsuario.Atleta
+  ) {
+    const papel =
+      await db.usuarioPapel.findUnique({
+        where: {
+          usuarioId_papel: {
+            usuarioId,
+            papel: TipoUsuario.Atleta,
+          },
+        },
+
+        select: {
+          status: true,
+        },
+      });
+
+    if (
+      papel?.status !==
+        StatusUsuarioPapel.ATIVO
+    ) {
+      return [];
+    }
+
+    const atleta =
+      await db.atleta.findUnique({
+        where: {
+          usuarioId,
+        },
+
+        select: {
+          id: true,
+        },
+      });
+
+    return atleta
+      ? [atleta.id]
+      : [];
+  }
+
+  if (
+    contexto.tipoUsuario !==
+      TipoUsuario.Responsavel
+  ) {
+    return [];
+  }
+
+  const papel =
+    await db.usuarioPapel.findUnique({
+      where: {
+        usuarioId_papel: {
+          usuarioId,
+
+          papel:
+            TipoUsuario.Responsavel,
+        },
+      },
+
+      select: {
+        status: true,
+      },
+    });
+
+  if (
+    papel?.status !==
+      StatusUsuarioPapel.ATIVO
+  ) {
+    return [];
+  }
+
+  const vinculos =
+    await db.responsavelAtleta.findMany({
+      where: {
+        responsavelUsuarioId:
+          usuarioId,
+
+        status:
+          StatusResponsavelAtleta.ATIVO,
+
+        principal: true,
+
+        revogadoEm: null,
+
+        atleta: {
+          usuario: {
+            deletedAt: null,
+            blockedAt: null,
+            status: "ATIVO",
+          },
+        },
+      },
+
+      select: {
+        atletaId: true,
+      },
+    });
+
+  return vinculos.map(
+    vinculo => vinculo.atletaId
+  );
 }

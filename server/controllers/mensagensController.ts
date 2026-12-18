@@ -1,7 +1,10 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { AuthenticatedRequest } from "../middlewares/auth.js";
-import { getIO } from "../socket.js";
+import {
+  getIO,
+  emitToGrupoAutorizado,
+} from "../socket.js";
 import {
   CHAT_AUDIO_MAX_MS,
   gravarChatAudio,
@@ -1942,9 +1945,17 @@ export const enviarMensagemGrupo = async (req: AuthenticatedRequest, res: Respon
       );
     }
 
-    const io = getIO();
-    if (io) {
-      io.to(`g:${grupoId}`).emit("novaMensagemGrupo", payload);
+    try {
+      await emitToGrupoAutorizado(
+        grupoId,
+        "novaMensagemGrupo",
+        payload,
+      );
+    } catch {
+      console.error(
+        "[mensagens] Falha na entrega realtime do grupo.",
+        { grupoId },
+      );
     }
 
     return res.status(201).json(payload);
@@ -2083,12 +2094,20 @@ export async function deletarMensagem(req: Request, res: Response) {
         }
       }
 
-      if (io) {
-        io.to(
-          `g:${msgGrupo.grupoId}`
-        ).emit(
+      try {
+        await emitToGrupoAutorizado(
+          msgGrupo.grupoId,
           "mensagemDeletada",
-          { id }
+          { id },
+        );
+      } catch (erro) {
+        console.error(
+          "[mensagens] Falha na entrega realtime da exclusão.",
+          {
+            grupoId: msgGrupo.grupoId,
+            mensagemId: id,
+            erro,
+          },
         );
       }
 

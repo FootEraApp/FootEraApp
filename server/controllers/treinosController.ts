@@ -56,6 +56,13 @@ import {
   registrarRealizacaoDiaria,
   executarComBloqueioAtleta,
 } from "../services/limiteDiarioTreinos.service.js";
+import {
+  calcularTempoAtivoMs,
+  calcularDuracaoSegundos,
+  prepararPausa,
+  prepararRetomada,
+} from "../services/tempoAtivoTreino.service.js";
+import { serializarBigInt } from "../utils/serializarBigInt.js";
 
 type Request = ExpressRequest;
 type Response = ExpressResponse;
@@ -4877,7 +4884,9 @@ export async function getTreinosAgendados(
         return dt >= hoje;
       });
     }
-    return res.json(resultado);
+    return res.json(
+      serializarBigInt(resultado)
+    );
   } catch (e) {
     console.error("getTreinosAgendados", e);
     return res.status(500).json({ error: "Erro ao buscar treinos agendados" });
@@ -9938,6 +9947,285 @@ export async function expirarTreinosVencidos(
   }
 }
 
+export async function consultarTempoTreinoAgendado(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const atletaOperacao = await resolverAtletaOperacao(req);
+
+    if (!atletaOperacao) {
+      return res.status(403).json({
+        message: "Você não possui permissão para consultar este treino.",
+      });
+    }
+
+    const treino = await prisma.treinoAgendado.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        atletaId: true,
+        startedAt: true,
+        finishedAt: true,
+        execucaoStatus: true,
+        duracaoSegundos: true,
+        tempoAtivoAcumuladoMs: true,
+        tempoAtivoDesde: true,
+      },
+    });
+
+    if (!treino) {
+      return res.status(404).json({
+        message: "Treino não encontrado.",
+      });
+    }
+
+    if (treino.atletaId !== atletaOperacao.atletaId) {
+      return res.status(403).json({
+        message: "Este treino não pertence ao atleta selecionado.",
+      });
+    }
+
+    const agora = new Date();
+
+    const tempoAtivoMs = calcularTempoAtivoMs(
+      {
+        tempoAtivoAcumuladoMs: treino.tempoAtivoAcumuladoMs,
+        tempoAtivoDesde: treino.tempoAtivoDesde,
+      },
+      agora
+    );
+
+    return res.json({
+      treinoAgendadoId: treino.id,
+      status: treino.execucaoStatus,
+      startedAt: treino.startedAt,
+      finishedAt: treino.finishedAt,
+      pausado:
+        treino.startedAt !== null &&
+        treino.tempoAtivoDesde === null &&
+        treino.finishedAt === null,
+      tempoAtivoMs: Number(tempoAtivoMs),
+      duracaoSegundos:
+        treino.duracaoSegundos ??
+        calcularDuracaoSegundos(
+          {
+            tempoAtivoAcumuladoMs: treino.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde: treino.tempoAtivoDesde,
+          },
+          agora
+        ),
+    });
+
+  } catch (error) {
+    console.error("consultarTempoTreinoAgendado", error);
+
+    return res.status(500).json({
+      message: "Não foi possível consultar o cronômetro.",
+    });
+  }
+}
+
+export async function pausarTreinoAgendado(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const atletaOperacao = await resolverAtletaOperacao(req);
+
+    if (!atletaOperacao) {
+      return res.status(403).json({
+        message: "Você não possui permissão para pausar este treino.",
+      });
+    }
+
+    const resultado = await executarComBloqueioAtleta({
+      atletaId: atletaOperacao.atletaId,
+
+      gravar: async (tx) => {
+        const treino = await tx.treinoAgendado.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            atletaId: true,
+            startedAt: true,
+            finishedAt: true,
+            execucaoStatus: true,
+            tempoAtivoAcumuladoMs: true,
+            tempoAtivoDesde: true,
+          },
+        });
+
+        if (!treino || treino.atletaId !== atletaOperacao.atletaId) {
+          return { erro: "NOT_FOUND" as const };
+        }
+
+        if (
+          treino.execucaoStatus !== TreinoStatus.IN_PROGRESS ||
+          !treino.startedAt ||
+          treino.finishedAt
+        ) {
+          return { erro: "INVALID_STATUS" as const };
+        }
+
+        if (!treino.tempoAtivoDesde) {
+          return {
+            ok: true as const,
+            pausado: true,
+            tempoAtivoMs: Number(treino.tempoAtivoAcumuladoMs),
+          };
+        }
+
+        const agora = new Date();
+
+        const estado = prepararPausa(
+          {
+            tempoAtivoAcumuladoMs: treino.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde: treino.tempoAtivoDesde,
+          },
+          agora
+        );
+
+        await tx.treinoAgendado.update({
+          where: { id },
+          data: {
+            tempoAtivoAcumuladoMs: estado.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde: null,
+          },
+        });
+
+        return {
+          ok: true as const,
+          pausado: true,
+          tempoAtivoMs: Number(estado.tempoAtivoAcumuladoMs),
+        };
+      },
+    });
+
+    if ("erro" in resultado) {
+      return res.status(resultado.erro === "NOT_FOUND" ? 404 : 409).json({
+        message:
+          resultado.erro === "NOT_FOUND"
+            ? "Treino não encontrado ou sem permissão."
+            : "Este treino não está em andamento.",
+      });
+    }
+
+    return res.json(resultado);
+  } catch (error) {
+    console.error("pausarTreinoAgendado", error);
+
+    return res.status(500).json({
+      message: "Não foi possível pausar o treino.",
+    });
+  }
+}
+
+export async function retomarTreinoAgendado(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const atletaOperacao = await resolverAtletaOperacao(req);
+
+    if (!atletaOperacao) {
+      return res.status(403).json({
+        message: "Você não possui permissão para retomar este treino.",
+      });
+    }
+
+    const resultado = await executarComBloqueioAtleta({
+      atletaId: atletaOperacao.atletaId,
+
+      gravar: async (tx) => {
+        const treino = await tx.treinoAgendado.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            atletaId: true,
+            startedAt: true,
+            finishedAt: true,
+            execucaoStatus: true,
+            tempoAtivoAcumuladoMs: true,
+            tempoAtivoDesde: true,
+          },
+        });
+
+        if (!treino || treino.atletaId !== atletaOperacao.atletaId) {
+          return { erro: "NOT_FOUND" as const };
+        }
+
+        if (
+          treino.execucaoStatus !== TreinoStatus.IN_PROGRESS ||
+          !treino.startedAt ||
+          treino.finishedAt
+        ) {
+          return { erro: "INVALID_STATUS" as const };
+        }
+
+        if (treino.tempoAtivoDesde) {
+          return {
+            ok: true as const,
+            pausado: false,
+            tempoAtivoMs: Number(
+              calcularTempoAtivoMs({
+                tempoAtivoAcumuladoMs: treino.tempoAtivoAcumuladoMs,
+                tempoAtivoDesde: treino.tempoAtivoDesde,
+              })
+            ),
+          };
+        }
+
+        const agora = new Date();
+
+        const estado = prepararRetomada(
+          {
+            tempoAtivoAcumuladoMs: treino.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde: treino.tempoAtivoDesde,
+          },
+          agora
+        );
+
+        await tx.treinoAgendado.update({
+          where: { id },
+          data: {
+            tempoAtivoDesde: estado.tempoAtivoDesde,
+          },
+        });
+
+        return {
+          ok: true as const,
+          pausado: false,
+          tempoAtivoMs: Number(estado.tempoAtivoAcumuladoMs),
+        };
+      },
+    });
+
+    if ("erro" in resultado) {
+      return res.status(resultado.erro === "NOT_FOUND" ? 404 : 409).json({
+        message:
+          resultado.erro === "NOT_FOUND"
+            ? "Treino não encontrado ou sem permissão."
+            : "Este treino não pode ser retomado.",
+      });
+    }
+
+    return res.json(resultado);
+  } catch (error) {
+    console.error("retomarTreinoAgendado", error);
+
+    return res.status(500).json({
+      message: "Não foi possível retomar o treino.",
+    });
+  }
+}
+
 export async function iniciarTreinoAgendado(
   req: AuthenticatedRequest,
   res: Response,
@@ -10019,6 +10307,9 @@ export async function iniciarTreinoAgendado(
               status: true,
               execucaoStatus: true,
               startedAt: true,
+              finishedAt: true,
+              tempoAtivoAcumuladoMs: true,
+              tempoAtivoDesde: true,
             },
           });
 
@@ -10038,12 +10329,21 @@ export async function iniciarTreinoAgendado(
 
           const startedAt = atual.startedAt ?? now;
 
+          const tempoAtivoDesde =
+            atual.tempoAtivoDesde ??
+            (
+              atual.startedAt === null
+                ? now
+                : null
+            );
+
           const updated = await tx.treinoAgendado.update({
             where: { id },
             data: {
               startedAt,
               status: TreinoAgendadoStatus.EM_ANDAMENTO,
               execucaoStatus: TreinoStatus.IN_PROGRESS,
+              tempoAtivoDesde,
             },
           });
 
@@ -10083,12 +10383,14 @@ export async function iniciarTreinoAgendado(
       },
     });
 
-    return res.json({
-      ok: true,
-      treino: updated,
-      treinoUsuario,
-      startedAt: treinoUsuario.startedAt,
-    });
+    return res.json(
+      serializarBigInt({
+        ok: true,
+        treino: updated,
+        treinoUsuario,
+        startedAt: treinoUsuario.startedAt,
+      })
+    );
   } catch (e) {
     const limite = respostaErroLimiteDiario(e);
 
@@ -10202,12 +10504,6 @@ export async function finalizarTreinoAgendado(
     }
 
     const finishedAt = new Date();
-    const duracao = Math.max(
-      0,
-      Math.floor(
-        (finishedAt.getTime() - new Date(ag.startedAt).getTime()) / 1000,
-      ),
-    );
 
     const resultadoFinalizacao =
       await executarComLimiteDiarioTreinos({
@@ -10242,6 +10538,28 @@ export async function finalizarTreinoAgendado(
         },
 
         gravar: async (tx) => {
+          const execucaoAtual = await tx.treinoAgendado.findUniqueOrThrow({
+            where: { id },
+            select: {
+              tempoAtivoAcumuladoMs: true,
+              tempoAtivoDesde: true,
+            },
+          });
+
+          const duracao = calcularDuracaoSegundos({
+            tempoAtivoAcumuladoMs:
+              execucaoAtual.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde:
+              execucaoAtual.tempoAtivoDesde,
+          }, finishedAt);
+
+          const tempoFinalMs = calcularTempoAtivoMs({
+            tempoAtivoAcumuladoMs:
+              execucaoAtual.tempoAtivoAcumuladoMs,
+            tempoAtivoDesde:
+              execucaoAtual.tempoAtivoDesde,
+          }, finishedAt);
+
           const pontos = Number(
             ag.treinoProgramado?.pontuacao ?? 0
           );
@@ -10310,6 +10628,8 @@ export async function finalizarTreinoAgendado(
               duracaoSegundos: duracao,
               status: TreinoAgendadoStatus.CONCLUIDO,
               execucaoStatus: TreinoStatus.COMPLETED,
+              tempoAtivoAcumuladoMs: tempoFinalMs,
+              tempoAtivoDesde: null,
             },
           });
 
@@ -10345,6 +10665,7 @@ export async function finalizarTreinoAgendado(
             updated,
             treinoUsuario,
             submissaoFinal,
+            duracao,
             eraPrimeiraAprovacao:
               !existingSub?.aprovado,
           };
@@ -10355,6 +10676,7 @@ export async function finalizarTreinoAgendado(
       updated,
       treinoUsuario,
       submissaoFinal,
+      duracao,
       eraPrimeiraAprovacao,
     } = resultadoFinalizacao;
 
@@ -10400,14 +10722,16 @@ export async function finalizarTreinoAgendado(
       syncAgendaAtleta(ag.atleta.usuarioId, updated.atletaId);
     }
 
-    return res.json({
-      ok: true,
-      treino: updated,
-      treinoUsuario,
-      submissao: submissaoFinal,
-      finishedAt,
-      duracaoSegundos: duracao,
-    });
+    return res.json(
+      serializarBigInt({
+        ok: true,
+        treino: updated,
+        treinoUsuario,
+        submissao: submissaoFinal,
+        finishedAt,
+        duracaoSegundos: duracao,
+      })
+    );
   } catch (e) {
     const limite = respostaErroLimiteDiario(e);
 
@@ -10711,6 +11035,333 @@ export async function deletarExercicioPersonalizado(req: any, res: Response) {
   return res.json({ ok: true });
 }
 
+export async function listarExecucoesEmAndamento(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    if (!req.userId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    const atletaOperacao =
+      await resolverAtletaOperacao(req);
+
+    if (!atletaOperacao) {
+      return res.status(403).json({
+        code: "ATLETA_CONTEXT_REQUIRED",
+        message:
+          "Você não possui permissão para consultar os treinos deste atleta.",
+      });
+    }
+
+    const treinos =
+      await prisma.treinoAgendado.findMany({
+        where: {
+          atletaId: atletaOperacao.atletaId,
+
+          execucaoStatus:
+            TreinoStatus.IN_PROGRESS,
+
+          finishedAt: null,
+
+          startedAt: {
+            not: null,
+          },
+        },
+
+        orderBy: {
+          startedAt: "desc",
+        },
+
+        select: {
+          id: true,
+          titulo: true,
+          treinoProgramadoId: true,
+
+          metodologiaOrigemId: true,
+          metodologiaEstruturaId: true,
+          metodologiaItemId: true,
+          metodologiaOrigemTipo: true,
+
+          execucaoStatus: true,
+          startedAt: true,
+          finishedAt: true,
+
+          tempoAtivoAcumuladoMs: true,
+          tempoAtivoDesde: true,
+        },
+      });
+
+    const agora = new Date();
+
+    const items = treinos.map((treino) => {
+      const tempoAtivoMs =
+        calcularTempoAtivoMs(
+          {
+            tempoAtivoAcumuladoMs:
+              treino.tempoAtivoAcumuladoMs,
+
+            tempoAtivoDesde:
+              treino.tempoAtivoDesde,
+          },
+          agora
+        );
+
+      return {
+        id: treino.id,
+        titulo: treino.titulo,
+
+        treinoProgramadoId:
+          treino.treinoProgramadoId,
+
+        metodologiaOrigemId:
+          treino.metodologiaOrigemId,
+
+        metodologiaEstruturaId:
+          treino.metodologiaEstruturaId,
+
+        metodologiaItemId:
+          treino.metodologiaItemId,
+
+        metodologiaOrigemTipo:
+          treino.metodologiaOrigemTipo,
+
+        execucaoStatus:
+          treino.execucaoStatus,
+
+        startedAt:
+          treino.startedAt,
+
+        finishedAt:
+          treino.finishedAt,
+
+        tempoAtivoMs:
+          Number(tempoAtivoMs),
+
+        pausado:
+          treino.tempoAtivoDesde === null,
+      };
+    });
+
+    return res.status(200).json({
+      items,
+      total: items.length,
+    });
+  } catch (error) {
+    console.error(
+      "listarExecucoesEmAndamento:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível consultar os treinos em andamento.",
+    });
+  }
+}
+
+export async function consultarExecucaoMetodologia(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const usuarioId = req.userId;
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    const treinoProgramadoId = String(
+      req.params.id || ""
+    ).trim();
+
+    const metodologiaId = String(
+      req.query.metodologiaId || ""
+    ).trim();
+
+    const estruturaId = String(
+      req.query.estruturaId || ""
+    ).trim();
+
+    const metodologiaItemId = String(
+      req.query.metodologiaItemId || ""
+    ).trim();
+
+    const origemTipo = String(
+      req.query.origemTipo || ""
+    ).trim();
+
+    if (
+      !treinoProgramadoId ||
+      !metodologiaId ||
+      !estruturaId ||
+      !metodologiaItemId
+    ) {
+      return res.status(400).json({
+        code: "METODOLOGIA_CONTEXT_REQUIRED",
+        message:
+          "Não foi possível identificar o treino da metodologia.",
+      });
+    }
+
+    const contextoAtual =
+      await getActiveContext(usuarioId);
+
+    const atleta = await prisma.atleta.findUnique({
+      where: { usuarioId },
+      select: { id: true },
+    });
+
+    const executandoComoAtleta =
+      contextoAtual?.kind === "PERSONAL" &&
+      contextoAtual.tipoUsuario === TipoUsuario.Atleta;
+
+    if (
+      executandoComoAtleta &&
+      !atleta?.id
+    ) {
+      return res.status(403).json({
+        code: "ATLETA_ACCESS_DENIED",
+        message:
+          "O perfil de atleta ativo não foi encontrado.",
+      });
+    }
+
+    const vinculosUsuario = executandoComoAtleta
+      ? []
+      : await prisma.treinoUsuario.findMany({
+          where: {
+            usuarioId,
+          },
+
+          select: {
+            treinoId: true,
+          },
+        });
+
+    const idsTreinosUsuario = vinculosUsuario.map(
+      (vinculo) => vinculo.treinoId
+    );
+
+    const execucao =
+      await prisma.treinoAgendado.findFirst({
+        where: {
+          treinoProgramadoId,
+          finishedAt: null,
+
+          metodologiaOrigemId:
+            metodologiaId,
+
+          metodologiaEstruturaId:
+            estruturaId,
+
+          metodologiaItemId,
+
+          ...(origemTipo
+            ? {
+                metodologiaOrigemTipo:
+                  origemTipo,
+              }
+            : {}),
+
+          ...(executandoComoAtleta
+            ? {
+                atletaId: atleta!.id,
+              }
+            : {
+                id: {
+                  in: idsTreinosUsuario,
+                },
+              }),
+
+          status: {
+            in: [
+              TreinoAgendadoStatus.AGENDADO,
+              TreinoAgendadoStatus.EM_ANDAMENTO,
+            ],
+          },
+
+          execucaoStatus: {
+            in: [
+              TreinoStatus.PENDING,
+              TreinoStatus.IN_PROGRESS,
+            ],
+          },
+        },
+
+        orderBy: {
+          startedAt: "desc",
+        },
+
+        select: {
+          id: true,
+          status: true,
+          execucaoStatus: true,
+          startedAt: true,
+          finishedAt: true,
+          tempoAtivoAcumuladoMs: true,
+          tempoAtivoDesde: true,
+        },
+      });
+
+    if (!execucao) {
+      return res.json({
+        encontrada: false,
+        treinoAgendadoId: null,
+        status: "PENDING",
+        tempoAtivoMs: 0,
+        pausado: true,
+      });
+    }
+
+    const tempoAtivoMs =
+      calcularTempoAtivoMs({
+        tempoAtivoAcumuladoMs:
+          execucao.tempoAtivoAcumuladoMs,
+
+        tempoAtivoDesde:
+          execucao.tempoAtivoDesde,
+      });
+
+    return res.json({
+      encontrada: true,
+
+      treinoAgendadoId:
+        execucao.id,
+
+      status:
+        execucao.execucaoStatus,
+
+      startedAt:
+        execucao.startedAt,
+
+      finishedAt:
+        execucao.finishedAt,
+
+      tempoAtivoMs:
+        Number(tempoAtivoMs),
+
+      pausado:
+        execucao.tempoAtivoDesde === null,
+    });
+  } catch (error) {
+    console.error(
+      "consultarExecucaoMetodologia",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível consultar o treino da metodologia.",
+    });
+  }
+}
+
 export async function iniciarTreinoViaMetodologia(
   req: AuthenticatedRequest,
   res: Response,
@@ -10722,6 +11373,19 @@ export async function iniciarTreinoViaMetodologia(
     }
 
     const treinoProgramadoId = String(req.params.id || "").trim();
+
+    const {
+      metodologiaId,
+      estruturaId,
+      metodologiaItemId,
+      origemTipo,
+    } = req.body as {
+      metodologiaId?: string;
+      estruturaId?: string;
+      metodologiaItemId?: string;
+      origemTipo?: string;
+    };
+
     if (!treinoProgramadoId) {
       return res
         .status(400)
@@ -10820,6 +11484,24 @@ export async function iniciarTreinoViaMetodologia(
           orderBy: { startedAt: "desc" },
         });
 
+      if (
+        agendado &&
+        (
+          agendado.metodologiaOrigemId !==
+            (metodologiaId || null) ||
+
+          agendado.metodologiaEstruturaId !==
+            (estruturaId || null) ||
+
+          agendado.metodologiaItemId !==
+            (metodologiaItemId || null)
+        )
+      ) {
+        throw new Error(
+          "TREINO_METODOLOGIA_ORIGEM_DIFERENTE"
+        );
+      }
+
       if (!agendado) {
         const dataExpiracao = new Date(
           now.getTime() + 3 * 86400000
@@ -10840,6 +11522,15 @@ export async function iniciarTreinoViaMetodologia(
               dataExpiracao,
               status:
                 TreinoAgendadoStatus.AGENDADO,
+              metodologiaOrigemId:
+                metodologiaId || null,
+              metodologiaEstruturaId:
+                estruturaId || null,
+              metodologiaItemId:
+                metodologiaItemId || null,
+              metodologiaOrigemTipo:
+                origemTipo || null,
+
             },
           });
       }
@@ -10854,6 +11545,14 @@ export async function iniciarTreinoViaMetodologia(
       }
 
       const startedAt = agendado.startedAt ?? now;
+
+      const tempoAtivoDesde =
+        agendado.tempoAtivoDesde ??
+        (
+          agendado.startedAt === null
+            ? now
+            : null
+        );
 
       const treinoUsuario =
         await tx.treinoUsuario.upsert({
@@ -10885,6 +11584,7 @@ export async function iniciarTreinoViaMetodologia(
             execucaoStatus:
               TreinoStatus.IN_PROGRESS,
             startedAt,
+            tempoAtivoDesde,
           },
         });
 
@@ -10901,20 +11601,33 @@ export async function iniciarTreinoViaMetodologia(
         })
       : await prisma.$transaction(executarInicio);
 
-    return res.json({
-      ok: true,
-      treinoAgendadoId:
-        resultado.treinoAtualizado.id,
-      treino: resultado.treinoAtualizado,
-      treinoUsuario: resultado.treinoUsuario,
-      startedAt:
-        resultado.treinoUsuario.startedAt,
-    });
+    return res.json(
+      serializarBigInt({
+        ok: true,
+        treinoAgendadoId:
+          resultado.treinoAtualizado.id,
+        treino: resultado.treinoAtualizado,
+        treinoUsuario: resultado.treinoUsuario,
+        startedAt:
+          resultado.treinoUsuario.startedAt,
+      })
+    );
   } catch (e: any) {
     const limite = respostaErroLimiteDiario(e);
 
     if (limite) {
       return res.status(403).json(limite);
+    }
+
+    if (
+      e?.message ===
+      "TREINO_METODOLOGIA_ORIGEM_DIFERENTE"
+    ) {
+      return res.status(409).json({
+        code: "TRAINING_ORIGIN_CONFLICT",
+        message:
+          "Já existe uma execução deste treino vinculada a outro contexto. Não foi possível iniciar uma nova execução.",
+      });
     }
 
     if (e?.message === "TREINO_JA_CONCLUIDO") {
@@ -11341,5 +12054,274 @@ export async function removerFavoritoTreino(
     });
   } catch (e: any) {
     return sendError(res, e, "Erro ao remover favorito de treino.");
+  }
+}
+
+async function verificarAcessoProgressoTreino(
+  req: AuthenticatedRequest,
+  treinoAgendadoId: string
+) {
+  const usuarioId = getUserId(req);
+
+  if (!usuarioId) {
+    return {
+      autorizado: false as const,
+      status: 401,
+      message: "Usuário não autenticado.",
+    };
+  }
+
+  const treino = await prisma.treinoAgendado.findUnique({
+    where: {
+      id: treinoAgendadoId,
+    },
+    select: {
+      id: true,
+      atletaId: true,
+      treinoProgramadoId: true,
+      finishedAt: true,
+      execucaoStatus: true,
+    },
+  });
+
+  if (!treino) {
+    return {
+      autorizado: false as const,
+      status: 404,
+      message: "Treino não encontrado.",
+    };
+  }
+
+  const atletaOperacao =
+    await resolverAtletaOperacao(req);
+
+  const acessoComoAtleta =
+    !!atletaOperacao &&
+    !!treino.atletaId &&
+    treino.atletaId === atletaOperacao.atletaId;
+
+  const vinculoUsuario =
+    await prisma.treinoUsuario.findFirst({
+      where: {
+        treinoId: treinoAgendadoId,
+        usuarioId,
+      },
+      select: {
+        treinoId: true,
+      },
+    });
+
+  if (!acessoComoAtleta && !vinculoUsuario) {
+    return {
+      autorizado: false as const,
+      status: 403,
+      message:
+        "Você não possui permissão para acessar o progresso deste treino.",
+    };
+  }
+
+  return {
+    autorizado: true as const,
+    treino,
+  };
+}
+
+export async function consultarProgressoExerciciosTreino(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const treinoAgendadoId = String(
+      req.params.id || ""
+    ).trim();
+
+    if (!treinoAgendadoId) {
+      return res.status(400).json({
+        message: "ID do treino é obrigatório.",
+      });
+    }
+
+    const acesso = await verificarAcessoProgressoTreino(
+      req,
+      treinoAgendadoId
+    );
+
+    if (!acesso.autorizado) {
+      return res.status(acesso.status).json({
+        message: acesso.message,
+      });
+    }
+
+    const progresso =
+      await prisma.treinoAgendadoExercicioProgresso.findMany({
+        where: {
+          treinoAgendadoId,
+        },
+        select: {
+          exercicioChave: true,
+          concluido: true,
+          concluidoEm: true,
+          atualizadoEm: true,
+        },
+        orderBy: {
+          criadoEm: "asc",
+        },
+      });
+
+    const checklist: Record<string, boolean> = {};
+
+    for (const item of progresso) {
+      checklist[item.exercicioChave] = item.concluido;
+    }
+
+    return res.json({
+      ok: true,
+      treinoAgendadoId,
+      checklist,
+      progresso,
+    });
+  } catch (error) {
+    console.error(
+      "consultarProgressoExerciciosTreino:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível consultar o progresso dos exercícios.",
+    });
+  }
+}
+
+export async function atualizarProgressoExercicioTreino(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const treinoAgendadoId = String(
+      req.params.id || ""
+    ).trim();
+
+    const exercicioChave = String(
+      req.body?.exercicioChave || ""
+    ).trim();
+
+    const concluido = req.body?.concluido;
+
+    if (!treinoAgendadoId || !exercicioChave) {
+      return res.status(400).json({
+        message:
+          "Treino e exercício são obrigatórios.",
+      });
+    }
+
+    if (typeof concluido !== "boolean") {
+      return res.status(400).json({
+        message:
+          "O campo concluido deve ser true ou false.",
+      });
+    }
+
+    const acesso = await verificarAcessoProgressoTreino(
+      req,
+      treinoAgendadoId
+    );
+
+    if (!acesso.autorizado) {
+      return res.status(acesso.status).json({
+        message: acesso.message,
+      });
+    }
+
+    const treino = acesso.treino;
+
+    if (!treino.treinoProgramadoId) {
+      return res.status(409).json({
+        message:
+          "Este treino não possui um treino programado associado.",
+      });
+    }
+
+    if (
+      treino.finishedAt ||
+      treino.execucaoStatus === TreinoStatus.COMPLETED
+    ) {
+      return res.status(409).json({
+        message:
+          "Não é possível alterar exercícios de um treino finalizado.",
+      });
+    }
+
+    console.log("[PROGRESSO_EXERCICIO]", {
+      treinoAgendadoId,
+      treinoProgramadoId:
+        treino.treinoProgramadoId,
+      exercicioChave,
+      concluido,
+    });
+
+    const exercicio =
+      await prisma.treinoProgramadoExercicio.findFirst({
+        where: {
+          id: exercicioChave,
+          treinoProgramadoId:
+            treino.treinoProgramadoId,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (!exercicio) {
+      return res.status(404).json({
+        message:
+          "Este exercício não pertence ao treino informado.",
+      });
+    }
+
+    const agora = new Date();
+
+    const progresso =
+      await prisma.treinoAgendadoExercicioProgresso.upsert({
+        where: {
+          treinoAgendadoId_exercicioChave: {
+            treinoAgendadoId,
+            exercicioChave,
+          },
+        },
+        create: {
+          treinoAgendadoId,
+          exercicioChave,
+          concluido,
+          concluidoEm: concluido ? agora : null,
+        },
+        update: {
+          concluido,
+          concluidoEm: concluido ? agora : null,
+        },
+        select: {
+          id: true,
+          treinoAgendadoId: true,
+          exercicioChave: true,
+          concluido: true,
+          concluidoEm: true,
+          atualizadoEm: true,
+        },
+      });
+
+    return res.json({
+      ok: true,
+      progresso,
+    });
+  } catch (error) {
+    console.error(
+      "atualizarProgressoExercicioTreino:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível atualizar o progresso do exercício.",
+    });
   }
 }

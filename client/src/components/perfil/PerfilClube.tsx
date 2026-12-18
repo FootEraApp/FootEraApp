@@ -1,5 +1,9 @@
 import { toast } from "@/lib/toast";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+  useContext,
+} from "react";
 import type { ReactNode } from "react";
 import axios from "axios";
 import Storage from "../../utils/storage.js";
@@ -21,6 +25,16 @@ import TurmasManager from "../turmas/TurmasManager.js";
 import DashboardOrganizacao from "../dashboard/DashboardOrganizacao.js";
 import ProfilePostsSection from "./ProfilePostsSection.js";
 import ProfileReplaysSection from "./ProfileReplaysSection.js";
+import EventoPerfilCard from "../eventos/EventoPerfilCard.js";
+import {
+  type EventoPerfilItem,
+  unificarEventosPerfil,
+  filtrarProximosEventosPerfil,
+} from "../../utils/eventosPerfil.js";
+import MeusPapeisCard from "../context/MeusPapeisCard.js";
+import {
+  UserContext,
+} from "../../context/UserContext.js";
 
 const AVATAR_FALLBACK = `${APP.FRONTEND_BASE_URL}/assets/usuarios/footera-logo-fundo-verde.png`;
 
@@ -116,21 +130,7 @@ type Turma = {
   alunosCount?: number;
 };
 
-type EventoPreview = {
-  id: string;
-  titulo: string;
-  tipo?: string | null;
-  status?: string | null;
-  dataEvento: string;
-  cidade?: string | null;
-  estado?: string | null;
-  descricao?: string | null;
-  origem?: "EVENTO_CLUBE" | "AULA_AO_VIVO_CLUBE";
-  thumbUrl?: string | null;
-  totalParticipantes?: number | null;
-  criadorLabel?: string | null;
-  convidadosLabel?: string | null;
-};
+type EventoPreview = EventoPerfilItem;
 
 type AtividadeRecenteTipo =
   | "Treino"
@@ -234,11 +234,46 @@ export default function PerfilClube({
 }) {
   const token = Storage.token;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const authContext =
+  useContext(UserContext);
   const isOwn = !idDaUrl || idDaUrl === Storage.usuarioId;
   const canEdit = isOwn;
   const targetId = isOwn ? "me" : (idDaUrl as string);
 
   const [data, setData] = useState<PayloadClube | null>(null);
+  const activeContext =
+    authContext?.activeContext;
+
+  const contextoClubeCorreto =
+    Boolean(data?.clube?.id) &&
+
+    activeContext?.kind === "ORGANIZATION" &&
+
+    String(
+      activeContext.organizationType ?? ""
+    ).toUpperCase() === "CLUBE" &&
+
+    String(
+      activeContext.legacyOrganizationId ?? ""
+    ) === String(data?.clube?.id);
+
+  const podeCriarEventoNoPerfil =
+    isOwn &&
+    contextoClubeCorreto &&
+    !authContext?.contextsLoading &&
+    !authContext?.permissionsLoading &&
+
+    (
+      authContext?.can("CRIAR_EVENTO") === true ||
+      authContext?.can("CRIAR_AULA_AO_VIVO") === true
+    );
+
+  const podeGerenciarEventosNoPerfil =
+    isOwn &&
+    contextoClubeCorreto &&
+    !authContext?.contextsLoading &&
+    !authContext?.permissionsLoading;
+
   const [loading, setLoading] = useState(true);
   const [aba, setAba] = useState<AbaTopo>("perfil");
   const [subAba, setSubAba] = useState<SubAbaAtletas>("vinculados");
@@ -1004,113 +1039,27 @@ export default function PerfilClube({
                   )
                 ? payload.data
                 : [];
+      const organizador =
+        data?.clube?.nome ||
+        data?.usuario?.nome ||
+        null;
 
-      const eventosDoClube:
-        EventoPreview[] =
+      const eventosDoClube =
         extrairEventos(
           eventosClubeResp
-        ).map((ev: any) => ({
-          id: String(ev.id),
+        ).map((evento: any) => ({
+          ...evento,
 
-          titulo: String(
-            ev.titulo ??
-              ev.nome ??
-              "Evento"
-          ),
-
-          tipo:
-            ev.tipoLabel ??
-            ev.tipo ??
-            null,
-
-          status:
-            ev.status ??
-            null,
-
-          dataEvento:
-            String(
-              ev.dataEvento ??
-                ev.data ??
-                ev.inicio ??
-                ""
-            ),
-
-          cidade:
-            ev.cidade ??
-            null,
-
-          estado:
-            ev.estado ??
-            null,
-
-          descricao:
-            ev.descricao ??
-            null,
-
-          origem:
-            "EVENTO_CLUBE",
-
-          criadorLabel:
-            data?.clube?.nome ||
-            data?.usuario?.nome ||
-            null,
-
-          convidadosLabel:
-            null,
+          criadorLabel: organizador,
         }));
 
-      const aulasAoVivoDoClube:
-        EventoPreview[] =
+      const aulasAoVivoDoClube =
         extrairEventos(
           aulasAoVivoResp
         ).map((aula: any) => ({
-          id:
-            String(aula.id),
+          ...aula,
 
-          titulo:
-            String(
-              aula.titulo ??
-                "Aula ao vivo"
-            ),
-
-          tipo:
-            "Aula ao vivo",
-
-          status:
-            aula.status ??
-            null,
-
-          dataEvento:
-            String(
-              aula.dataInicio ??
-                ""
-            ),
-
-          cidade:
-            null,
-
-          estado:
-            null,
-
-          descricao:
-            aula.descricao ??
-            null,
-
-          origem:
-            "AULA_AO_VIVO_CLUBE",
-
-          thumbUrl:
-            aula.thumbUrl ??
-            null,
-
-          totalParticipantes:
-            aula.totalParticipantes ??
-            null,
-
-          criadorLabel:
-            data?.clube?.nome ||
-            data?.usuario?.nome ||
-            null,
+          criadorLabel: organizador,
 
           convidadosLabel:
             getConvidadosLabelFromAula(
@@ -1118,61 +1067,13 @@ export default function PerfilClube({
             ),
         }));
 
-      const hojeBR =
-        getDiaBR(
-          new Date().toISOString()
-        );
-
       const todos =
-        [
-          ...eventosDoClube,
-          ...aulasAoVivoDoClube,
-        ]
-          .filter((evento) => {
-            const status =
-              String(
-                evento.status || ""
-              ).toUpperCase();
-
-            if (
-              status ===
-              "AO_VIVO"
-            ) {
-              return true;
-            }
-
-            if (
-              [
-                "FINALIZADA",
-                "FINALIZADO",
-                "ENCERRADA",
-                "ENCERRADO",
-                "CANCELADA",
-                "CANCELADO",
-              ].includes(status)
-            ) {
-              return false;
-            }
-
-            const diaEventoBR =
-              getDiaBR(
-                evento.dataEvento
-              );
-
-            return Boolean(
-              diaEventoBR &&
-                diaEventoBR >= hojeBR
-            );
-          })
-          .sort(
-            (a, b) =>
-              new Date(
-                a.dataEvento || 0
-              ).getTime() -
-              new Date(
-                b.dataEvento || 0
-              ).getTime()
-          );
+        filtrarProximosEventosPerfil(
+          unificarEventosPerfil(
+            eventosDoClube,
+            aulasAoVivoDoClube
+          )
+        );
 
       setEventosPreview(todos);
       setEventosCount(
@@ -1396,7 +1297,6 @@ export default function PerfilClube({
       value: typeof conquistasCount === "number" ? conquistasCount : 0,
     },
   ];
-  const clubeIdStr = data.clube.id;
 
   const eventosVisiveis = mostrarTodosEventos
     ? eventosPreview
@@ -1416,6 +1316,7 @@ export default function PerfilClube({
         isVerified={(data as any)?.perfilVerificado}
         isPro={(data as any)?.isPro}
         hasCreator={hasCreator}
+        creatorOrganizacaoId={data.clube.organizacaoId ?? null}
         creatorUsuarioId={
           creatorUsuarioId
         }
@@ -1466,6 +1367,11 @@ export default function PerfilClube({
 
       {aba === "perfil" && (
         <section className="mt-4 px-3 sm:px-4 grid gap-4">
+
+          {isOwn && (
+            <MeusPapeisCard />
+          )}
+
           <div className="bg-white/70 rounded-xl p-4 shadow-sm">
             <h3 className="font-semibold text-green-900 mb-2">
               Informações do Clube
@@ -1843,9 +1749,9 @@ export default function PerfilClube({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="font-semibold text-green-900">Eventos</h3>
 
-                {isOwn ? (
+                {podeGerenciarEventosNoPerfil ? (
                   <Link
-                    href={`/eventos/clubes/${clubeIdStr}`}
+                    href="/eventos/minhas-lives"
                     className="text-sm px-3 py-1 rounded-lg bg-green-100 text-green-900"
                   >
                     Ver todos os eventos
@@ -1876,83 +1782,16 @@ export default function PerfilClube({
                   <div className="text-sm text-red-600">{eventosErro}</div>
                 ) : eventosVisiveis.length > 0 ? (
                   <div className="grid gap-2">
-                    {eventosVisiveis.map((ev) => {
-                      const when = ev.dataEvento
-                        ? new Date(ev.dataEvento).toLocaleString("pt-BR", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "Data não informada";
-
-                      const where = [ev.cidade, ev.estado]
-                        .filter(Boolean)
-                        .join(" - ");
-
-                      const tipoLabel =
-                        ev.tipo ||
-                        "Evento";
-
-                      const href =
-                        ev.origem ===
-                        "AULA_AO_VIVO_CLUBE"
-                          ? `/learning/live?aulaId=${encodeURIComponent(
-                              ev.id
-                            )}`
-                          : `/eventos/${ev.id}`;
-
-                      return (
-                        <Link
-                          key={`${ev.origem || "EVENTO"}:${ev.id}`}
-                          href={href}
-                          className="block rounded-xl border border-green-100 bg-white/70 p-3 hover:bg-white"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-green-900 truncate">
-                                {ev.titulo}
-                              </div>
-
-                              <div className="text-xs text-green-900/70">
-                                {[tipoLabel, when, where]
-                                  .filter(Boolean)
-                                  .join(" • ")}
-                              </div>
-
-                              {ev.criadorLabel ? (
-                                <div className="mt-1 text-xs text-green-900/80">
-                                  <b>Criador:</b> {ev.criadorLabel}
-                                </div>
-                              ) : null}
-
-                              {ev.convidadosLabel ? (
-                                <div className="mt-1 text-xs text-green-900/80">
-                                  <b>Convidados:</b> {ev.convidadosLabel}
-                                </div>
-                              ) : null}
-
-                              {ev.descricao?.trim() ? (
-                                <div className="text-xs text-green-900/80 mt-2 line-clamp-2">
-                                  {ev.descricao}
-                                </div>
-                              ) : null}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              {ev.status ? (
-                                <span className="text-[11px] px-2 py-1 rounded-full bg-green-50 text-green-900 border border-green-100">
-                                  {String(ev.status).toUpperCase()}
-                                </span>
-                              ) : null}
-
-                              <ChevronRight className="w-4 h-4 text-green-800" />
-                            </div>
-                          </div>
-                        </Link>
-                      );
-                    })}
+                    {eventosVisiveis.map(evento => (
+                      <EventoPerfilCard
+                        key={
+                          evento.eventoId
+                            ? `evento:${evento.eventoId}`
+                            : `aula:${evento.aulaAoVivoId}`
+                        }
+                        evento={evento}
+                      />
+                    ))}
                   </div>
                 ) : (
                   <div className="text-sm text-green-900/70">
@@ -1961,10 +1800,10 @@ export default function PerfilClube({
                 )}
               </div>
 
-              {isOwn && (
+              {podeCriarEventoNoPerfil && (
                 <div className="mt-4">
                   <Link
-                    href={`/eventos/clubes/${clubeIdStr}/novo`}
+                    href="/eventos/novo"
                     className="inline-flex items-center gap-2 rounded-lg bg-green-600 text-white font-semibold px-4 py-2 hover:bg-green-700"
                   >
                     <PlusCircle className="w-4 h-4" />
@@ -1979,6 +1818,9 @@ export default function PerfilClube({
               <ProfileReplaysSection
                 contextoKind="ORGANIZATION"
                 contextoTipo="CLUBE"
+                contextoOrganizacaoId={
+                  data?.clube?.organizacaoId ?? null
+                }
                 contextoLegacyOrganizationId={clubeId}
               />
             </div>
@@ -2527,7 +2369,7 @@ export default function PerfilClube({
               <EmptyState text="Nenhuma conquista registrada ainda." />
             )}
           </SectionCard>
-          
+
           <SectionCard
             title="Certificados emitidos"
             right={

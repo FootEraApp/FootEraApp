@@ -25,6 +25,10 @@ import {
 import {
   validarWebhookMercadoPago,
 } from "../middlewares/validarWebhookMercadoPago.js";
+import {
+  solicitarCancelamentoInscricao,
+  listarMeusCancelamentosInscricao,
+} from "../controllers/billingCancelamentoInscricaoController.js";
 
 const router = Router();
 
@@ -57,6 +61,16 @@ router.get(
 );
 
 router.use(authenticateToken);
+
+router.get(
+  "/cancelamentos-inscricao",
+  listarMeusCancelamentosInscricao
+);
+
+router.post(
+  "/cancelamentos-inscricao/:pagamentoId",
+  solicitarCancelamentoInscricao
+);
 
 router.get(
   "/aniversario",

@@ -1,20 +1,20 @@
-
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 
 const serverRoot = process.cwd();
 const projectRoot = path.resolve(serverRoot, "..");
 
-const zipPath = path.join(
-  projectRoot,
-  "footera-server-release.zip"
+const zipPath = path.resolve(
+  process.env.FOOTERA_RELEASE_ZIP_PATH?.trim() ||
+    path.join(
+      projectRoot,
+      "footera-server-release.zip"
+    )
 );
 
-const tempDir = path.join(
-  projectRoot,
-  ".zip-check-temp"
-);
+let tempDir;
 
 function fail(message) {
   console.error(`❌ ${message}`);
@@ -127,6 +127,18 @@ function encontrarArquivosSensiveis(
     }
 
     if (entrada.isDirectory()) {
+      const nomeDiretorio =
+        entrada.name.toLowerCase();
+
+      if (
+        nomeDiretorio === "uploads" ||
+        nomeDiretorio === "backups"
+      ) {
+        encontrados.push(caminhoRelativo);
+
+        continue;
+      }
+
       encontrados.push(
         ...encontrarArquivosSensiveis(
           caminhoCompleto,
@@ -145,7 +157,9 @@ function encontrarArquivosSensiveis(
       nome.endsWith(".pem") ||
       nome.endsWith(".key") ||
       nome.endsWith(".p12") ||
-      nome.endsWith(".pfx");
+      nome.endsWith(".pfx") ||
+      nome.endsWith(".dump") ||
+      nome.endsWith(".backup");
 
     if (sensivel) {
       encontrados.push(caminhoRelativo);
@@ -236,6 +250,89 @@ function validarArquivosDoChat() {
   );
 }
 
+function validarArquivosGrupo3() {
+  console.log(
+    "\n===== EVENTOS, LIVES E REPLAYS - GRUPO 3 ====="
+  );
+
+  const arquivos = [
+    "dist/controllers/aulasAoVivoController.js",
+    "dist/controllers/learningEventosController.js",
+    "dist/controllers/eventosController.js",
+    "dist/controllers/eventosContextoController.js",
+
+    "dist/services/transacaoAutorizacaoService.js",
+
+    "dist/controllers/eventoConvocacaoController.js",
+    "dist/controllers/eventoDesinscricaoController.js",
+
+    "dist/controllers/billingController.js",
+    "dist/controllers/billingCancelamentoInscricaoController.js",
+    "dist/controllers/adminBillingPendenciasController.js",
+
+    "dist/routes/adminBilling.js",
+    "dist/routes/billing.js",
+
+    "dist/services/billingCancelamentoInscricaoBaseService.js",
+    "dist/services/billingCancelamentoInscricaoService.js",
+    "dist/services/billingCancelamentoInscricaoExecucaoService.js",
+    "dist/services/billingCancelamentoInscricaoFinalizacaoQaService.js",
+
+    "dist/services/billingCreatorVendaRecursoService.js",
+    "dist/services/billingEstornoAdministrativoService.js",
+    "dist/services/billingEstornoOperacionalService.js",
+
+    "dist/services/eventoNotificacaoAlteracaoService.js",
+    "dist/services/liveConvidadosService.js",
+    "dist/services/notificationScheduler.js",
+
+    "dist/services/liveTransmissaoSessaoService.js",
+    "dist/services/liveTransmissaoScheduler.js",
+
+    "dist/services/liveIvsProvisionamentoService.js",
+    "dist/services/liveIvsProvisionamentoWorker.js",
+    "dist/services/liveIvsReconciliacaoService.js",
+    "dist/services/ivsRevogacaoService.js",
+
+    "dist/services/livePlaybackTokenService.js",
+    "dist/services/livePlaybackSessaoService.js",
+    "dist/services/livePlaybackRevogacaoService.js",
+    "dist/services/livePlaybackWorker.js",
+    "dist/services/livePlaybackScheduler.js",
+
+    "dist/services/liveReplayPartesService.js",
+    "dist/services/liveReplayHlsService.js",
+    "dist/services/liveReplayStorageService.js",
+    "dist/services/liveReplayDescobertaService.js",
+    "dist/services/liveReplayHistoricoService.js",
+
+    "prisma/migrations/20261124190000_evento_aula_ao_vivo_clube_escolinha/migration.sql",
+    "prisma/migrations/20261126_add_arquivamento_eventos_lives/migration.sql",
+    "prisma/migrations/20261130121144_add_vagas_link_live_avulsa/migration.sql",
+
+    "prisma/migrations/20261204211500_add_billing_cancelamento_recurso/migration.sql",
+    "prisma/migrations/20261207143500_add_billing_cancelamento_tentativa/migration.sql",
+    "prisma/migrations/20261207180000_generalizar_billing_pendencia_recurso/migration.sql",
+
+    "prisma/migrations/20261214170000_grupo3_live_transmissao/migration.sql",
+    "prisma/migrations/20261214170100_grupo3_ivs_provisionamento/migration.sql",
+    "prisma/migrations/20261214170200_grupo3_playback_replay/migration.sql",
+
+    "prisma/migrations/20261215180000_add_billing_cancelamento_inscricao/migration.sql",
+    "prisma/migrations/20261216100000_grupo3_creator_vendas_eventos_lives/migration.sql",
+    "prisma/migrations/20261216110000_grupo3_resposta_convites_live/migration.sql",
+    "prisma/migrations/20261217094814_add_cancelamento_inscricao_tentativa/migration.sql",
+  ];
+
+  for (const arquivo of arquivos) {
+    verificarArquivo(arquivo);
+  }
+
+  ok(
+    "Componentes essenciais do Grupo 3 presentes no ZIP."
+  );
+}
+
 function validarDependencias() {
   console.log(
     "\n===== DEPENDÊNCIAS DE PRODUÇÃO ====="
@@ -246,10 +343,13 @@ function validarDependencias() {
 
   const dependencias = [
     "@aws-sdk/client-s3",
+    "@aws-sdk/client-ivs",
+    "@aws-sdk/s3-request-presigner",
     "ffmpeg-static",
     "ffprobe-static",
     "multer",
     "@prisma/client",
+    "prisma",
   ];
 
   for (const dependencia of dependencias) {
@@ -378,6 +478,12 @@ function validarMigrations() {
   );
 
   verificarConteudoIdentico(
+    path.join(origem, "migration_lock.toml"),
+    path.join(destino, "migration_lock.toml"),
+    "Prisma migration_lock.toml"
+  );
+
+  verificarConteudoIdentico(
     path.join(
       serverRoot,
       "prisma",
@@ -403,9 +509,18 @@ function validarArquivosProibidos() {
     ".env.development",
     "node_modules",
     "uploads",
+    "public/uploads",
+    "server/uploads",
+    "dist/uploads",
+    "backups",
+    "public/backups",
+    "dist/backups",
     ".footera-chat-audio-local",
     "client",
     "tests",
+    "dist/scripts",
+    "replay-grupo3-qa.html",
+    "replay-grupo3-qa.tsx",
     "playwright-report",
     "test-results",
     ".auth",
@@ -517,6 +632,7 @@ function validarPacote() {
   );
 
   validarArquivosDoChat();
+  validarArquivosGrupo3();
   validarDependencias();
   validarNginx();
   validarMigrations();
@@ -525,9 +641,9 @@ function validarPacote() {
 
 function extrairZip() {
   const script = `
-$ErrorActionPreference = "Stop"
-Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${tempDir.replace(/'/g, "''")}' -Force
-`;
+    $ErrorActionPreference = "Stop"
+    Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${tempDir.replace(/'/g, "''")}' -Force
+    `;
 
   const comando = Buffer.from(
     script,
@@ -571,19 +687,17 @@ function main() {
     );
   }
 
-  if (fs.existsSync(tempDir)) {
-    fs.rmSync(
-      tempDir,
-      {
-        recursive: true,
-        force: true,
-      }
-    );
-  }
+  tempDir = fs.mkdtempSync(
+    path.join(
+      os.tmpdir(),
+      "footera-zip-check-"
+    )
+  );
 
-  fs.mkdirSync(tempDir, {
-    recursive: true,
-  });
+  console.log(
+    "Pasta temporária de validação:",
+    tempDir
+  );
 
   try {
     console.log(
@@ -597,19 +711,33 @@ function main() {
     validarPacote();
 
     console.log(
-      "\n✅ CHAT_AUDIO_ZIP_VALIDADO_OK"
+      "\n✅ FOOTERA_RELEASE_ZIP_VALIDADO_OK"
     );
   } finally {
-    if (
-      fs.existsSync(tempDir)
-    ) {
-      fs.rmSync(
-        tempDir,
-        {
+    if (tempDir && fs.existsSync(tempDir)) {
+      try {
+        fs.rmSync(tempDir, {
           recursive: true,
           force: true,
-        }
-      );
+          maxRetries: 10,
+          retryDelay: 300,
+        });
+
+        console.log(
+          "Pasta temporária de validação removida."
+        );
+      } catch (erro) {
+        console.warn(
+          "Não foi possível remover a pasta temporária:",
+          tempDir
+        );
+
+        console.warn(
+          erro instanceof Error
+            ? erro.message
+            : String(erro)
+        );
+      }
     }
   }
 }
@@ -618,7 +746,7 @@ try {
   main();
 } catch (erro) {
   console.error(
-    "\n❌ CHAT_AUDIO_ZIP_VALIDACAO_FALHOU"
+    "\n❌ FOOTERA_RELEASE_ZIP_VALIDACAO_FALHOU"
   );
 
   console.error(

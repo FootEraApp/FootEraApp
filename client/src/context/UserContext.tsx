@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useState,
+  useRef,
 } from "react";
 import axios from "axios";
 import { API } from "../config.js";
@@ -14,9 +15,7 @@ import {
   readAuthSessionSnapshot,
   clearActiveContextSession,
 } from "../utils/authSession.js";
-import socket, {
-  syncSocketContext,
-} from "../services/socket.js";
+import socket from "../services/socket.js";
 
 export interface User {
   id: string | number;
@@ -199,12 +198,42 @@ export function UserProvider({
   ] =
     useState(false);
 
+  const requisicaoPermissoesRef =
+    useRef(0);
+
+  const requisicaoContextosRef =
+    useRef(0);
+
+  const trocaContextoEmAndamentoRef =
+    useRef(false);
+
   const refreshPermissions =
     useCallback(
       async () => {
+        const requisicao = ++requisicaoPermissoesRef.current;
+
         const token =
           readAuthSessionSnapshot()
             .token;
+
+        const contextoInicial =
+          readAuthSessionSnapshot()
+            .activeContext?.key ?? null;
+
+        function requisicaoContinuaValida() {
+          const atual =
+            readAuthSessionSnapshot();
+
+          return (
+            requisicao ===
+              requisicaoPermissoesRef.current &&
+
+            token === atual.token &&
+
+            contextoInicial ===
+              (atual.activeContext?.key ?? null)
+          );
+        }
 
         if (
           !token ||
@@ -237,12 +266,20 @@ export function UserProvider({
               }
             );
 
+          if (!requisicaoContinuaValida()) {
+            return;
+          }
+
           setPermissions({
             ...EMPTY_PERMISSIONS,
             ...(response.data
               ?.permissions ?? {}),
           });
         } catch (error: any) {
+          if (!requisicaoContinuaValida()) {
+            return;
+          }
+
           const semContexto =
             error?.response?.status === 403 &&
             error?.response?.data?.code === "NO_ACTIVE_CONTEXT";
@@ -256,25 +293,38 @@ export function UserProvider({
 
           setPermissions({ ...EMPTY_PERMISSIONS });
         } finally {
-          setPermissionsLoading(
-            false
-          );
+          if (
+            requisicao ===
+              requisicaoPermissoesRef.current
+          ) {
+            setPermissionsLoading(false);
+          }
         }
       },
       []
     );
-
 
   const can =
     useCallback(
       (
         permission:
           AppPermission
-      ) =>
-        permissions[
-          permission
-        ] === true,
-      [permissions]
+      ) => {
+        if (
+          trocaContextoEmAndamentoRef.current ||
+          contextsLoading ||
+          permissionsLoading
+        ) {
+          return false;
+        }
+
+        return permissions[permission] === true;
+      },
+      [
+        permissions,
+        contextsLoading,
+        permissionsLoading,
+      ]
     );
 
   const syncSession =
@@ -287,9 +337,21 @@ export function UserProvider({
   const refreshActiveContexts =
     useCallback(
       async () => {
+        const requisicao = ++requisicaoContextosRef.current;
+
         const token =
           readAuthSessionSnapshot()
             .token;
+
+        function requisicaoContinuaValida() {
+          return (
+            requisicao ===
+              requisicaoContextosRef.current &&
+
+            token ===
+              readAuthSessionSnapshot().token
+          );
+        }
 
         if (
           !token ||
@@ -322,6 +384,10 @@ export function UserProvider({
               }
             );
 
+          if (!requisicaoContinuaValida()) {
+            return;
+          }
+
           const items =
             Array.isArray(
               data?.contexts
@@ -350,6 +416,10 @@ export function UserProvider({
         }
 
         } catch (error: any) {
+          if (!requisicaoContinuaValida()) {
+            return;
+          }
+
           const semContexto =
             error?.response?.status === 403 &&
             error?.response?.data?.code === "NO_ACTIVE_CONTEXT";
@@ -370,9 +440,12 @@ export function UserProvider({
           setActiveContext(null);
           setContexts([]);
         } finally {
-          setContextsLoading(
-            false
-          );
+          if (
+            requisicao ===
+              requisicaoContextosRef.current
+          ) {
+            setContextsLoading(false);
+          }
         }
       },
       []
@@ -394,6 +467,20 @@ export function UserProvider({
           );
         }
 
+        if (trocaContextoEmAndamentoRef.current) {
+          throw new Error(
+            "Já existe uma troca de perfil em andamento."
+          );
+        }
+
+        trocaContextoEmAndamentoRef.current =
+          true;
+
+        setContextsLoading(true);
+        setPermissionsLoading(true);
+
+        try {
+
         const {
           data,
         } =
@@ -410,6 +497,15 @@ export function UserProvider({
             }
           );
 
+        if (
+          token !==
+          readAuthSessionSnapshot().token
+        ) {
+          throw new Error(
+            "A sessão foi alterada durante a troca de perfil."
+          );
+        }
+
         const active =
           data?.activeContext ??
           null;
@@ -419,6 +515,9 @@ export function UserProvider({
             "O servidor não retornou o contexto ativo."
           );
         }
+
+        requisicaoPermissoesRef.current += 1;
+        requisicaoContextosRef.current += 1;
 
         setActiveContext(
           active
@@ -432,27 +531,32 @@ export function UserProvider({
           }
         );
 
-        syncSocketContext();
-
-        await Promise.all([
-          refreshPermissions(),
-          refreshActiveContexts(),
-        ]);
+        setPermissions({
+          ...EMPTY_PERMISSIONS,
+        });
 
         window.dispatchEvent(
           new CustomEvent(
             "footera:auth-changed",
             {
               detail: {
-                authenticated:
-                  true,
-
-                contextChanged:
-                  true,
+                authenticated: true,
+                contextChanged: true,
               },
             }
           )
         );
+
+        await refreshActiveContexts();
+        await refreshPermissions();
+
+        } finally {
+          trocaContextoEmAndamentoRef.current =
+            false;
+
+          setContextsLoading(false);
+          setPermissionsLoading(false);
+        }
       },
       [
         refreshPermissions,
@@ -464,19 +568,22 @@ export function UserProvider({
   useEffect(() => {
     syncSession();
 
-    void Promise.all([
-      refreshPermissions(),
-      refreshActiveContexts(),
-    ]);
+    void refreshActiveContexts()
+     .then(() => refreshPermissions());
 
     const onAuthChanged =
       () => {
+        requisicaoPermissoesRef.current += 1;
+        requisicaoContextosRef.current += 1;
+
+        setPermissions({
+          ...EMPTY_PERMISSIONS,
+        });
+
         syncSession();
 
-        void Promise.all([
-          refreshPermissions(),
-          refreshActiveContexts(),
-        ]);
+        void refreshActiveContexts()
+          .then(() => refreshPermissions());
       };
 
     window.addEventListener(

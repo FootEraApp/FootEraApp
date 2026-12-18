@@ -1,18 +1,20 @@
-
 import {
   classificarConciliacaoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
-
 import type {
   PagamentoLocalConciliacao,
   PagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
+import type {
+  RecursoPendencia,
+} from "./billingRecursoPendenciaService.js";
 
 type EntradaCompensacaoEvento = {
   pagamento: PagamentoLocalConciliacao & {
     plano: string;
   };
-  eventoId: string;
+  eventoId?: string;
+  recurso?: RecursoPendencia;
   statusPendencia: string;
   mp: PagamentoMercadoPago;
   possuiInscricao: boolean;
@@ -25,11 +27,18 @@ export function avaliarCompensacaoEvento(
   const {
     pagamento,
     eventoId,
+    recurso,
     statusPendencia,
     mp,
     possuiInscricao,
     possuiBeneficio,
   } = entrada;
+
+  const planoEsperado = recurso
+    ? recurso.plano
+    : eventoId
+      ? `EVENTO:${eventoId}`
+      : null;
 
   const classificacao =
     classificarConciliacaoMercadoPago(
@@ -52,7 +61,8 @@ export function avaliarCompensacaoEvento(
   });
 
   if (
-    pagamento.plano !== `EVENTO:${eventoId}` ||
+    !planoEsperado ||
+    pagamento.plano !== planoEsperado ||
     pagamento.provider !== "MERCADOPAGO"
   ) {
     return resposta(

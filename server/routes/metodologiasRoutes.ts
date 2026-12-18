@@ -35,6 +35,9 @@ import {
   listarFavoritosLearning,
   alternarFavoritoLearning,
   removerFavoritoLearning,
+  consultarProgressoVideoMetodologia,
+  salvarProgressoVideoMetodologia,
+  registrarReproducaoVideoMetodologia,
 } from "../controllers/metodologiasController.js";
 import { uploadMetodologiaS3 } from "../controllers/metodologiasUploadController.js";
 import { uploadToS3 } from "../middlewares/s3Upload.js";
@@ -111,6 +114,24 @@ router.post(
   "/metodologias-avulsas/:id/concluir-item",
   authenticateToken,
   concluirItemMetodologia
+);
+
+router.get(
+  "/:id/videos/:itemId/progresso",
+  authenticateToken,
+  consultarProgressoVideoMetodologia
+);
+
+router.patch(
+  "/:id/videos/:itemId/progresso",
+  authenticateToken,
+  salvarProgressoVideoMetodologia
+);
+
+router.post(
+  "/:id/videos/:itemId/reproducao",
+  authenticateToken,
+  registrarReproducaoVideoMetodologia
 );
 
 router.post(

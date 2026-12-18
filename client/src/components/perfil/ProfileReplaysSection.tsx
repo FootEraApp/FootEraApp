@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -13,11 +14,18 @@ import {
 } from "lucide-react";
 import { API } from "../../config.js";
 import CoverImage from "../shared/CoverImage.js";
+import {
+  obterHrefEventoPerfil,
+} from "../../utils/eventosPerfil.js";
+import {
+  UserContext,
+} from "../../context/UserContext.js";
 
 type ReplayPerfil = {
   id: string;
   titulo: string;
   descricao?: string | null;
+  eventoId?: string | null;
 
   dataInicio?: string | null;
   iniciouEm?: string | null;
@@ -272,6 +280,15 @@ export default function ProfileReplaysSection({
     Date.now()
   );
 
+  const authContext =
+    useContext(UserContext);
+
+  const tokenAtual =
+    getToken();
+
+  const chaveContextoAtivo =
+    authContext?.activeContext?.key ?? "";
+
   useEffect(() => {
     const interval =
       window.setInterval(
@@ -352,6 +369,9 @@ export default function ProfileReplaysSection({
     let requisicaoEmAndamento = false;
     let primeiraCarga = true;
     let teveSucesso = false;
+    setReplays([]);
+    setError("");
+    setLoading(true);
 
     async function carregar() {
       if (requisicaoEmAndamento) {
@@ -359,6 +379,7 @@ export default function ProfileReplaysSection({
       }
 
       requisicaoEmAndamento = true;
+      const tokenConsulta = tokenAtual;
 
       try {
         if (primeiraCarga) {
@@ -409,7 +430,7 @@ export default function ProfileReplaysSection({
           ? resposta.data.items
           : [];
 
-        const token = getToken();
+        const token = tokenConsulta;
 
         const detalhados = await Promise.all(
           items.map(
@@ -447,13 +468,22 @@ export default function ProfileReplaysSection({
                     item?.acesso?.isConvidadoFootEra === true,
                 };
               } catch {
-                return replay;
+                return {
+                  ...replay,
+
+                  temAcesso: false,
+                  isOwner: false,
+                  isConvidadoFootEra: false,
+                };
               }
             }
           )
         );
 
-        if (cancelado) {
+        if (
+          cancelado ||
+          tokenConsulta !== getToken()
+        ) {
           return;
         }
 
@@ -533,6 +563,8 @@ export default function ProfileReplaysSection({
     contextoPerfilId,
     contextoOrganizacaoId,
     contextoLegacyOrganizationId,
+    tokenAtual,
+    chaveContextoAtivo,
   ]);
 
   const replaysValidos =
@@ -602,20 +634,15 @@ export default function ProfileReplaysSection({
                   ) <= 0;
 
                 const podeAssistir =
-                  gratuito ||
-                  replay.temAcesso ||
-                  replay.isOwner ||
-                  replay
-                    .isConvidadoFootEra;
+                  replay.temAcesso === true;
 
-                const href =
-                  podeAssistir
-                    ? `/learning/live?aulaId=${encodeURIComponent(
-                        replay.id
-                      )}`
-                    : `/learning/evento/${encodeURIComponent(
-                        replay.id
-                      )}`;
+                const href = obterHrefEventoPerfil({
+                  eventoId:
+                    replay.eventoId ?? null,
+
+                  aulaAoVivoId:
+                    replay.id,
+                });
 
                 const nomeCriador =
                   replay.criador
@@ -720,9 +747,7 @@ export default function ProfileReplaysSection({
 
                             {podeAssistir
                               ? "Ver replay"
-                              : `Pagar ${formatarDinheiro(
-                                  replay.precoAcesso
-                                )}`}
+                              : "Ver detalhes do replay"}
                           </Link>
                         </div>
                       </div>

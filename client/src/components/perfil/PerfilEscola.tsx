@@ -1,5 +1,9 @@
 import { toast } from "@/lib/toast";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+  useContext,
+} from "react";
 import axios from "axios";
 import {
   ChevronRight,
@@ -21,6 +25,19 @@ import TurmasManager from "../turmas/TurmasManager.js";
 import ProfilePostsSection from "../perfil/ProfilePostsSection.js";
 import DashboardOrganizacao from "../dashboard/DashboardOrganizacao.js"; 
 import ProfileReplaysSection from "./ProfileReplaysSection.js";
+import EventoPerfilCard from "../eventos/EventoPerfilCard.js";
+import {
+  tipoEventoPermiteConvocacao,
+} from "../../utils/eventosConvocacao.js";
+import {
+  type EventoPerfilItem,
+  unificarEventosPerfil,
+  filtrarProximosEventosPerfil,
+} from "../../utils/eventosPerfil.js";
+import MeusPapeisCard from "../context/MeusPapeisCard.js";
+import {
+  UserContext,
+} from "../../context/UserContext.js";
 
 type Props = {
   idDaUrl?: string;
@@ -124,27 +141,7 @@ type Turma = {
   alunosCount?: number | null;
 };
 
-type EventoItem = {
-  id: string;
-  titulo: string;
-  tipo?: string | null;
-  dataEvento?: string | null;
-  inicio?: string | null;
-  cidade?: string | null;
-  estado?: string | null;
-  endereco?: string | null;
-  descricao?: string | null;
-  status?: string | null;
-
-  origem?:
-    | "EVENTO_ESCOLINHA"
-    | "AULA_AO_VIVO_ESCOLINHA";
-  thumbUrl?: string | null;
-  totalParticipantes?: number | null;
-
-  criadorLabel?: string | null;
-  convidadosLabel?: string | null;
-};
+type EventoItem = EventoPerfilItem;
 
 type CertificadoResumo = {
   id: string;
@@ -208,12 +205,47 @@ export default function PerfilEscola({
   const token = Storage.token;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
 
+  const authContext =
+  useContext(UserContext);
   const isOwn = !idDaUrl || idDaUrl === Storage.usuarioId;
   const canEdit = isOwn;
   const targetId = isOwn ? "me" : (idDaUrl as string);
 
   const [data, setData] = useState<PayloadEscola | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const activeContext =
+    authContext?.activeContext;
+
+  const contextoEscolaCorreto =
+    Boolean(data?.escolinha?.id) &&
+
+    activeContext?.kind === "ORGANIZATION" &&
+
+    String(
+      activeContext.organizationType ?? ""
+    ).toUpperCase() === "ESCOLA" &&
+
+    String(
+      activeContext.legacyOrganizationId ?? ""
+    ) === String(data?.escolinha?.id);
+
+  const podeCriarEventoNoPerfil =
+    isOwn &&
+    contextoEscolaCorreto &&
+    !authContext?.contextsLoading &&
+    !authContext?.permissionsLoading &&
+
+    (
+      authContext?.can("CRIAR_EVENTO") === true ||
+      authContext?.can("CRIAR_AULA_AO_VIVO") === true
+    );
+
+  const podeGerenciarEventosNoPerfil =
+    isOwn &&
+    contextoEscolaCorreto &&
+    !authContext?.contextsLoading &&
+    !authContext?.permissionsLoading;
 
   type Aba =
     | "visao"
@@ -1017,134 +1049,27 @@ export default function PerfilEscola({
                 ? payload.data
                 : [];
 
-      const eventosDaEscola:
-        EventoItem[] =
+      const organizador =
+        data?.escolinha?.nome ||
+        data?.usuario?.nome ||
+        null;
+
+      const eventosDaEscola =
         extrairEventos(
           eventosEscolaResp
-        ).map((e: any) => {
-          const dt =
-            e.dataEvento ??
-            e.data ??
-            e.inicio ??
-            null;
+        ).map((evento: any) => ({
+          ...evento,
 
-          return {
-            id:
-              String(e.id),
+          criadorLabel: organizador,
+        }));
 
-            titulo:
-              String(
-                e.titulo ??
-                  e.nome ??
-                  "Evento"
-              ),
-
-            tipo:
-              e.tipoLabel ??
-              e.tipo ??
-              null,
-
-            dataEvento:
-              dt,
-
-            inicio:
-              e.inicio ??
-              null,
-
-            cidade:
-              e.cidade ??
-              null,
-
-            estado:
-              e.estado ??
-              null,
-
-            endereco:
-              e.endereco ??
-              null,
-
-            descricao:
-              e.descricao ??
-              null,
-
-            status:
-              e.status ??
-              null,
-
-            origem:
-              "EVENTO_ESCOLINHA",
-
-            criadorLabel:
-              data?.escolinha?.nome ||
-              data?.usuario?.nome ||
-              null,
-
-            convidadosLabel:
-              null,
-          };
-        });
-
-      const aulasAoVivoDaEscola:
-        EventoItem[] =
+      const aulasAoVivoDaEscola =
         extrairEventos(
           aulasAoVivoResp
         ).map((aula: any) => ({
-          id:
-            String(aula.id),
+          ...aula,
 
-          titulo:
-            String(
-              aula.titulo ??
-                "Aula ao vivo"
-            ),
-
-          tipo:
-            "Aula ao vivo",
-
-          dataEvento:
-            String(
-              aula.dataInicio ??
-                ""
-            ),
-
-          inicio:
-            String(
-              aula.dataInicio ??
-                ""
-            ),
-
-          cidade:
-            null,
-
-          estado:
-            null,
-
-          endereco:
-            null,
-
-          descricao:
-            aula.descricao ??
-            null,
-
-          status:
-            aula.status ??
-            null,
-
-          origem:
-            "AULA_AO_VIVO_ESCOLINHA",
-
-          thumbUrl:
-            aula.thumbUrl ??
-            null,
-
-          totalParticipantes:
-            aula.totalParticipantes ??
-            null,
-
-          criadorLabel:
-            data?.escolinha?.nome ||
-            data?.usuario?.nome ||
-            null,
+          criadorLabel: organizador,
 
           convidadosLabel:
             getConvidadosLabelFromAula(
@@ -1152,99 +1077,13 @@ export default function PerfilEscola({
             ),
         }));
 
-      const porChave =
-        new Map<
-          string,
-          EventoItem
-        >();
-
-      for (const evento of [
-        ...eventosDaEscola,
-        ...aulasAoVivoDaEscola,
-      ]) {
-        const chave =
-          evento.origem ===
-          "AULA_AO_VIVO_ESCOLINHA"
-            ? `AULA:${evento.id}`
-            : `EVENTO:${evento.id}`;
-
-        if (
-          !porChave.has(
-            chave
-          )
-        ) {
-          porChave.set(
-            chave,
-            evento
-          );
-        }
-      }
-
-      const hojeBR =
-        getDiaBR(
-          new Date().toISOString()
-        );
-
       const filtradosOrdenados =
-        Array.from(
-          porChave.values()
-        )
-          .filter((evento) => {
-            const status =
-              String(
-                evento.status ||
-                  ""
-              ).toUpperCase();
-
-            if (
-              status ===
-              "AO_VIVO"
-            ) {
-              return true;
-            }
-
-            if (
-              [
-                "FINALIZADA",
-                "FINALIZADO",
-                "ENCERRADA",
-                "ENCERRADO",
-                "CANCELADA",
-                "CANCELADO",
-              ].includes(status)
-            ) {
-              return false;
-            }
-
-            const diaEventoBR =
-              getDiaBR(
-                evento.dataEvento ||
-                  evento.inicio
-              );
-
-            return Boolean(
-              diaEventoBR &&
-                diaEventoBR >=
-                  hojeBR
-            );
-          })
-          .sort((a, b) => {
-            const da =
-              new Date(
-                a.dataEvento ||
-                  a.inicio ||
-                  0
-              ).getTime();
-
-            const db =
-              new Date(
-                b.dataEvento ||
-                  b.inicio ||
-                  0
-              ).getTime();
-
-            return da - db;
-          });
+        filtrarProximosEventosPerfil(
+          unificarEventosPerfil(
+            eventosDaEscola,
+            aulasAoVivoDaEscola
+          )
+        );
 
       setEventos(
         filtradosOrdenados
@@ -1383,8 +1222,6 @@ export default function PerfilEscola({
       }`
     : undefined;
 
-  const escolinhaIdStr = data.escolinha.id;
-
   const eventosVisiveis = mostrarTodosEventos
     ? (eventos ?? [])
     : (eventos ?? []).slice(0, 5);
@@ -1411,6 +1248,7 @@ export default function PerfilEscola({
         isVerified={(data as any)?.perfilVerificado}
         isPro={(data as any)?.isPro}
         hasCreator={hasCreator}
+        creatorOrganizacaoId={data.escolinha.organizacaoId ?? null}
         creatorUsuarioId={
           creatorUsuarioId
         }
@@ -1795,9 +1633,9 @@ export default function PerfilEscola({
           <SectionCard
             title="Eventos"
             right={
-              isOwn ? (
+              podeGerenciarEventosNoPerfil ? (
                 <Link
-                  href={`/eventos/escolas/${escolinhaIdStr}`}
+                  href="/eventos/minhas-lives"
                   className="text-sm px-3 py-1 rounded-lg bg-green-100 text-green-900"
                 >
                   Ver todos os eventos
@@ -1820,10 +1658,10 @@ export default function PerfilEscola({
               aulas ao vivo.
             </p>
 
-            {isOwn && (
+            {podeCriarEventoNoPerfil && (
               <div className="mt-4">
                 <Link
-                  href={`/eventos/escolas/${escolinhaIdStr}/novo`}
+                  href="/eventos/novo"
                   className="inline-flex items-center gap-2 rounded-lg bg-green-600 text-white font-semibold px-3 sm:px-4 py-2 hover:bg-green-700"
                 >
                   <PlusCircle className="w-4 h-4" />
@@ -1839,91 +1677,47 @@ export default function PerfilEscola({
                 </div>
               ) : eventosVisiveis.length > 0 ? (
                 <ul className="grid grid-cols-1 gap-3">
-                  {eventosVisiveis.map((e) => {
-                    const dt = e.dataEvento || e.inicio || "";
-                    const when = dt
-                      ? new Date(dt).toLocaleString("pt-BR")
-                      : "Data não informada";
-                    const where = [e.endereco, e.cidade, e.estado]
-                      .filter(Boolean)
-                      .join(" • ");
-                    const tipoLabel =
-                      e.origem ===
-                      "AULA_AO_VIVO_ESCOLINHA"
-                        ? "Aula ao vivo"
-                        : e.tipo || "Evento";
+                  {eventosVisiveis.map(evento => (
+                    <li
+                      key={
+                        evento.eventoId
+                          ? `evento:${evento.eventoId}`
+                          : `aula:${evento.aulaAoVivoId}`
+                      }
+                    >
+                      <EventoPerfilCard
+                        evento={evento}
 
-                    const participantes =
-                      e.origem === "AULA_AO_VIVO_ESCOLINHA" &&
-                      typeof e.totalParticipantes === "number"
-                        ? `${e.totalParticipantes} participantes`
-                        : "";
-
-                    const href =
-                      e.origem ===
-                      "AULA_AO_VIVO_ESCOLINHA"
-                        ? `/learning/live?aulaId=${encodeURIComponent(
-                            e.id
-                          )}`
-                        : `/eventos/${e.id}`;
-
-                    return (
-                      <li
-                        key={`${e.origem || "EVENTO"}:${e.id}`}
-                        className="flex flex-col gap-3 rounded-xl border border-green-100 p-3 hover:bg-green-50 sm:flex-row sm:items-center"
-                      >
-                        <CalendarClock className="w-5 h-5 shrink-0 text-green-700" />
-
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-green-900 truncate">
-                            {e.titulo}
-                          </div>
-
-                          <div className="text-xs text-green-900/70">
-                            {[tipoLabel, when, where, participantes]
-                              .filter(Boolean)
-                              .join(" • ")}
-                          </div>
-
-                          {e.criadorLabel ? (
-                            <div className="mt-1 text-xs text-green-900/80">
-                              <b>Criador:</b> {e.criadorLabel}
-                            </div>
-                          ) : null}
-
-                          {e.convidadosLabel ? (
-                            <div className="mt-1 text-xs text-green-900/80">
-                              <b>Convidados:</b> {e.convidadosLabel}
-                            </div>
-                          ) : null}
-
-                          {e.descricao?.trim() ? (
-                            <div className="mt-2 line-clamp-2 text-xs text-green-900/80">
-                              {e.descricao}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={href}
-                            className="text-sm text-green-800 inline-flex items-center gap-1"
-                          >
-                            Abrir <ChevronRight className="w-4 h-4" />
-                          </Link>
-
-                          {isOwn && e.origem === "EVENTO_ESCOLINHA" ? (
-                            <Link
-                              href={`/eventos/convocar?eventoId=${e.id}&returnTo=/perfil/escola`}
-                              className="text-xs px-2 py-1 rounded-md border border-green-200 text-green-900"
-                            >
-                              Convocar
-                            </Link>
-                          ) : null}
-                        </div>
-                      </li>
-                    );
-                  })}
+                        acoes={
+                          isOwn &&
+                          evento.eventoId &&
+                          !evento.aulaAoVivoId &&
+                          evento.status === "ABERTO" &&
+                          tipoEventoPermiteConvocacao(
+                            evento.tipo
+                          )
+                            ? (
+                                <Link
+                                  href={`/eventos/convocar?eventoId=${encodeURIComponent(
+                                    evento.eventoId
+                                  )}&returnTo=/perfil/escola`}
+                                  className="
+                                    rounded-md
+                                    border border-green-200
+                                    px-3 py-1.5
+                                    text-xs
+                                    font-medium
+                                    text-green-900
+                                  "
+                                >
+                                  Convocar
+                                </Link>
+                              )
+                            : undefined
+                        }
+                      />
+                    </li>
+                  ))}
                 </ul>
               ) : (
                 <EmptyState text="Nenhum evento ou aula ao vivo futura cadastrada." />
@@ -1935,6 +1729,9 @@ export default function PerfilEscola({
             <ProfileReplaysSection
               contextoKind="ORGANIZATION"
               contextoTipo="ESCOLA"
+              contextoOrganizacaoId={
+                data?.escolinha?.organizacaoId ?? null
+              }
               contextoLegacyOrganizationId={escolinhaId}
             />
           ) : null}

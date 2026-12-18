@@ -8,11 +8,96 @@ import {
   validarExecutorEstorno,
   validarAutorizacaoEstornoAntesDoPreparo,
 } from "./billingEstornoAdministrativoService.js";
-
 import {
   executarEstornoRealControlado,
   conciliarEstornoReal,
 } from "./billingCompensacaoEventoEnvioService.js";
+import {
+  executarCancelamentoRealControlado,
+  finalizarCancelamentoRealConciliado,
+  validarPreflightCancelamentoReal,
+} from "./billingCancelamentoRecursoExecucaoService.js";
+import {
+  validarPreflightCancelamentoInscricaoReal,
+  executarCancelamentoInscricaoReal,
+  conciliarCancelamentoInscricaoReal,
+} from "./billingCancelamentoInscricaoExecucaoService.js";
+
+async function identificarFluxoOperacional(
+  pagamentoId: string
+) {
+  const pg =
+    await prisma.pagamento.findUnique({
+      where: {
+        id: pagamentoId,
+      },
+
+      select: {
+        cancelamentoRecurso: {
+          select: {
+            id: true,
+          },
+        },
+
+        compensacaoEvento: {
+          select: {
+            id: true,
+          },
+        },
+
+        cancelamentosInscricao: {
+          where: {
+            OR: [
+              { status: { notIn: ["CONCLUIDO", "RECUSADO"] } },
+              { tentativa: { isNot: null } },
+            ],
+          },
+
+          select: {
+            id: true,
+            status: true,
+          },
+
+          take: 2,
+        },
+      },
+    });
+
+  if (!pg) {
+    throw new Error(
+      "BILLING_OPERACIONAL_PAGAMENTO_AUSENTE"
+    );
+  }
+
+  if (
+    pg.cancelamentosInscricao.length > 0
+  ) {
+    if (pg.cancelamentosInscricao.length !== 1 || pg.cancelamentoRecurso || pg.compensacaoEvento)
+      throw new Error("BILLING_ESTORNO_FLUXOS_CONFLITANTES");
+    return "CANCELAMENTO_INDIVIDUAL" as const;
+  }
+
+  if (
+    pg.cancelamentoRecurso &&
+    pg.compensacaoEvento
+  ) {
+    throw new Error(
+      "BILLING_ESTORNO_FLUXOS_CONFLITANTES"
+    );
+  }
+
+  if (pg.cancelamentoRecurso) {
+    return "CANCELAMENTO_RECURSO" as const;
+  }
+
+  if (pg.compensacaoEvento) {
+    return "COMPENSACAO" as const;
+  }
+
+  throw new Error(
+    "BILLING_OPERACIONAL_FLUXO_AUSENTE"
+  );
+}
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,7 +169,13 @@ export async function consultarPreviaEstornoOperacional(
 
   await validarExecutorEstorno(executorId);
 
-  const [pagamento, compensacao, autorizacao] =
+  const [
+    pagamento,
+    compensacao,
+    autorizacao,
+    cancelamento,
+    cancelamentoIndividual,
+  ] =
     await Promise.all([
       prisma.pagamento.findUnique({
         where: { id: pagamentoId },
@@ -108,6 +199,7 @@ export async function consultarPreviaEstornoOperacional(
               status: true,
               motivo: true,
               eventoId: true,
+              aulaAoVivoId: true,
               resolvidoEm: true,
             },
           },
@@ -132,6 +224,56 @@ export async function consultarPreviaEstornoOperacional(
       prisma.billingAutorizacaoEstorno.findUnique({
         where: { pagamentoId },
       }),
+
+      prisma.billingCancelamentoRecurso.findUnique({
+        where: {
+          pagamentoId,
+        },
+
+        select: {
+          id: true,
+          pagamentoId: true,
+          eventoId: true,
+          aulaAoVivoId: true,
+          motivo: true,
+          status: true,
+          valor: true,
+          moeda: true,
+          criadoEm: true,
+          resolvidoEm: true,
+          tentativa: {
+            select: {
+              id: true,
+              status: true,
+              ambiente: true,
+              executorId: true,
+              autorizacaoId: true,
+              chaveIdempotencia: true,
+              providerRef: true,
+              estornoProviderRef: true,
+              valor: true,
+              moeda: true,
+              operacaoExternaExecutada: true,
+              postAutorizacaoConsumidaEm: true,
+              evidenciaConfirmadaEm: true,
+              confirmadoEm: true,
+              criadoEm: true,
+              atualizadoEm: true,
+            },
+          },
+        },
+      }),
+
+      prisma.billingCancelamentoInscricao.findFirst({
+        where: { pagamentoId, OR: [
+          { status: { notIn: ["CONCLUIDO", "RECUSADO"] } },
+          { tentativa: { isNot: null } },
+        ] },
+        select: {id:true,pagamentoId:true,status:true, tentativa:{select:{
+          id:true,status:true,ambiente:true,confirmadoEm:true,
+          evidenciaConfirmadaEm:true,estornoProviderRef:true,
+        }}},
+      }),
     ]);
 
   if (!pagamento) {
@@ -144,27 +286,35 @@ export async function consultarPreviaEstornoOperacional(
   let motivoBloqueio: string | null = null;
 
   try {
-    await validarAutorizacaoEstornoAntesDoPreparo(
-      pagamentoId,
-      executorId
-    );
-
+    if (cancelamentoIndividual) {
+      if (compensacao || cancelamento) throw new Error("BILLING_ESTORNO_FLUXOS_CONFLITANTES");
+      await validarPreflightCancelamentoInscricaoReal(pagamentoId, executorId);
+    } else {
+      if (compensacao && cancelamento) {
+        throw new Error("BILLING_ESTORNO_FLUXOS_CONFLITANTES");
+      }
+      if (cancelamento) {
+        await validarPreflightCancelamentoReal(pagamentoId, executorId);
+      } else {
+        await validarAutorizacaoEstornoAntesDoPreparo(pagamentoId, executorId);
+      }
+    }
     preflightAprovado = true;
   } catch (erro) {
-    motivoBloqueio =
-      erro instanceof Error
-        ? erro.message
-        : "BILLING_PREFLIGHT_INDISPONIVEL";
+    motivoBloqueio = erro instanceof Error ? erro.message : "BILLING_PREFLIGHT_INDISPONIVEL";
   }
 
   const execucaoRealHabilitada =
+    !(compensacao && cancelamento) &&
+    !(cancelamentoIndividual && (compensacao || cancelamento)) &&
+    Boolean(compensacao || cancelamento || cancelamentoIndividual) &&
+    (!cancelamentoIndividual || process.env.BILLING_CANCELAMENTO_INSCRICAO_EXECUCAO_REAL === "true") &&
+    (!cancelamento || process.env.BILLING_CANCELAMENTO_REAL_HABILITADO === "true") &&
     process.env.NODE_ENV === "production" &&
     process.env.BILLING_CUPOM_RESERVA_QA !== "true" &&
-    process.env.BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED ===
-      "true" &&
+    process.env.BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED === "true" &&
     process.env.ENABLE_EVENT_REFUNDS_REAL === "true" &&
-    process.env.ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED ===
-      "true" &&
+    process.env.ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED === "true" &&
     Boolean(process.env.MP_ACCESS_TOKEN);
 
   return {
@@ -181,6 +331,55 @@ export async function consultarPreviaEstornoOperacional(
       providerRef: pagamento.providerRef,
       reembolsadoEm: pagamento.reembolsadoEm,
     },
+
+    tipoFluxoFinanceiro:
+      cancelamentoIndividual
+        ? (
+            compensacao || cancelamento
+              ? "CONFLITO"
+              : "CANCELAMENTO_INDIVIDUAL"
+          )
+        : compensacao && cancelamento
+          ? "CONFLITO"
+          : cancelamento
+            ? "CANCELAMENTO_RECURSO"
+            : compensacao
+              ? "COMPENSACAO"
+              : null,
+
+    cancelamentoIndividual,
+
+    cancelamento: cancelamento
+      ? {
+          ...cancelamento,
+
+          valor:
+            cancelamento.valor.toString(),
+
+          tentativa: cancelamento.tentativa
+            ? {
+                ...cancelamento.tentativa,
+
+                valor:
+                  cancelamento.tentativa.valor
+                    .toString(),
+
+                exigeConciliacao:
+                  [
+                    "INTENCAO_REGISTRADA",
+                    "RESULTADO_DESCONHECIDO",
+                    "CONFIRMACAO_EXTERNA_PENDENTE",
+                    "REVISAO_MANUAL",
+                  ].includes(
+                    cancelamento.tentativa.status
+                  ),
+
+                podeReenviarEstorno:
+                  false,
+              }
+            : null,
+        }
+      : null,
 
     compensacao: compensacao
       ? {
@@ -218,6 +417,7 @@ export async function consultarPreviaEstornoOperacional(
       : null,
 
     preflightAprovado,
+    preflightSomenteLocal: true,
     motivoBloqueio,
     execucaoRealHabilitada,
     estornoExecutado: false,
@@ -333,10 +533,14 @@ export async function executarEstornoOperacionalHttp(
   const executorId =
     await exigirOperadorHttpAutenticado(req);
 
-  await validarAutorizacaoEstornoAntesDoPreparo(
-    pagamentoId,
-    executorId
-  );
+  const fluxo = await identificarFluxoOperacional(pagamentoId);
+  if (fluxo === "CANCELAMENTO_INDIVIDUAL") {
+    await validarPreflightCancelamentoInscricaoReal(pagamentoId, executorId);
+  } else if (fluxo === "CANCELAMENTO_RECURSO") {
+    await validarPreflightCancelamentoReal(pagamentoId, executorId);
+  } else {
+    await validarAutorizacaoEstornoAntesDoPreparo(pagamentoId, executorId);
+  }
 
   await prisma.logAuditoria.create({
     data: {
@@ -359,11 +563,11 @@ export async function executarEstornoOperacionalHttp(
   });
 
   try {
-    const resultado =
-      await executarEstornoRealControlado(
-        pagamentoId,
-        executorId
-      );
+    const resultado = fluxo === "CANCELAMENTO_RECURSO"
+      ? await executarCancelamentoRealControlado(pagamentoId, executorId, confirmacao)
+      : fluxo === "CANCELAMENTO_INDIVIDUAL"
+        ? await executarCancelamentoInscricaoReal(pagamentoId, executorId, confirmacao)
+        : await executarEstornoRealControlado(pagamentoId, executorId);
 
     const auditoriaDesfechoRegistrada =
       await registrarDesfechoOperacional(
@@ -376,6 +580,7 @@ export async function executarEstornoOperacionalHttp(
 
     return {
       ...resultado,
+      tipoFluxoFinanceiro: fluxo,
       auditoriaDesfechoRegistrada,
       exigeRevisaoAuditoria:
         !auditoriaDesfechoRegistrada,
@@ -434,8 +639,12 @@ export async function conciliarEstornoOperacionalHttp(
   });
 
   try {
-    const resultado =
-      await conciliarEstornoReal(pagamentoId);
+    const fluxo = await identificarFluxoOperacional(pagamentoId);
+    const resultado = fluxo === "CANCELAMENTO_RECURSO"
+      ? await finalizarCancelamentoRealConciliado(pagamentoId, executorId)
+      : fluxo === "CANCELAMENTO_INDIVIDUAL"
+        ? await conciliarCancelamentoInscricaoReal(pagamentoId, executorId)
+        : await conciliarEstornoReal(pagamentoId);
 
     const auditoriaDesfechoRegistrada =
       await registrarDesfechoOperacional(
@@ -448,6 +657,7 @@ export async function conciliarEstornoOperacionalHttp(
 
     return {
       ...resultado,
+      tipoFluxoFinanceiro: fluxo,
       auditoriaDesfechoRegistrada,
       exigeRevisaoAuditoria:
         !auditoriaDesfechoRegistrada,

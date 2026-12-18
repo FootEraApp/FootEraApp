@@ -88,6 +88,7 @@ type MetodologiaDetalhe = {
   titulo: string;
   descricao?: string | null;
   capaUrl?: string | null;
+  precoAssinaturaMensal?: number | string | null;
   publicoAlvo?: "ATLETAS" | "PROFISSIONAIS" | "AMBOS" | string;
   totalSemanas?: number | null;
   totalAssinantes?: number;
@@ -112,10 +113,10 @@ type MetodologiaDetalhe = {
     expiraEm?: string | null;
     podeAssinarAgora: boolean;
     podeAvaliar?: boolean;
-    minhaAvaliacao?: { 
-      nota: number; 
+    minhaAvaliacao?: {
+      nota: number;
       comentario: string | null;
-      updatedAt: string 
+      updatedAt: string
     } | null;
     motivoBloqueio?: string | null;
     progresso: {
@@ -281,7 +282,7 @@ export default function MetodologiaUnicaPage() {
       : matchLearning
       ? paramsLearning
       : paramsOld;
-  
+
   const id = params?.id;
   const searchParams = new URLSearchParams(window.location.search);
   const isAvulsa =
@@ -303,9 +304,11 @@ export default function MetodologiaUnicaPage() {
   const [thumbFromVideo, setThumbFromVideo] = useState<Record<string, string>>({});
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playerItem, setPlayerItem] = useState<MetodologiaEstruturaItem | null>(null);
-  const [maxTime, setMaxTime] = useState(0); 
+  const [maxTime, setMaxTime] = useState(0);
   const [playerEstruturaId, setPlayerEstruturaId] = useState<string | null>(null);
   const [videoConcluindo, setVideoConcluindo] = useState(false);
+  const [videoPercentual, setVideoPercentual] = useState<number | null>(null);
+  const [videoMensagem, setVideoMensagem] = useState<string | null>(null);
   const [
     shareOpen,
     setShareOpen,
@@ -316,14 +319,16 @@ export default function MetodologiaUnicaPage() {
   const maxTimeRef = useRef(0);
   const playerEstruturaIdRef = useRef<string | null>(null);
   const playerItemIdRef = useRef<string | null>(null);
-  
+  const restaurandoVideoRef = useRef(false);
+  const videoFinalizadoRef = useRef(false);
+
   const {
     requireAuth,
   } = useAuthGate();
 
   async function concluirItem(estruturaId: string, itemId: string) {
-    if (!id) return;
-    if (!data?.viewer?.temAcesso) return;
+    if (!id) return false;
+    if (!data?.viewer?.temAcesso) return false;
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -378,34 +383,130 @@ export default function MetodologiaUnicaPage() {
           },
         };
       });
+      return true;
     } catch (e: any) {
       console.error(e);
       toast.error(e?.message || "Erro ao marcar como concluído");
+      return false;
+    }
+  }
+
+  async function zerarProgressoVideo(itemId: string) {
+    if (!id) return false;
+
+    const tokenAtual =
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token") ||
+      "";
+
+    if (!tokenAtual) return false;
+
+    const duracao = Number(videoRef.current?.duration);
+
+    try {
+      const response = await fetch(
+        urlProgressoVideo(itemId),
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenAtual}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            origemTipo: isAvulsa ? "AVULSA" : "LEARNING",
+            posicaoSegundos: 0,
+            duracaoSegundos:
+              Number.isFinite(duracao) && duracao > 0
+                ? duracao
+                : null,
+            capturadoEm: new Date().toISOString(),
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Falha ao zerar progresso: ${response.status}`
+        );
+      }
+
+      return true;
+    } catch (error) {
+      console.error(
+        "[LEARNING] Erro ao zerar vídeo concluído:",
+        error
+      );
+
+      return false;
     }
   }
 
   async function concluirVideoAtual() {
-    const estruturaIdAtual = playerEstruturaIdRef.current;
-    const itemIdAtual = playerItemIdRef.current;
+    const estruturaIdAtual =
+      playerEstruturaIdRef.current;
+
+    const itemIdAtual =
+      playerItemIdRef.current;
 
     if (!estruturaIdAtual || !itemIdAtual) return;
-    if (videoConcluindoRef.current) return;
+
+    if (
+      videoConcluindoRef.current ||
+      videoFinalizadoRef.current
+    ) {
+      return;
+    }
+
+    videoConcluindoRef.current = true;
+    setVideoConcluindo(true);
 
     try {
-      videoConcluindoRef.current = true;
-      setVideoConcluindo(true);
+      // Conclusão do item: mantém as regras existentes
+      // de progresso, pontos e idempotência.
+      const sucesso = await concluirItem(
+        estruturaIdAtual,
+        itemIdAtual
+      );
 
-      await concluirItem(estruturaIdAtual, itemIdAtual);
-    } finally {
+      if (!sucesso) {
+        return;
+      }
+
+      // Evitar que pause, ended ou limpeza do efeito
+      // salvem novamente a posição final.
+      videoFinalizadoRef.current = true;
+
+      const zerou = await zerarProgressoVideo(
+        itemIdAtual
+      );
+
+      if (!zerou) {
+        videoFinalizadoRef.current = false;
+
+        toast.error(
+          "O item foi concluído, mas não conseguimos zerar a posição do vídeo. Feche e abra novamente para tentar."
+        );
+
+        return;
+      }
+
+      // Reinicia a posição visual do player.
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0;
+      }
+
+      maxTimeRef.current = 0;
+      setMaxTime(0);
+
       setPlayerOpen(false);
       setPlayerItem(null);
       setPlayerEstruturaId(null);
-      setVideoConcluindo(false);
-      videoConcluindoRef.current = false;
-      maxTimeRef.current = 0;
+
       playerEstruturaIdRef.current = null;
       playerItemIdRef.current = null;
-      setMaxTime(0);
+    } finally {
+      setVideoConcluindo(false);
+      videoConcluindoRef.current = false;
     }
   }
 
@@ -507,24 +608,12 @@ export default function MetodologiaUnicaPage() {
 
       const raw = j?.item ?? j;
 
-      let concluidosLocais: string[] = [];
-
-      try {
-        const storageKey = isAvulsa
-          ? `footera:metodologia-avulsa:${id}:concluidos`
-          : `footera:metodologia:${id}:concluidos`;
-
-        const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
-        concluidosLocais = Array.isArray(parsed) ? parsed.map(String) : [];
-      } catch {
-        concluidosLocais = [];
-      }
-
       const normalizado = {
         ...raw,
         totalAssinantes: raw?._count?.assinantes ?? raw?.totalAssinantes ?? 0,
         totalReviews: raw?.totalReviews ?? 0,
         mediaAvaliacao: raw?.mediaAvaliacao ?? 0,
+        precoAssinaturaMensal: raw?.precoAssinaturaMensal ?? null,
         pontosTotal:
           raw?.pontosTotal ??
           (raw?.estruturas || []).flatMap((e: any) => e.itens || []).reduce(
@@ -553,40 +642,18 @@ export default function MetodologiaUnicaPage() {
             (raw?.minhaAvaliacao ?? null),
           motivoBloqueio: raw?.viewer?.motivoBloqueio ?? null,
           progresso: {
-            concluidos: Array.from(
-              new Set([
-                ...(Array.isArray(raw?.viewer?.progresso?.concluidos)
-                  ? raw.viewer.progresso.concluidos.map((v: any) => String(v))
-                  : []),
-                ...concluidosLocais,
-              ])
-            ),
+            concluidos: Array.isArray(
+              raw?.viewer?.progresso?.concluidos
+            )
+              ? raw.viewer.progresso.concluidos.map(
+                  (v: any) => String(v)
+                )
+              : [],
           },
         },
       };
 
-      setData((prev) => {
-        const backendIds = Array.isArray(normalizado?.viewer?.progresso?.concluidos)
-          ? normalizado.viewer.progresso.concluidos.map((v: any) => String(v))
-          : [];
-
-        const prevIds = Array.isArray(prev?.viewer?.progresso?.concluidos)
-          ? prev.viewer.progresso.concluidos.map((v: any) => String(v))
-          : [];
-
-        const mergedIds = Array.from(new Set([...prevIds, ...backendIds]));
-
-        return {
-          ...normalizado,
-          viewer: {
-            ...normalizado.viewer,
-            progresso: {
-              ...normalizado.viewer.progresso,
-              concluidos: mergedIds,
-            },
-          },
-        };
-      });
+      setData(normalizado);
     } catch (e) {
       console.error(e);
       toast.error("Erro ao carregar metodologia");
@@ -599,61 +666,473 @@ export default function MetodologiaUnicaPage() {
     loadMetodologia();
   }, [id, headers, navigate, isAvulsa, adminPreview]);
 
+  function urlProgressoVideo(itemId: string) {
+    return (
+      `${API.BASE_URL}/api/metodologias/${id}` +
+      `/videos/${itemId}/progresso`
+    );
+  }
+
   useEffect(() => {
-  if (!playerOpen) return;
+    if (!playerOpen || !id || !playerItem?.id) return;
 
-  const video = videoRef.current;
-  if (!video) return;
+    const video = videoRef.current;
+    if (!video) return;
 
-  const handleLoadedMetadata = () => {
-    maxTimeRef.current = 0;
-    setMaxTime(0);
-    videoConcluindoRef.current = false;
-    setVideoConcluindo(false);
-  };
+    const itemId = playerItem.id;
+    const itemJaConcluido = data?.viewer?.progresso?.concluidos?.includes(itemId) === true;
+    const metodologiaId = id;
+    const origemTipo = isAvulsa ? "AVULSA" : "LEARNING";
+    const tokenAtual =
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token") ||
+      "";
 
-  const handleTimeUpdate = async () => {
-    const duration = Number(video.duration || 0);
-    const current = Number(video.currentTime || 0);
+    const url =
+      `${API.BASE_URL}/api/metodologias/` +
+      `${encodeURIComponent(metodologiaId)}/videos/` +
+      `${encodeURIComponent(itemId)}/progresso`;
 
-    if (current > maxTimeRef.current) {
-      maxTimeRef.current = current;
-      setMaxTime(current);
+    let cancelado = false;
+    let restaurado = false;
+    let ultimoEnvioEm = 0;
+    let ultimaPosicaoEnviada = -1;
+
+    restaurandoVideoRef.current = true;
+
+    // O vídeo só deve reproduzir depois da tentativa
+    // de recuperação da posição.
+    video.pause();
+
+    // ID novo por abertura: amostras de outra aba ou sessão não se misturam.
+    const sessaoId = crypto.randomUUID();
+    let filaAmostras = Promise.resolve(0);
+    let ultimoPercentual = 0;
+    let encerramentoEmAndamento = false;
+
+    function registrarAmostra(reproduzindo: boolean): Promise<number> {
+      const posicao = Number(video!.currentTime);
+      const duracao = Number(video!.duration);
+      if (!tokenAtual || restaurandoVideoRef.current || cancelado ||
+          !Number.isFinite(posicao) || posicao < 0 ||
+          !Number.isFinite(duracao) || duracao <= 0) {
+        return filaAmostras;
+      }
+      filaAmostras = filaAmostras.catch(() => ultimoPercentual).then(async () => {
+        const r = await fetch(url.replace(/\/progresso$/, "/reproducao"), {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokenAtual}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            origemTipo, sessaoId,
+            posicaoSegundos: posicao,
+            duracaoSegundos: duracao,
+            reproduzindo,
+          }),
+        });
+        if (!r.ok) {
+          console.warn("[LEARNING] Amostra não registrada:", r.status);
+          return ultimoPercentual;
+        }
+        const resposta = await r.json();
+
+        const percentual = Number(resposta?.percentualAssistido);
+
+        if (Number.isFinite(percentual)) {
+          ultimoPercentual = Math.min(100, Math.max(0, percentual));
+
+          if (!cancelado) {
+            setVideoPercentual(ultimoPercentual);
+          }
+        }
+
+        return ultimoPercentual;
+      });
+      return filaAmostras;
     }
 
-    const chegouNoFim =
-      duration > 0 &&
-      current >= Math.max(duration - 0.3, duration * 0.99);
+    // Durante reprodução normal: acumular trechos exclusivos a cada ~1 s.
+    const intervaloReproducao = window.setInterval(() => {
+      if (!video!.paused && !video!.seeking && !video!.ended &&
+          !restaurandoVideoRef.current) {
+        void registrarAmostra(true);
+      }
+    }, 1000);
 
-    if (chegouNoFim && !videoConcluindoRef.current) {
-      await concluirVideoAtual();
+    async function salvar(
+      forcar = false,
+      manterRequisicao = false
+    ) {
+      if (
+        !tokenAtual ||
+        restaurandoVideoRef.current ||
+        !restaurado ||
+        videoFinalizadoRef.current ||
+        videoConcluindoRef.current ||
+        video!.ended
+      ) {
+        return;
+      }
+
+      const posicao = Number(video!.currentTime);
+      const duracao = Number(video!.duration);
+
+      if (
+        !Number.isFinite(posicao) ||
+        posicao < 0 ||
+        !Number.isFinite(duracao) ||
+        duracao <= 0
+      ) {
+        return;
+      }
+
+      const agora = Date.now();
+
+      if (!forcar && agora - ultimoEnvioEm < 5000) {
+        return;
+      }
+
+      if (
+        !forcar &&
+        Math.abs(posicao - ultimaPosicaoEnviada) < 1
+      ) {
+        return;
+      }
+
+      ultimoEnvioEm = agora;
+      ultimaPosicaoEnviada = posicao;
+
+      const body = JSON.stringify({
+        origemTipo,
+        posicaoSegundos: posicao,
+        duracaoSegundos: duracao,
+        capturadoEm: new Date().toISOString(),
+      });
+
+      try {
+        const response = await fetch(url, {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenAtual}`,
+            "Content-Type": "application/json",
+          },
+          body,
+          keepalive: manterRequisicao,
+        });
+
+        if (!response.ok && !manterRequisicao) {
+          console.warn(
+            "Falha ao salvar progresso:",
+            response.status
+          );
+        }
+      } catch (error) {
+        if (!manterRequisicao) {
+          console.error(
+            "Erro ao salvar progresso de vídeo:",
+            error
+          );
+        }
+      }
     }
-  };
 
-  const handleSeeking = () => {
-    if (video.currentTime > maxTimeRef.current + 0.25) {
-      video.currentTime = maxTimeRef.current;
+    async function restaurar() {
+      if (restaurado || cancelado) return;
+
+      restaurado = true;
+      restaurandoVideoRef.current = true;
+
+      video!.pause();
+
+      maxTimeRef.current = 0;
+      setMaxTime(0);
+      videoConcluindoRef.current = false;
+      setVideoConcluindo(false);
+
+      try {
+        if (!tokenAtual) return;
+
+        const response = await fetch(
+          `${url}?origemTipo=${origemTipo}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenAtual}`,
+            },
+            cache: "no-store",
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Falha ao recuperar posição: ${response.status}`
+          );
+        }
+
+        const json = await response.json();
+
+        if (cancelado) return;
+
+        const percentualSalvo = Number(
+          json?.percentualAssistido ??
+          json?.progresso?.percentualAssistido ??
+          NaN
+        );
+
+        if (Number.isFinite(percentualSalvo)) {
+          setVideoPercentual(
+            Math.min(100, Math.max(0, percentualSalvo))
+          );
+        }
+
+        const posicaoSalva = Number(
+          json?.progresso?.posicaoSegundos ?? 0
+        );
+
+        const duracao = Number(video!.duration);
+
+        if (
+          !Number.isFinite(posicaoSalva) ||
+          posicaoSalva <= 0 ||
+          !Number.isFinite(duracao) ||
+          duracao <= 0
+        ) {
+          return;
+        }
+
+        const limite = Math.max(0, duracao - 0.5);
+
+        const posicao = Math.min(
+          posicaoSalva,
+          limite
+        );
+
+        if (posicao <= 0) return;
+
+        maxTimeRef.current = posicao;
+        setMaxTime(posicao);
+
+        // Aguardar o navegador finalizar o seek.
+        // Enquanto isso, o handleSeeking não deve
+        // aplicar o bloqueio de avanço.
+        await new Promise<void>((resolve) => {
+          let finalizado = false;
+
+          const finalizar = () => {
+            if (finalizado) return;
+            finalizado = true;
+
+            video!.removeEventListener(
+              "seeked",
+              finalizar
+            );
+
+            video!.removeEventListener(
+              "error",
+              finalizar
+            );
+
+            clearTimeout(limiteEspera);
+            resolve();
+          };
+
+          video!.addEventListener(
+            "seeked",
+            finalizar,
+            { once: true }
+          );
+
+          video!.addEventListener(
+            "error",
+            finalizar,
+            { once: true }
+          );
+
+          const limiteEspera = window.setTimeout(
+            finalizar,
+            3000
+          );
+
+          try {
+            video!.currentTime = posicao;
+          } catch {
+            finalizar();
+          }
+        });
+
+        if (!cancelado) {
+          console.info(
+            "[LEARNING] Vídeo restaurado:",
+            {
+              itemId,
+              posicaoSalva,
+              posicaoAtual: video!.currentTime,
+              duracao,
+            }
+          );
+        }
+      } catch (error) {
+        console.error(
+          "[LEARNING] Erro ao restaurar vídeo:",
+          error
+        );
+      } finally {
+        if (!cancelado) {
+          restaurandoVideoRef.current = false;
+        }
+      }
     }
-  };
 
-  const handleEnded = async () => {
-    if (!videoConcluindoRef.current) {
-      await concluirVideoAtual();
+    function handleTimeUpdate() {
+      if (restaurandoVideoRef.current) return;
+
+      const current = Number(video!.currentTime);
+
+      if (Number.isFinite(current) && current >= 0) {
+        maxTimeRef.current = current;
+        setMaxTime(current);
+      }
+
+      void salvar();
     }
-  };
 
-  video.addEventListener("loadedmetadata", handleLoadedMetadata);
-  video.addEventListener("timeupdate", handleTimeUpdate);
-  video.addEventListener("seeking", handleSeeking);
-  video.addEventListener("ended", handleEnded);
+    function handleSeeking() {
+      if (restaurandoVideoRef.current) return;
+      // Pular é permitido, mas não conta os segundos atravessados pelo salto.
+      void registrarAmostra(false);
+      const posicao = Number(video!.currentTime);
+      if (Number.isFinite(posicao) && posicao >= 0) {
+        maxTimeRef.current = posicao;
+        setMaxTime(posicao);
+      }
+    }
 
-  return () => {
-    video.removeEventListener("loadedmetadata", handleLoadedMetadata);
-    video.removeEventListener("timeupdate", handleTimeUpdate);
-    video.removeEventListener("seeking", handleSeeking);
-    video.removeEventListener("ended", handleEnded);
-  };
-}, [playerOpen]);
+    function handlePlay() {
+      void registrarAmostra(true); // nova linha de base, sem contar o salto
+    }
+
+    function handlePause() {
+      void registrarAmostra(false);
+      void salvar(true);
+    }
+
+    async function handleEnded() {
+      if (encerramentoEmAndamento || restaurandoVideoRef.current ||
+          videoConcluindoRef.current || videoFinalizadoRef.current) return;
+      encerramentoEmAndamento = true;
+      try {
+        // O último trecho visto é contabilizado antes do POST de conclusão.
+        const percentual = await registrarAmostra(true);
+        if (cancelado) return;
+        setVideoPercentual(percentual);
+
+        if (percentual < 90 && !itemJaConcluido) {
+          setVideoMensagem(
+            `Você assistiu ${percentual.toFixed(1)}% do vídeo. ` +
+            "Assista pelo menos 90% para concluir."
+          );
+        } else {
+          setVideoMensagem(
+            `Você assistiu ${percentual.toFixed(1)}% do vídeo. ` +
+            "A reprodução atingiu o mínimo necessário."
+          );
+        }
+        if (percentual < 90 && !itemJaConcluido) {
+          videoFinalizadoRef.current = true;
+          const zerado = await zerarProgressoVideo(itemId);
+          if (!cancelado) {
+            video!.currentTime = 0;
+            videoFinalizadoRef.current = false;
+            if (!zerado) toast.error("Falha ao reiniciar o vídeo. Tente novamente.");
+            toast.error(`Você assistiu ${percentual.toFixed(1)}%. Assista pelo menos 90% para ganhar pontos.`);
+          }
+          return;
+        }
+        await concluirVideoAtual();
+      } finally {
+        encerramentoEmAndamento = false;
+      }
+    }
+
+    function handlePageHide() {
+      void salvar(true, true);
+    }
+
+    video.addEventListener(
+      "loadedmetadata",
+      restaurar
+    );
+    video.addEventListener(
+      "timeupdate",
+      handleTimeUpdate
+    );
+    video.addEventListener(
+      "seeking",
+      handleSeeking
+    );
+    video.addEventListener("play", handlePlay);
+    video.addEventListener(
+      "pause",
+      handlePause
+    );
+    video.addEventListener(
+      "ended",
+      handleEnded
+    );
+
+    window.addEventListener(
+      "pagehide",
+      handlePageHide
+    );
+
+    // Caso os metadados já tenham carregado.
+    if (video.readyState >= 1) {
+      void restaurar();
+    }
+
+    return () => {
+      window.clearInterval(intervaloReproducao);
+      if (
+        !videoFinalizadoRef.current &&
+        !videoConcluindoRef.current &&
+        !video.ended
+      ) {
+        void salvar(true, true);
+      }
+
+      cancelado = true;
+
+      video.removeEventListener(
+        "loadedmetadata",
+        restaurar
+      );
+      video.removeEventListener(
+        "timeupdate",
+        handleTimeUpdate
+      );
+      video.removeEventListener(
+        "seeking",
+        handleSeeking
+      );
+      video.removeEventListener("play", handlePlay);
+      video.removeEventListener(
+        "pause",
+        handlePause
+      );
+      video.removeEventListener(
+        "ended",
+        handleEnded
+      );
+
+      window.removeEventListener(
+        "pagehide",
+        handlePageHide
+      );
+
+      restaurandoVideoRef.current = false;
+    };
+  }, [playerOpen, playerItem?.id, id, isAvulsa]);
 
   const estruturasOrdenadas = useMemo(() => {
   const estruturas = data?.estruturas || [];
@@ -690,6 +1169,49 @@ export default function MetodologiaUnicaPage() {
 
   const concluIds = useMemo(() => new Set(data?.viewer?.progresso?.concluidos || []), [data]);
 
+  // ETAPA 22 — Próximo item pendente da metodologia
+  const proximoItemPendente = useMemo(() => {
+    for (const estrutura of estruturasOrdenadas) {
+      for (const item of estrutura.itens ?? []) {
+        if (!concluIds.has(String(item.id))) {
+          return {
+            estruturaId: estrutura.id,
+            itemId: item.id,
+            titulo: item.titulo,
+          };
+        }
+      }
+    }
+
+    return null;
+  }, [estruturasOrdenadas, concluIds]);
+
+  function continuarMetodologia() {
+    if (!data?.viewer?.temAcesso && !adminPreview) {
+      toast.error("Você não possui acesso a esta metodologia.");
+      return;
+    }
+
+    if (!proximoItemPendente) {
+      toast.success("Todos os itens da metodologia foram concluídos!");
+      return;
+    }
+
+    const elemento = document.getElementById(
+      `metodologia-item-${proximoItemPendente.itemId}`
+    );
+
+    if (!elemento) {
+      toast.error("Não foi possível localizar o próximo item.");
+      return;
+    }
+
+    elemento.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }
+
   const totalItens = allItens.length;
   const totalConcluidos = useMemo(() => {
     if (!data) return 0;
@@ -700,10 +1222,14 @@ export default function MetodologiaUnicaPage() {
     return concluidos.filter((id) => idsItensDaTela.has(String(id))).length;
   }, [data, allItens]);
 
-  const pct = totalItens > 0 
-    ? Math.round((totalConcluidos / totalItens) * 100) 
+  const pct = totalItens > 0
+    ? Math.round((totalConcluidos / totalItens) * 100)
     : 0;
   const metodologiaCompleta = pct >= 100;
+  const metodologiaAvulsaGratuita =
+    isAvulsa &&
+    data?.precoAssinaturaMensal != null &&
+    Number(data.precoAssinaturaMensal) === 0;
   const jaAvaliou = !!data?.viewer?.minhaAvaliacao;
 
   async function assinarMetodologia() {
@@ -733,7 +1259,8 @@ export default function MetodologiaUnicaPage() {
 
     if (
       isAvulsa &&
-      !data.viewer.temAcesso
+      !data.viewer.temAcesso &&
+      Number(data.precoAssinaturaMensal) > 0
     ) {
       navigate(
         `/pagamentos?planoId=${encodeURIComponent(
@@ -746,7 +1273,14 @@ export default function MetodologiaUnicaPage() {
       return;
     }
 
-    if (!data.viewer.podeAssinarAgora) {
+    if (
+      !data.viewer.podeAssinarAgora &&
+      !(
+        isAvulsa &&
+        data.precoAssinaturaMensal != null &&
+        Number(data.precoAssinaturaMensal) === 0
+      )
+    ) {
         const motivo = String(data.viewer?.motivoBloqueio || "");
         const label =
         data.viewer?.isAssinante
@@ -771,7 +1305,7 @@ export default function MetodologiaUnicaPage() {
 
           return;
         }
-        
+
         if (motivo === "PRECISA_PAGAR_AVULSA") {
           navigate(
             `/pagamentos?planoId=${encodeURIComponent(
@@ -1069,13 +1603,21 @@ export default function MetodologiaUnicaPage() {
                           : "✅ Metodologia no Learning";
                       }
 
-                      if (motivo === "PRECISA_PAGAR_AVULSA") return "Comprar metodologia";
+                      if (metodologiaAvulsaGratuita)
+                        return "Adquirir metodologia";
+
+                      if (motivo === "PRECISA_PAGAR_AVULSA")
+                        return "Comprar metodologia";
                       if (motivo === "PRECISA_LEARNING" || motivo === "PRECISA_PAGAR") return "Ativar Learning";
                       if (motivo === "LIMITE_METODOLOGIAS" || motivo === "JA_ESCOLHIDA_NO_MES") {
                         return "Ver minhas metodologias";
                       }
 
-                      return isAvulsa ? "Comprar metodologia" : "Ativar Learning";
+                      return isAvulsa
+                        ? metodologiaAvulsaGratuita
+                          ? "Adquirir metodologia"
+                          : "Comprar metodologia"
+                        : "Ativar Learning";
                     })()}
                   </button>
 
@@ -1097,15 +1639,17 @@ export default function MetodologiaUnicaPage() {
                         }
 
                         return isAvulsa
-                          ? "Esta é uma metodologia avulsa e só é liberada com a compra dela."
-                          : "Esta é uma metodologia Learning e só é liberada para usuários com plano Learning.";
+                          ? metodologiaAvulsaGratuita
+                            ? "Esta metodologia é gratuita. Clique em Adquirir metodologia para adicioná-la à sua conta."
+                            : "Esta metodologia avulsa requer uma compra para liberar o acesso."
+                          : "Esta metodologia Learning requer um plano Learning compatível.";
                       })()}
                     </div>
                   )}
                 </div>
               ) : null}
             </div>
-          
+
             {adminPreview && (
               <div className="mt-3 flex flex-col items-stretch sm:items-end gap-2 w-full sm:w-auto">
                 <span className="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-semibold">
@@ -1127,6 +1671,29 @@ export default function MetodologiaUnicaPage() {
               <div className="mt-1 h-2 rounded-full bg-gray-100 overflow-hidden">
                 <div className="h-full bg-green-700" style={{ width: `${pct}%` }} />
               </div>
+              {data.viewer.temAcesso &&
+                proximoItemPendente &&
+                totalConcluidos > 0 && (
+                  <button
+                    type="button"
+                    onClick={continuarMetodologia}
+                    className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl bg-green-800 px-4 py-3 text-left text-white transition hover:bg-green-900"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold">
+                        Continuar metodologia
+                      </span>
+
+                      <span className="mt-1 block truncate text-xs text-green-100">
+                        Próximo: {proximoItemPendente.titulo}
+                      </span>
+                    </span>
+
+                    <span className="shrink-0 text-xl">
+                      →
+                    </span>
+                  </button>
+                )}
             </div>
 
             <div className="mt-4">
@@ -1283,7 +1850,8 @@ export default function MetodologiaUnicaPage() {
                 return (
                   <div
                     key={it.id}
-                    className="rounded-xl border p-3 flex gap-3 items-start"
+                    id={`metodologia-item-${it.id}`}
+                    className="rounded-xl border p-3 flex gap-3 items-start scroll-mt-24"
                   >
                     <CoverImage
                       src={imgSrc}
@@ -1367,12 +1935,14 @@ export default function MetodologiaUnicaPage() {
                                 maxTimeRef.current = 0;
                                 playerEstruturaIdRef.current = estrutura.id;
                                 playerItemIdRef.current = it.id;
-
+                                videoFinalizadoRef.current = false;
                                 setVideoConcluindo(false);
                                 setMaxTime(0);
                                 setPlayerItem(it as any);
                                 setPlayerEstruturaId(estrutura.id);
                                 setPlayerOpen(true);
+                                setVideoPercentual(null);
+                                setVideoMensagem(null);
                               }}
                             >
                               {concluido ? "Ver novamente" : "Assistir"}
@@ -1484,14 +2054,16 @@ export default function MetodologiaUnicaPage() {
               <button
                 className="px-3 py-1 rounded-lg border text-sm"
                 onClick={() => {
+                  videoRef.current?.pause();
+
                   setPlayerOpen(false);
                   setPlayerItem(null);
                   setPlayerEstruturaId(null);
-                  setVideoConcluindo(false);
-                  videoConcluindoRef.current = false;
-                  maxTimeRef.current = 0;
+
                   playerEstruturaIdRef.current = null;
                   playerItemIdRef.current = null;
+
+                  maxTimeRef.current = 0;
                   setMaxTime(0);
                 }}
               >
@@ -1505,16 +2077,47 @@ export default function MetodologiaUnicaPage() {
                 src={normalizeMediaUrl(playerItem.videoUrl) || playerItem.videoUrl || ""}
                 preload="metadata"
                 controls
-                controlsList="nodownload noplaybackrate"
-                disablePictureInPicture
                 playsInline
-                autoPlay
-                className="w-full max-h-[70vh]"
+                className="w-full max-h-[70vh] cursor-pointer"
               />
             </div>
 
-            <div className="p-3 text-xs text-gray-600">
-              Você precisa assistir até o final para marcar como concluído.
+            <div className="p-3 space-y-2 text-xs text-gray-600">
+              <div className="flex justify-between gap-2">
+                <span className="font-semibold">
+                  Progresso assistido
+                </span>
+
+                <span className="font-bold text-green-800">
+                  {videoPercentual === null
+                    ? "Calculando..."
+                    : `${videoPercentual.toFixed(1)}%`}
+                </span>
+              </div>
+
+              <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                <div
+                  className="h-full bg-green-700 transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, videoPercentual ?? 0))}%`,
+                  }}
+                />
+              </div>
+
+              {videoMensagem ? (
+                <p
+                  role="status"
+                  className="rounded-lg bg-green-50 px-3 py-2 text-green-900"
+                >
+                  {videoMensagem}
+                </p>
+              ) : (
+                <p>
+                  Você pode pausar e avançar livremente.
+                  Para receber pontos, assista pelo menos 90%
+                  dos trechos distintos do vídeo.
+                </p>
+              )}
             </div>
           </div>
         </div>

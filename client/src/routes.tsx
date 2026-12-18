@@ -79,6 +79,8 @@ const CreatorDashboard = lazy(() => import("./pages/creator/dashboard.js"));
 const LearningLiveStudioPage = lazy(() => import("./pages/learning/live-studio.js"));
 const LearningLivePage = lazy(() => import("./pages/learning/live.js"));
 const CreatorEventosPage = lazy(() => import("./pages/creator/eventos.js"));
+const EventosNovoMultiperfil = lazy(() => import("./pages/eventosNovoMultiperfil.js"));
+const EventosMinhasLives = lazy(() => import("./pages/eventosMinhasLives.js"));
 const CreatorNovoEventoPage = lazy(() => import("./pages/creator/eventos-novo.js"));
 const MudarTipoPerfilPage = lazy(() => import("./pages/perfil/mudarTipo.js"));
 const SalaCopaEventoPage = lazy(() => import("./pages/learning/evento/sala-copa.js"));
@@ -374,6 +376,9 @@ export function AppRoutes() {
 
         <Route path="/eventos/convocar"><Private><PaginaConvocarEvento /></Private></Route> 
 
+        <Route path="/eventos/novo"><Private><EventosNovoMultiperfil /></Private></Route>
+        <Route path="/eventos/minhas-lives"><Private><EventosMinhasLives /></Private></Route>
+
         <Route path="/eventos/clubes/:id/novo">
           {(params?: { id: string }) =>
             params ? <Private><PaginaNovoEventoClube clubeId={params.id} /></Private> : null}
@@ -393,15 +398,34 @@ export function AppRoutes() {
         </Route>
 
         <Route path="/eventos/:id">
-          {(params?: { id: string }) =>
-            params ? <PaginaEventoDetalhe eventoId={params.id} /> : null}
+          {(params?: { id: string }) => {
+            if (!params) return null;
+
+            if (params.id === "novo") {
+              return (
+                <Private>
+                  <EventosNovoMultiperfil />
+                </Private>
+              );
+            }
+
+            if (params.id === "minhas-lives") {
+              return (
+                <Private>
+                  <EventosMinhasLives />
+                </Private>
+              );
+            }
+
+            return <PaginaEventoDetalhe eventoId={params.id} />;
+          }}
         </Route>
 
         {FLAGS.DESAFIOS_ENABLED ? (
           <>
             <Route path="/desafios"><Private><PaginaDesafios /></Private></Route>
             <Route path="/desafios/:id"><Private><PaginaDesafioUnico /></Private></Route>
-            <Route path="/submissao/grupo/:desafioEmGrupoId/:desafioId">
+            <Route path="/submissao/grupo/:grupoId/:desafioId">
               <Private><PaginaSubmissaoDesafioEmGrupo /></Private>
             </Route>
           </>
@@ -409,7 +433,7 @@ export function AppRoutes() {
           <>
             <Route path="/desafios"><Private><PaginaFeed /></Private></Route>
             <Route path="/desafios/:id"><Private><PaginaTreinos /></Private></Route>
-            <Route path="/submissao/grupo/:desafioEmGrupoId/:desafioId">
+            <Route path="/submissao/grupo/:grupoId/:desafioId">
               <Private><PaginaMensagens /></Private>
             </Route>
           </>

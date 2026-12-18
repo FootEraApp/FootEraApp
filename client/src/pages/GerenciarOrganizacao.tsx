@@ -16,6 +16,7 @@ import { setGestorOrg } from "../utils/gestorSession.js";
 import PublicShareModal from "../components/share/PublicShareModal.js";
 import { PUBLIC_PATHS } from "../utils/publicRoutes.js";
 import ConviteQrModal from "../components/share/ConviteQrModal.js";
+import { Link } from "wouter";
 
 type TipoEntidade = "Escola" | "Clube" | "Professor" | null;
 
@@ -44,6 +45,7 @@ type ProfessorMin = {
 type GestorItem = {
   id: string;
   professorId: string;
+  professorUsuarioId?: string | null;
   ativo: boolean;
   papel?: string | null;
   permissoes?: any | null;
@@ -166,6 +168,10 @@ export default function GerenciarOrganizacao({
 }: Props) {
 
   const [gestores, setGestores] = useState<GestorItem[]>([]);
+  const [
+    podeGerenciarGestores,
+    setPodeGerenciarGestores,
+  ] = useState(false);
   const [gestoresLoading, setGestoresLoading] = useState(false);
   const [gestoresError, setGestoresError] = useState<string | null>(null);
   const [novoProfessorId, setNovoProfessorId] = useState("");
@@ -326,11 +332,16 @@ export default function GerenciarOrganizacao({
     try {
       setGestoresError(null);
       setGestoresLoading(true);
+      setPodeGerenciarGestores(false);
 
       const { data } = await axios.get(`${API.BASE_URL}/api/gerenciar-organizacoes/gestores`, {
         headers,
         params: { tipo: tipoApi, ownerId: owner.id },
       });
+
+      setPodeGerenciarGestores(
+        data?.podeGerenciarGestores === true
+      );
 
       const arr = (Array.isArray(data) ? data : data?.items ?? data?.data ?? []) as any[];
 
@@ -338,6 +349,10 @@ export default function GerenciarOrganizacao({
         arr.map((g) => ({
           id: String(g.id),
           professorId: String(g.professorId ?? g.professor?.id ?? ""),
+          professorUsuarioId:
+            g.professorUsuarioId ??
+            g.professor?.usuarioId ??
+            null,
           ativo: !!g.ativo,
           papel: g.papel ?? null,
           permissoes: g.permissoes ?? null,
@@ -348,13 +363,23 @@ export default function GerenciarOrganizacao({
       );
     } catch (e: any) {
       setGestores([]);
-      setGestoresError(e?.response?.data?.message || e?.message || "Falha ao carregar responsáveis.");
+      setPodeGerenciarGestores(false);
+      setGestoresError(
+        e?.response?.data?.message ||
+        e?.response?.data?.error ||
+        "Não foi possível carregar os responsáveis."
+      );
     } finally {
       setGestoresLoading(false);
     }
   };
 
   const criarGestor = async () => {
+    if (!podeGerenciarGestores) {
+      toast.error("Você não possui permissão para gerenciar responsáveis.");
+      return;
+    }
+
     if (!owner || !tipoApi) return;
     if (!novoProfessorId) return toast.error("Selecione um professor.");
 
@@ -388,14 +413,29 @@ export default function GerenciarOrganizacao({
 
   const salvarGestor = async (g: GestorItem, next: Partial<GestorItem>) => {
     try {
+      if (!podeGerenciarGestores) {
+        toast.error("Você não possui permissão para gerenciar responsáveis.");
+        return;
+      }
       setSaving(true);
 
       await axios.put(
         `${API.BASE_URL}/api/gerenciar-organizacoes/gestores/${g.id}`,
         {
-          papel: next.papel ?? g.papel ?? null,
-          permissoes: next.permissoes ?? g.permissoes ?? null,
-          ativo: typeof next.ativo === "boolean" ? next.ativo : g.ativo,
+          papel:
+            next.papel !== undefined
+              ? next.papel
+              : g.papel ?? null,
+
+          permissoes:
+            next.permissoes !== undefined
+              ? next.permissoes
+              : g.permissoes ?? null,
+
+          ativo:
+            typeof next.ativo === "boolean"
+              ? next.ativo
+              : g.ativo,
         },
         { headers }
       );
@@ -417,6 +457,11 @@ export default function GerenciarOrganizacao({
 
     if (!confirmou) return;
 
+    if (!podeGerenciarGestores) {
+      toast.error("Você não possui permissão para gerenciar responsáveis.");
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -427,11 +472,7 @@ export default function GerenciarOrganizacao({
         }
       );
 
-      setGestores((atual) =>
-        atual.filter(
-          (item) => item.id !== gestor.id
-        )
-      );
+      await carregarGestores();
 
       toast.success("Responsável removido!");
     } catch (error: any) {
@@ -619,7 +660,10 @@ export default function GerenciarOrganizacao({
         <div>
           <div className="text-sm font-semibold text-zinc-900">Responsáveis (professores gestores)</div>
           <div className="text-xs text-zinc-500">
-            Escolha quais professores terão permissões extras. (O vínculo normal já dá acesso base.)
+            Escolha quais professores terão
+            permissões administrativas.
+            Os demais continuam com as
+            permissões normais de professor.
           </div>
         </div>
 
@@ -716,67 +760,91 @@ export default function GerenciarOrganizacao({
         <div className="p-8 text-center text-zinc-600">Não foi possível identificar sua organização.</div>
       ) : (
         <div className="p-4 space-y-4">
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
-            <div className="text-sm font-semibold text-zinc-900 mb-2">Adicionar responsável</div>
+          {podeGerenciarGestores ? (
+            <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
+              <div className="text-sm font-semibold text-zinc-900 mb-2">Adicionar responsável</div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-              <div className="md:col-span-5">
-                <label className="text-xs text-zinc-600">Professor</label>
-                <select
-                  value={novoProfessorId}
-                  onChange={(e) => setNovoProfessorId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— selecionar —</option>
-                  {professores.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nome}
-                      {p.cref ? ` • CREF ${p.cref}` : ""}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                <div className="md:col-span-5">
+                  <label className="text-xs text-zinc-600">Professor</label>
+                  <select
+                    value={novoProfessorId}
+                    onChange={(e) => setNovoProfessorId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">— selecionar —</option>
+                    {professores
+                      .filter(
+                        (p) =>
+                          !gestores.some(
+                            (g) =>
+                              g.professorId === p.id &&
+                              g.ativo
+                          )
+                      )
+                      .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                        {p.cref ? ` • CREF ${p.cref}` : ""}
+                      </option>
+                    ))}
+                  </select>
 
-                {profLoading && (
-                  <div className="mt-2 text-xs text-zinc-500 inline-flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando lista de professores…
+                  {profLoading && (
+                    <div className="mt-2 text-xs text-zinc-500 inline-flex items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando lista de professores…
+                    </div>
+                  )}
+                  {profError && <div className="mt-2 text-xs text-red-600">{profError}</div>}
+                </div>
+
+                <div className="md:col-span-7">
+                  <label className="text-xs text-zinc-600">Funções (permissões)</label>
+                  {podeGerenciarGestores && (
+                  <div className="mt-1">
+                    <PermissoesPicker value={novoPerms} onChange={setNovoPerms} />
                   </div>
-                )}
-                {profError && <div className="mt-2 text-xs text-red-600">{profError}</div>}
-              </div>
+                  )}
+                </div>
 
-              <div className="md:col-span-7">
-                <label className="text-xs text-zinc-600">Funções (permissões)</label>
-                <div className="mt-1">
-                  <PermissoesPicker value={novoPerms} onChange={setNovoPerms} />
+                <div className="md:col-span-12">
+                  <label className="text-xs text-zinc-600">Papel (opcional)</label>
+                  <input
+                    value={novoPapel}
+                    onChange={(e) => setNovoPapel(e.target.value)}
+                    placeholder="ex.: Coordenador"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
+                  />
                 </div>
               </div>
 
-              <div className="md:col-span-12">
-                <label className="text-xs text-zinc-600">Papel (opcional)</label>
-                <input
-                  value={novoPapel}
-                  onChange={(e) => setNovoPapel(e.target.value)}
-                  placeholder="ex.: Coordenador"
-                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
-                />
+              <div className="mt-3 flex justify-end">
+                <button
+                  onClick={criarGestor}
+                  disabled={saving || !novoProfessorId}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlusCircle className="h-4 w-4" />}
+                  Adicionar
+                </button>
               </div>
             </div>
 
-            <div className="mt-3 flex justify-end">
-              <button
-                onClick={criarGestor}
-                disabled={saving || !novoProfessorId}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlusCircle className="h-4 w-4" />}
-                Adicionar
-              </button>
+          ) : !gestoresLoading && !gestoresError ? (
+            <div className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+              Você pode consultar os responsáveis desta
+              organização. A alteração de funções e
+              permissões é reservada aos administradores
+              autorizados e ao proprietário.
             </div>
-          </div>
-
+          ) : null}
           <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
             <div className="flex items-center justify-between border-b border-zinc-100 p-3">
-              <div className="text-sm font-semibold text-zinc-900">Responsáveis atuais</div>
+              <div className="text-sm font-semibold text-zinc-900">
+                {podeGerenciarGestores
+                  ? "Responsáveis cadastrados"
+                  : "Responsáveis atuais"}
+              </div>
               <div className="text-xs text-zinc-600">{gestores.length} item(ns)</div>
             </div>
 
@@ -787,7 +855,11 @@ export default function GerenciarOrganizacao({
             ) : gestoresError ? (
               <div className="p-6 text-center text-red-600">{gestoresError}</div>
             ) : gestores.length === 0 ? (
-              <div className="p-8 text-center text-zinc-500">Nenhum responsável cadastrado ainda.</div>
+              <div className="p-8 text-center text-zinc-500">
+                {podeGerenciarGestores
+                  ? "Nenhum responsável cadastrado ainda."
+                  : "Esta organização não possui responsáveis adicionais ativos no momento."}
+              </div>
             ) : (
               <div className="divide-y divide-zinc-100">
                 {gestores.map((g) => {
@@ -808,69 +880,163 @@ export default function GerenciarOrganizacao({
 
                   const perms = normalizePermissoes(g.permissoes);
 
+                  const professorUsuarioId = String(
+                    g.professorUsuarioId ??
+                    professores.find(
+                      (p) => p.id === g.professorId
+                    )?.usuarioId ??
+                    ""
+                  ).trim();
+
+                  const hrefPerfilProfessor =
+                    professorUsuarioId
+                      ? `/perfil/${encodeURIComponent(
+                          professorUsuarioId
+                        )}?papel=Professor`
+                      : null;
+
                   return (
                     <div key={g.id} className="p-3">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3">
-                          <Avatar foto={foto} alt={nome} className="h-10 w-10 shrink-0" />
-                          <div>
-                            <div className="text-sm font-semibold text-zinc-900">{nome}</div>
+                          {hrefPerfilProfessor ? (
+                            <Link
+                              href={hrefPerfilProfessor}
+                              title={`Ver perfil de ${nome}`}
+                              aria-label={`Ver perfil de ${nome}`}
+                              className="
+                                shrink-0 rounded-full
+                                transition-opacity
+                                hover:opacity-75
+                                focus-visible:ring-2
+                                focus-visible:ring-green-600
+                              "
+                            >
+                              <Avatar
+                                foto={foto}
+                                alt={nome}
+                                className="h-10 w-10 shrink-0"
+                              />
+                            </Link>
+                          ) : (
+                            <Avatar
+                              foto={foto}
+                              alt={nome}
+                              className="h-10 w-10 shrink-0"
+                            />
+                          )}
+
+                          <div className="min-w-0">
+                            <div className="break-words text-sm font-semibold text-zinc-900">
+                              {hrefPerfilProfessor ? (
+                                <Link
+                                  href={hrefPerfilProfessor}
+                                  className="hover:text-green-700 hover:underline"
+                                >
+                                  {nome}
+                                </Link>
+                              ) : (
+                                nome
+                              )}
+                            </div>
+
                             <div className="text-xs text-zinc-500">
-                              {cref ? `CREF ${cref} • ` : ""} {g.ativo ? "Ativo" : "Inativo"}
+                              {cref ? `CREF ${cref} • ` : ""}
+
+                              <span
+                                className={
+                                  g.ativo
+                                    ? "font-medium text-green-700"
+                                    : "font-medium text-zinc-500"
+                                }
+                              >
+                                {g.ativo ? "Ativo" : "Inativo"}
+                              </span>
                             </div>
-                            <div className="mt-1">
-                              <PermissoesChips perms={perms} />
-                            </div>
+
+                            <p className="mt-1 text-xs font-medium text-green-800">
+                              {g.papel || "Responsável pela organização"}
+                            </p>
+
+                            {podeGerenciarGestores && (
+                              <div className="mt-1">
+                                <PermissoesChips perms={perms} />
+                              </div>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <input
-                            defaultValue={g.papel ?? ""}
-                            onBlur={(e) => {
-                              const papel = e.target.value.trim() || null;
-                              if (papel !== (g.papel ?? null)) salvarGestor(g, { papel });
-                            }}
-                            className="w-full sm:w-56 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
-                            placeholder="Papel"
-                            title="Edite e clique fora para salvar"
-                          />
+                        {podeGerenciarGestores && (
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                              key={`${g.id}:${g.papel ?? ""}`}
+                              defaultValue={g.papel ?? ""}
+                              disabled={saving}
+                              onBlur={(e) => {
+                                const papel =
+                                  e.target.value.trim() || null;
 
-                          <select
-                            defaultValue={g.ativo ? "1" : "0"}
-                            onChange={(e) => salvarGestor(g, { ativo: e.target.value === "1" })}
-                            className="w-full sm:w-36 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
-                          >
-                            <option value="1">Ativo</option>
-                            <option value="0">Inativo</option>
-                          </select>
+                                if (papel !== (g.papel ?? null)) {
+                                  void salvarGestor(g, { papel });
+                                }
+                              }}
+                              className="w-full sm:w-56 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm disabled:opacity-60"
+                              placeholder="Papel"
+                              title="Edite e clique fora para salvar"
+                            />
 
-                          <button
-                            onClick={() => removerGestor(g)}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
-                            title="Remover/Desativar"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                            <select
+                              value={g.ativo ? "1" : "0"}
+                              disabled={saving}
+                              onChange={(e) =>
+                                void salvarGestor(g, {
+                                  ativo: e.target.value === "1",
+                                })
+                              }
+                              className="w-full sm:w-36 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm disabled:opacity-60"
+                            >
+                              <option value="1">Ativo</option>
+                              <option value="0">Inativo</option>
+                            </select>
+
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void removerGestor(g)}
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
+                              title="Remover/Desativar"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                        <div className="text-xs font-semibold text-zinc-800 mb-2 inline-flex items-center gap-2">
-                          <Save className="h-3.5 w-3.5" /> Funções (permissões)
-                        </div>
+                      {/* Permissões administrativas */}
+                      {podeGerenciarGestores && (
+                        <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                          <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-zinc-800">
+                            <Save className="h-3.5 w-3.5" />
 
-                        <PermissoesPicker
-                          value={perms}
-                          onChange={(next) => {
-                            salvarGestor(g, { permissoes: permsToPayload(next) });
-                          }}
-                        />
+                            Funções (permissões)
+                          </div>
 
-                        <div className="text-[11px] text-zinc-500 mt-2">
-                          Ao marcar/desmarcar, já salva no backend.
+                          <fieldset disabled={saving}>
+                            <PermissoesPicker
+                              value={perms}
+                              onChange={(next) => {
+                                void salvarGestor(g, {
+                                  permissoes: permsToPayload(next),
+                                });
+                              }}
+                            />
+                          </fieldset>
+
+                          <div className="mt-2 text-[11px] text-zinc-500">
+                            Ao marcar/desmarcar, já salva no backend.
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })}

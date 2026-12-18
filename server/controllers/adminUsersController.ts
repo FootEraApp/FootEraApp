@@ -2,7 +2,6 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { sendError } from "../utils/httpError.js";
 import {
-  FuncaoMembroOrganizacao,
   StatusResponsavelAtleta,
   StatusUsuarioPapel,
   TipoUsuario,
@@ -15,6 +14,12 @@ import {
 import {
   diagnosticarExclusaoConta,
 } from "../services/diagnosticoExclusaoConta.js";
+import {
+  canPermission,
+} from "../services/permissions.js";
+import {
+  executarTransacaoAutorizacao,
+} from "../services/transacaoAutorizacaoService.js";
 
 function normalizaTipo(
   raw: string
@@ -1005,64 +1010,173 @@ async function totalVinculadosDoUsuario(
   return total;
 }
 
-export async function patchAdminUser(req: Request, res: Response) {
-  const { id } = req.params;
-  const { verificado, destaque } = req.body as {
-    verificado?: boolean;
-    destaque?: boolean;
-  };
+export async function patchAdminUser(
+  req: Request,
+  res: Response,
+) {
+  try {
+    const { id } = req.params;
 
-  const data: any = {};
+    const adminId = String(
+      req.userId ?? ""
+    ).trim();
 
-  if (typeof verificado === "boolean") {
-    data.verified = verificado;
-  }
+    if (!adminId) {
+      return res.status(401).json({
+        message: "Não autenticado.",
+      });
+    }
 
-  if (typeof destaque === "boolean") {
-    data.destaque = destaque;
-  }
+    const {
+      verificado,
+      destaque,
+    } = req.body ?? {};
 
-  if (!Object.keys(data).length) {
-    return res.status(400).json({
-      message: "Nenhum campo válido para atualizar.",
+    if (
+      typeof verificado !== "boolean" &&
+      typeof destaque !== "boolean"
+    ) {
+      return res.status(400).json({
+        message:
+          "Nenhum campo válido para atualizar.",
+      });
+    }
+
+    const u =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          if (
+            !(await canPermission(
+              adminId,
+              "VER_ADMIN",
+              tx,
+            ))
+          ) {
+            throw new Error(
+              "ADMIN_ACCESS_REVOKED"
+            );
+          }
+
+          const atual =
+            await tx.usuario.findUnique({
+              where: { id },
+
+              select: {
+                id: true,
+                verified: true,
+                deletedAt: true,
+              },
+            });
+
+          if (!atual || atual.deletedAt) {
+            throw new Error(
+              "USUARIO_INDISPONIVEL"
+            );
+          }
+
+          return tx.usuario.update({
+            where: {
+              id,
+              deletedAt: null,
+            },
+
+            data: {
+              ...(typeof verificado === "boolean"
+                ? {
+                    verified: verificado,
+
+                    ...(verificado !== atual.verified
+                      ? {
+                          tokenVersion: {
+                            increment: 1,
+                          },
+                        }
+                      : {}),
+                  }
+                : {}),
+
+              ...(typeof destaque === "boolean"
+                ? { destaque }
+                : {}),
+            },
+
+            select: {
+              id: true,
+              nome: true,
+              nomeDeUsuario: true,
+              email: true,
+              tipo: true,
+              foto: true,
+              dataCriacao: true,
+              verified: true,
+              destaque: true,
+              status: true,
+              blockedAt: true,
+              blockedReason: true,
+              deletedAt: true,
+            },
+          });
+        },
+      );
+
+    return res.json({
+      id: u.id,
+      nome: u.nome,
+      nomeDeUsuario: u.nomeDeUsuario,
+      email: u.email ?? null,
+      tipo: u.tipo,
+      foto: u.foto ?? null,
+      criadoEm: u.dataCriacao,
+      verificado: u.verified,
+      destaque: u.destaque,
+      status: u.status,
+      blockedAt: u.blockedAt,
+      blockedReason: u.blockedReason,
+      deletedAt: u.deletedAt,
+    });
+  } catch (error: any) {
+    if (
+      error?.message ===
+      "ADMIN_ACCESS_REVOKED"
+    ) {
+      return res.status(403).json({
+        code: "ADMIN_ACCESS_REVOKED",
+        message:
+          "Acesso administrativo revogado.",
+      });
+    }
+
+    if (
+      error?.message ===
+      "USUARIO_INDISPONIVEL"
+    ) {
+      return res.status(404).json({
+        message:
+          "Usuário indisponível.",
+      });
+    }
+
+    if (
+      error?.code === "P2034" ||
+      error?.code === "P2025"
+    ) {
+      return res.status(409).json({
+        code: "ACCOUNT_STATE_CHANGED",
+        message:
+          "Os dados foram alterados simultaneamente.",
+      });
+    }
+
+    console.error(
+      "[patchAdminUser]",
+      error,
+    );
+
+    return res.status(500).json({
+      message:
+        "Erro ao atualizar usuário.",
     });
   }
-
-  const u = await prisma.usuario.update({
-    where: { id },
-    data,
-    select: {
-      id: true,
-      nome: true,
-      nomeDeUsuario: true,
-      email: true,
-      tipo: true,
-      foto: true,
-      dataCriacao: true,
-      verified: true,
-      destaque: true,
-      status: true,
-      blockedAt: true,
-      blockedReason: true,
-      deletedAt: true,
-    },
-  });
-
-  return res.json({
-    id: u.id,
-    nome: u.nome,
-    nomeDeUsuario: u.nomeDeUsuario,
-    email: u.email ?? null,
-    tipo: u.tipo,
-    foto: u.foto ?? null,
-    criadoEm: u.dataCriacao,
-    verificado: u.verified,
-    destaque: u.destaque,
-    status: u.status,
-    blockedAt: u.blockedAt,
-    blockedReason: u.blockedReason,
-    deletedAt: u.deletedAt,
-  });
 }
 
 export async function banUser(_req: Request, res: Response) {

@@ -19,6 +19,11 @@ import { API } from "../../config.js";
 import ProfileReplaysSection from "../../components/perfil/ProfileReplaysSection";
 import { UserContext } from "../../context/UserContext";
 import { formatarUrlFoto } from "../../utils/formatarFoto.js";
+import EventoPerfilCard from "../../components/eventos/EventoPerfilCard.js";
+import {
+  unificarEventosPerfil,
+  filtrarProximosEventosPerfil,
+} from "../../utils/eventosPerfil.js";
 
 const AVATAR_FALLBACK =
   "/assets/usuarios/footera-logo-fundo-verde.png";
@@ -55,10 +60,17 @@ type ConvidadoAula = {
 
 type AulaAoVivoCreator = {
   id: string;
+  eventoId?: string | null;
+  aulaAoVivoId?: string | null;
+  vagas?: number | null;
+  linkInscricao?: string | null;
+  totalInscritos?: number | null;
   titulo: string;
   descricao?: string | null;
   dataInicio: string;
   dataFim?: string | null;
+  acessoPago?: boolean;
+  precoAcesso?: number | string | null;
   status: "AGENDADA" | "AO_VIVO" | "FINALIZADA" | "CANCELADA";
   thumbUrl?: string | null;
   replayDisponivel?: boolean;
@@ -578,7 +590,7 @@ export default function CreatorProfile() {
     fetch(
       `${API.BASE_URL}/api/eventos?creatorUsuarioId=${encodeURIComponent(
         usuarioId
-      )}`,
+      )}&creatorTipo=Creator`,
       {
         headers:
           token
@@ -735,45 +747,22 @@ export default function CreatorProfile() {
 
   const eventosAoVivo = Array.isArray(data.eventosAoVivo) ? data.eventosAoVivo : [];
 
-  const eventosDaAba = [
-    ...eventosAoVivo
-      .filter((aula) => isEventoAindaNaoOcorreu(aula.dataInicio, aula.status))
-      .map((aula) => ({
-        kind: "AULA_AO_VIVO" as const,
-        id: aula.id,
-        titulo: aula.titulo,
-        descricao: aula.descricao,
-        data: aula.dataInicio,
-        status: aula.status,
-        imagem:
-          aula.thumbUrl ||
-          aula.metodologiaAvulsa?.capaUrl ||
-          aula.metodologia?.capaUrl ||
-          AVATAR_FALLBACK,
-        metodologiaTitulo:
-          aula.metodologiaAvulsa?.titulo ||
-          aula.metodologia?.titulo ||
-          "Learning",
-        aula,
-      })),
-    ...eventos
-      .filter((ev) => isEventoAindaNaoOcorreu(ev.dataEvento, ev.status))
-      .map((ev) => ({
-        kind: "EVENTO" as const,
-        id: ev.id,
-        titulo: ev.titulo,
-        descricao: ev.descricao,
-        data: ev.dataEvento,
-        status: ev.status,
-        imagem: ev.capaUrl || ev.imagemUrl || AVATAR_FALLBACK,
-        metodologiaTitulo: ev.tipoLabel || ev.tipo || "Evento",
-        evento: ev,
-      })),
-  ].sort((a, b) => {
-    const da = new Date(a.data || 0).getTime();
-    const db = new Date(b.data || 0).getTime();
-    return da - db;
-  });
+  const eventosDaAba =
+    filtrarProximosEventosPerfil(
+      unificarEventosPerfil(
+        eventos,
+
+        eventosAoVivo.map(aula => ({
+          ...aula,
+
+          criadorLabel:
+            creator.nomePublico,
+
+          convidadosLabel:
+            getConvidadosLabel(aula),
+        }))
+      )
+    );
 
   const tipoOriginal = String(creator.perfilOriginal?.tipo || "").toLowerCase();
   const institucional = creator.tipo === "INSTITUCIONAL";
@@ -1335,7 +1324,7 @@ export default function CreatorProfile() {
                   <button
                     type="button"
                     onClick={() => {
-                      window.location.href = "/creator/eventos";
+                      window.location.href = "/eventos/minhas-lives";
                     }}
                     className="
                       rounded-xl
@@ -1353,7 +1342,7 @@ export default function CreatorProfile() {
                   <button
                     type="button"
                     onClick={() => {
-                      window.location.href = "/creator/eventos/novo";
+                      window.location.href = "/eventos/novo";
                     }}
                     className="
                       rounded-xl
@@ -1376,121 +1365,46 @@ export default function CreatorProfile() {
               </p>
             ) : (
               <div className="grid gap-3">
-                {eventosDaAba.map((ev) => {
-                  const isLiveLearning = ev.kind === "AULA_AO_VIVO";
-                  const aula = isLiveLearning ? ev.aula : null;
-                  const origemBadge = getOrigemLiveBadge(aula);
-                  const convidadosLabel = isLiveLearning ? getConvidadosLabel(aula) : "";
+                {eventosDaAba.map(evento => (
+                  <EventoPerfilCard
+                    key={
+                      evento.eventoId
+                        ? `evento:${evento.eventoId}`
+                        : `aula:${evento.aulaAoVivoId}`
+                    }
+                    evento={evento}
 
-                  return (
-                    <div
-                      key={`${ev.kind}-${ev.id}`}
-                      className="rounded-2xl border bg-white overflow-hidden shadow-sm"
-                    >
-                      <div className="h-36 bg-emerald-50 overflow-hidden flex items-center justify-center">
-                        <CoverImage
-                          src={ev.imagem}
-                          alt={ev.titulo}
-                          pasta="metodologias"
-                          className="w-full h-full"
-                        />
-                      </div>
+                    acoes={
+                      evento.metodologiaAvulsaId ||
+                      evento.metodologiaId
+                        ? (
+                            <a
+                              href={
+                                evento.metodologiaAvulsaId
+                                  ? `/learning/${encodeURIComponent(
+                                      evento.metodologiaAvulsaId
+                                    )}?origem=avulsa`
 
-                      <div className="p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <span
-                              className={`inline-flex mb-2 rounded-full border px-2 py-1 text-[11px] font-bold ${
-                                isLiveLearning
-                                  ? getLiveStatusClass(aula?.status)
-                                  : "bg-emerald-100 text-emerald-800 border-emerald-200"
-                              }`}
-                            >
-                              {isLiveLearning ? getLiveStatusLabel(aula?.status) : ev.status}
-                            </span>
-
-                            {isLiveLearning ? (
-                              <span
-                                className={`ml-2 inline-flex mb-2 rounded-full border px-2 py-1 text-[11px] font-bold ${origemBadge.className}`}
-                              >
-                                {origemBadge.label}
-                              </span>
-                            ) : null}
-
-                            <h3 className="font-extrabold text-emerald-950 leading-tight">
-                              {ev.titulo}
-                            </h3>
-
-                            <p className="text-sm text-slate-500 mt-1">
-                              {isLiveLearning ? "Aula ao vivo Learning" : ev.metodologiaTitulo} •{" "}
-                              {ev.data ? new Date(ev.data).toLocaleString("pt-BR") : "Sem data"}
-                            </p>
-                          </div>
-                        </div>
-
-                        {ev.descricao ? (
-                          <p className="text-sm text-slate-600 mt-2 line-clamp-2">
-                            {ev.descricao}
-                          </p>
-                        ) : null}
-
-                        {convidadosLabel ? (
-                          <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-                            <b>Convidados:</b> {convidadosLabel}
-                          </div>
-                        ) : null}
-
-                        {isLiveLearning && aula ? (
-                          <div className="mt-4 grid gap-2">
-                            {contextoCreatorDoDono ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  window.location.href = `/learning/live-studio?aulaId=${aula.id}`;
-                                }}
-                                className="h-11 rounded-xl bg-emerald-700 text-white font-bold"
-                              >
-                                Preparar transmissão
-                              </button>
-                            ) : null}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                window.location.href = getEventoPublicoUrl(aula);
-                              }}
-                              className="h-11 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 font-bold"
-                            >
-                              Ver página do evento
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                window.location.href = getMetodologiaUrl(aula);
-                              }}
-                              className="h-11 rounded-xl border border-slate-200 bg-white text-slate-800 font-bold"
+                                  : `/learning/${encodeURIComponent(
+                                      evento.metodologiaId!
+                                    )}?origem=learning`
+                              }
+                              className="
+                                rounded-lg
+                                border border-green-200
+                                px-3 py-2
+                                text-xs
+                                font-medium
+                                text-green-800
+                              "
                             >
                               Ver metodologia
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="mt-4">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                window.location.href = `/eventos/${ev.id}`;
-                              }}
-                              className="h-11 w-full rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 font-bold"
-                            >
-                              Ver detalhes
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                            </a>
+                          )
+                        : undefined
+                    }
+                  />
+                ))}
               </div>
             )}
           </section>

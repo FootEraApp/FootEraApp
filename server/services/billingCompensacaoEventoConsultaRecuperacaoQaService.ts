@@ -1,14 +1,14 @@
-
 import { prisma } from "../prisma.js";
-
 import {
   obterEvidenciaEstornoQa,
   type EvidenciaEstornoQa,
 } from "./billingMercadoPagoGateway.js";
-
 import {
   avaliarRecuperacaoCompensacaoEvento,
 } from "./billingCompensacaoEventoRecuperacaoService.js";
+import {
+  identificarRecursoCompensavel,
+} from "./billingCompensacaoRecursoService.js";
 
 export async function consultarRecuperacaoCompensacaoQa(
   pagamentoId: string
@@ -20,7 +20,7 @@ export async function consultarRecuperacaoCompensacaoQa(
     );
 
     if (
-    process.env.NODE_ENV === "production" ||
+    process.env.NODE_ENV !== "test" ||
     Boolean(process.env.MP_ACCESS_TOKEN) ||
     process.env.BILLING_CUPOM_RESERVA_QA !== "true" ||
     process.env.ENABLE_MP_CONCILIACAO_SCHEDULER !== "false" ||
@@ -40,6 +40,18 @@ export async function consultarRecuperacaoCompensacaoQa(
   ) {
     throw new Error(
       "QA_RECUPERACAO_PAGAMENTO_ID_INVALIDO"
+    );
+  }
+
+  const banco = await prisma.$queryRaw<
+    Array<{ nome: string }>
+  >`
+    SELECT current_database() AS nome
+  `;
+
+  if (banco[0]?.nome !== "footera_billing_qa") {
+    throw new Error(
+      "QA_RECUPERACAO_BANCO_INCORRETO"
     );
   }
 
@@ -67,22 +79,40 @@ export async function consultarRecuperacaoCompensacaoQa(
   const tentativa =
     compensacao.historicoTentativas[0];
 
+  const recurso =
+    identificarRecursoCompensavel(
+      pendencia,
+      pagamento.plano,
+    );
+
   if (
     !tentativa ||
+    !recurso ||
+    pagamento.id !== id ||
     pagamento.provider !== "MERCADOPAGO" ||
     pagamento.status !== "PENDENTE" ||
-    pagamento.plano !==
-      `EVENTO:${pendencia.eventoId}` ||
+    pagamento.reembolsadoEm !== null ||
     pendencia.pagamentoId !== pagamento.id ||
-    pagamento.providerRef !==
-      compensacao.providerRef ||
-    compensacao.providerRef !==
-      pendencia.providerRef ||
+    pendencia.resolvidoEm !== null ||
+    ![
+      "PENDENTE_ANALISE",
+      "EM_ANALISE",
+      "AGUARDANDO_ESTORNO",
+    ].includes(pendencia.status) ||
+    pagamento.providerRef !== compensacao.providerRef ||
+    compensacao.providerRef !== pendencia.providerRef ||
+    !/^\d+$/.test(compensacao.providerRef) ||
     !pagamento.valor.equals(compensacao.valor) ||
+    !pendencia.valor.equals(compensacao.valor) ||
     compensacao.moeda !== "BRL" ||
     pagamento.moeda !== compensacao.moeda ||
-    compensacao.status !==
-      "AGUARDANDO_CONFIRMACAO" ||
+    pendencia.moeda !== compensacao.moeda ||
+    compensacao.status !== "AGUARDANDO_CONFIRMACAO" ||
+    compensacao.tentativas !== 1 ||
+    compensacao.chaveIdempotencia !==
+      `footera-evento-refund-${id}` ||
+    compensacao.confirmadoEm !== null ||
+    tentativa.numero !== 1 ||
     tentativa.status !== "RESULTADO_DESCONHECIDO" ||
     tentativa.ambiente !== "QA" ||
     tentativa.operacaoExternaExecutada !== false

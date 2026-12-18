@@ -14,6 +14,8 @@ import {
   MetodologiaProgressoStatus,
   SentimentoAvaliacao,
   LearningFavoritoTipo,
+  Prisma,
+  AulaAoVivo,
 } from "@prisma/client";
 import {
   ensureConquistaTemplateMetodologia,
@@ -26,6 +28,40 @@ import {
   canPermission,
 } from "../services/permissions.js";
 import { getActiveContext, type ActiveContext } from "../services/activeContext.js";
+import {
+  normalizarConvidadosEvento,
+  validarUsuariosConvidados,
+} from "../services/liveConvidadosService.js";
+import {
+  registrarNotificacoesAlteracaoTx,
+  distribuirNotificacoesAlteracao,
+} from "../services/eventoNotificacaoAlteracaoService.js";
+
+async function impedirExclusaoFisicaDeLive(
+  tx: Prisma.TransactionClient,
+  where: Prisma.AulaAoVivoWhereInput
+) {
+  const aula = await tx.aulaAoVivo.findFirst({
+    where,
+    select: {
+      id: true,
+      titulo: true,
+    },
+  });
+
+  if (aula) {
+    throw Object.assign(
+      new Error(
+        "Esta operação removeria uma live vinculada. Utilize o gerenciamento de lives."
+      ),
+      {
+        status: 409,
+        statusCode: 409,
+        code: "METODOLOGIA_POSSUI_LIVE",
+      }
+    );
+  }
+}
 
 function calcularDatasExecucao(estrutura: any, assinatura: any) {
   const modo = estrutura?.modoExecucao;
@@ -526,7 +562,7 @@ async function criarAulaAoVivoParaItem(params: {
 
     chatAtivo: aulaPayload.chatAtivo !== false,
     gravacaoAtiva: aulaPayload.gravacaoAtiva !== false,
-    replayDisponivel: aulaPayload.replayDisponivel === true,
+    replayDisponivel: false,
 
     duracaoMin,
     thumbUrl,
@@ -585,6 +621,7 @@ async function criarAulaAoVivoParaItem(params: {
 
 async function upsertAulaAoVivoParaItem(params: {
   tx: any;
+  notificacoesIds: string[];
   userId: string;
   itemPayload: any;
   itemCriadoId: string;
@@ -599,6 +636,7 @@ async function upsertAulaAoVivoParaItem(params: {
 }) {
   const {
     tx,
+    notificacoesIds,
     userId,
     itemPayload,
     itemCriadoId,
@@ -770,7 +808,15 @@ async function upsertAulaAoVivoParaItem(params: {
       );
 
     if (!aulaTemContextoSalvo) {
-      return;
+      throw Object.assign(
+        new Error(
+          "Esta live possui dados de contexto antigos que precisam ser regularizados antes da edição."
+        ),
+        {
+          status: 409,
+          code: "LIVE_CONTEXTO_INCONSISTENTE",
+        }
+      );
     }
 
     let mesmoContexto =
@@ -845,7 +891,7 @@ async function upsertAulaAoVivoParaItem(params: {
             ""
           ) &&
         (
-          mesmoOrganizationId ||
+          mesmoOrganizationId &&
           mesmoLegacyId
         );
     }
@@ -944,10 +990,8 @@ async function upsertAulaAoVivoParaItem(params: {
     dataFim,
     inscricaoInicio,
     inscricaoFim,
-    status: asNullableString(aulaPayload.status) || "AGENDADA",
     chatAtivo: aulaPayload.chatAtivo !== false,
     gravacaoAtiva: aulaPayload.gravacaoAtiva !== false,
-    replayDisponivel: aulaPayload.replayDisponivel === true,
     duracaoMin,
     thumbUrl,
     convidadoUsuarioId: asNullableString(aulaPayload.convidadoUsuarioId),
@@ -967,11 +1011,35 @@ async function upsertAulaAoVivoParaItem(params: {
     data.itemAvulsaId = itemCriadoId;
   }
 
-  let aula = null;
+  let aula: AulaAoVivo | null = null;
+  let aulaAntes: AulaAoVivo | null = null;
 
   if (aulaPayload.id && aulaExistentePorId?.id) {
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "AulaAoVivo"
+      WHERE "id" = ${aulaExistentePorId.id}
+      FOR UPDATE
+    `;
+
+    aulaAntes =
+      await tx.aulaAoVivo.findUniqueOrThrow({
+        where: {
+          id: aulaExistentePorId.id,
+        },
+      });
+
+    validarContextoDaAulaExistente(
+      aulaAntes
+    );
+
     aula = await tx.aulaAoVivo.update({
-      where: { id: aulaExistentePorId.id },
+      where: {
+        id: aulaExistentePorId.id,
+        arquivadoEm: null,
+        status: "AGENDADA",
+        iniciouEm: null,
+      },
       data,
     });
   }
@@ -1003,19 +1071,33 @@ async function upsertAulaAoVivoParaItem(params: {
     });
 
     if (aulaExistentePorItem?.id) {
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "AulaAoVivo"
+        WHERE "id" = ${aulaExistentePorItem.id}
+        FOR UPDATE
+      `;
+
+      aulaAntes =
+        await tx.aulaAoVivo.findUniqueOrThrow({
+          where: {
+            id: aulaExistentePorItem.id,
+          },
+        });
+
       validarContextoDaAulaExistente(
-        aulaExistentePorItem
+        aulaAntes
       );
 
-      aula =
-        await tx.aulaAoVivo.update({
-          where: {
-            id:
-              aulaExistentePorItem.id,
-          },
-
-          data,
-        });
+      aula = await tx.aulaAoVivo.update({
+        where: {
+          id: aulaExistentePorItem.id,
+          arquivadoEm: null,
+          status: "AGENDADA",
+          iniciouEm: null,
+        },
+        data,
+      });
     }
   }
 
@@ -1024,6 +1106,8 @@ async function upsertAulaAoVivoParaItem(params: {
       await tx.aulaAoVivo.create({
         data: {
           ...data,
+          status: "AGENDADA",
+          replayDisponivel: false,
 
           criadorUsuarioId:
             userId,
@@ -1033,31 +1117,108 @@ async function upsertAulaAoVivoParaItem(params: {
       });
   }
 
-  const convidadosPayload = Array.isArray(aulaPayload.convidados)
-    ? aulaPayload.convidados
-    : [];
-
-  await tx.aulaAoVivoConvidado.deleteMany({
-    where: { aulaAoVivoId: aula.id },
-  });
-
-  const convidadosNormalizados = convidadosPayload
-    .map((c: any, index: number) => ({
-      aulaAoVivoId: aula.id,
-      usuarioId: asNullableString(c.usuarioId),
-      nome: asNullableString(c.nome),
-      descricao: asNullableString(c.descricao),
-      ordem: Number.isFinite(Number(c.ordem)) ? Number(c.ordem) : index + 1,
-    }))
-    .filter((c: any) => c.usuarioId || c.nome);
-
-  if (convidadosNormalizados.length) {
-    await tx.aulaAoVivoConvidado.createMany({
-      data: convidadosNormalizados,
-    });
+  if (!aula) {
+    throw new Error(
+      "Não foi possível criar ou atualizar a aula ao vivo."
+    );
   }
 
-  return aula;
+  const aulaSalva = aula;
+
+  const convidadosNormalizados =
+    normalizarConvidadosEvento(
+      aulaPayload.convidados
+    );
+
+  if (
+    convidadosNormalizados !== undefined
+  ) {
+    const convidadosAnteriores =
+      await tx.aulaAoVivoConvidado.findMany({
+        where: {
+          aulaAoVivoId: aulaSalva.id,
+        },
+
+        select: {
+          usuarioId: true,
+        },
+      });
+
+    const idsAnteriores = new Set<string>(
+      convidadosAnteriores
+        .map(
+          (convidado: {
+            usuarioId: string | null;
+          }) => convidado.usuarioId
+        )
+        .filter(
+          (id: string | null): id is string =>
+            Boolean(id)
+        )
+    );
+
+    await validarUsuariosConvidados(
+      tx,
+      convidadosNormalizados,
+      idsAnteriores
+    );
+
+    await tx.aulaAoVivoConvidado.deleteMany({
+      where: {
+        aulaAoVivoId: aulaSalva.id,
+      },
+    });
+
+    if (convidadosNormalizados.length > 0) {
+      await tx.aulaAoVivoConvidado.createMany({
+        data: convidadosNormalizados.map(
+          convidado => ({
+            aulaAoVivoId: aulaSalva.id,
+
+            usuarioId: convidado.usuarioId,
+
+            nome: convidado.nome,
+
+            descricao: convidado.descricao,
+
+            ordem: convidado.ordem,
+          })
+        ),
+      });
+    }
+  }
+
+  if (aulaAntes) {
+    const organizador =
+      await tx.usuario.findUnique({
+        where: {
+          id: userId,
+        },
+
+        select: {
+          nome: true,
+        },
+      });
+
+    const ids =
+      await registrarNotificacoesAlteracaoTx(
+        tx,
+        {
+          aulaId: aulaSalva.id,
+          actorId: userId,
+          titulo: aulaSalva.titulo,
+          organizador:
+            organizador?.nome ||
+            "organizador da aula",
+          anterior: aulaAntes,
+          atual: aulaSalva,
+        }
+      );
+
+    notificacoesIds.push(...ids);
+  }
+
+  return aulaSalva;
 }
 
 async function validarMetodologiaDoCriador(
@@ -1309,88 +1470,85 @@ async function validarMetodologiaAvulsaDoCriador(
 }
 
 async function recalcularStatusMetodologiaAssinante(metodologiaId: string, usuarioId: string) {
-  const assinatura = await prisma.metodologiaAssinante.findUnique({
-    where: {
-      metodologiaId_usuarioId: {
-        metodologiaId,
-        usuarioId,
-      },
-    },
-    select: {
-      id: true,
-      progresso: true,
-      status: true,
-      concluiuEm: true,
-    },
-  });
+  // Serializa o recálculo junto com as conclusões de itens da mesma assinatura.
+  // O bloqueio precisa acontecer ANTES de ler o JSON a ser atualizado.
+  const resultado = await prisma.$transaction(async (tx) => {
+    const assinaturaId = await tx.metodologiaAssinante.findUnique({
+      where: { metodologiaId_usuarioId: { metodologiaId, usuarioId } },
+      select: { id: true },
+    });
+    if (!assinaturaId) return null;
 
-  if (!assinatura) return null;
+    await tx.$queryRaw`
+      SELECT "id" FROM "MetodologiaAssinante"
+      WHERE "id" = ${assinaturaId.id} FOR UPDATE
+    `;
 
-  const [totalItens, totalConcluidos] = await Promise.all([
-    prisma.metodologiaEstruturaItem.count({
-      where: {
-        estrutura: {
-          metodologiaId,
+    const assinatura = await tx.metodologiaAssinante.findUniqueOrThrow({
+      where: { id: assinaturaId.id },
+      select: { id: true, progresso: true, status: true, concluiuEm: true },
+    });
+
+    const [totalItens, totalConcluidos, todasEstruturas] = await Promise.all([
+      tx.metodologiaEstruturaItem.count({
+        where: { estrutura: { metodologiaId }, publicado: true },
+      }),
+      tx.metodologiaProgressoEstrutura.count({
+        where: {
+          metodologiaAssinanteId: assinatura.id,
+          status: MetodologiaProgressoStatus.CONCLUIDA,
         },
-        publicado: true,
+      }),
+      tx.metodologiaEstrutura.count({
+        where: { metodologiaId, ativo: true },
+      }),
+    ]);
+
+    const payload: any =
+      assinatura.progresso &&
+      typeof assinatura.progresso === "object" &&
+      !Array.isArray(assinatura.progresso)
+        ? { ...(assinatura.progresso as any) }
+        : {};
+    payload.totalItens = totalItens;
+    payload.estruturasConcluidas = totalConcluidos;
+
+    const concluiuTudo =
+      todasEstruturas > 0 && totalConcluidos >= todasEstruturas;
+    const primeiraConclusao = concluiuTudo && !assinatura.concluiuEm;
+    const updated = await tx.metodologiaAssinante.update({
+      where: { id: assinatura.id },
+      data: {
+        progresso: payload,
+        pontosGanhos: Number(payload.pontosGanhos ?? 0),
+        status: concluiuTudo
+          ? MetodologiaAssinaturaStatus.CONCLUIDA
+          : assinatura.status,
+        concluiuEm: concluiuTudo
+          ? (assinatura.concluiuEm ?? new Date())
+          : assinatura.concluiuEm,
       },
-    }),
-    prisma.metodologiaProgressoEstrutura.count({
-      where: {
-        metodologiaAssinanteId: assinatura.id,
-        status: MetodologiaProgressoStatus.CONCLUIDA,
-      },
-    }),
-  ]);
-
-  const payload: any = assinatura.progresso && typeof assinatura.progresso === "object"
-    ? { ...(assinatura.progresso as any) }
-    : {};
-
-  payload.totalItens = totalItens;
-  payload.estruturasConcluidas = totalConcluidos;
-
-  const todasEstruturas = await prisma.metodologiaEstrutura.count({
-    where: { metodologiaId, ativo: true },
+    });
+    return { updated, concluiuTudo, primeiraConclusao };
   });
 
-  const concluiuTudo = todasEstruturas > 0 && totalConcluidos >= todasEstruturas;
-
-  const pontosGanhosFinal = Number(payload.pontosGanhos ?? 0);
-
-  const updated = await prisma.metodologiaAssinante.update({
-    where: { id: assinatura.id },
-    data: {
-      progresso: payload,
-      pontosGanhos: pontosGanhosFinal,
-      status: concluiuTudo ? MetodologiaAssinaturaStatus.CONCLUIDA : assinatura.status,
-      concluiuEm: concluiuTudo ? (assinatura.concluiuEm ?? new Date()) : assinatura.concluiuEm,
-    },
-  });
-
-  if (concluiuTudo) {
+  if (!resultado) return null;
+  // Conquistas, certificado e atividade ficam fora do lock.
+  if (resultado.concluiuTudo) {
     const metodologia = await prisma.metodologia.findUnique({
       where: { id: metodologiaId },
       select: {
-        id: true,
-        titulo: true,
-        capaUrl: true,
-        geraBadge: true,
-        geraCertificado: true,
+        id: true, titulo: true, capaUrl: true,
+        geraBadge: true, geraCertificado: true,
       },
     });
-
     if (metodologia?.geraBadge) {
       await unlockConquistaMetodologia(usuarioId, metodologiaId).catch(() => null);
     }
-
     if (metodologia?.geraCertificado) {
-      await emitirCertificadoMetodologia({
-        usuarioId,
-        metodologiaId,
-      }).catch(() => null);
+      await emitirCertificadoMetodologia({ usuarioId, metodologiaId }).catch(() => null);
     }
-    if (!assinatura.concluiuEm) {
+    if (resultado.primeiraConclusao) {
       await prisma.atividadeRecente.create({
         data: {
           usuarioId,
@@ -1402,7 +1560,7 @@ async function recalcularStatusMetodologiaAssinante(metodologiaId: string, usuar
       }).catch(() => null);
     }
   }
-  return updated;
+  return resultado.updated;
 }
 
 function assinaturaDaAcesso(a: any) {
@@ -1987,9 +2145,13 @@ export async function updateMetodologia(req: Request, res: Response) {
           ? (capaUrl.trim() ? capaUrl.trim() : null)
           : undefined;
 
-    if (capaUrlUpdate !== undefined && current.capaUrl && current.capaUrl !== capaUrlUpdate && current.capaUrl.includes("amazonaws.com")) {
-      await deleteFromS3(current.capaUrl);
-    }
+    const capaAntigaParaExcluir =
+      capaUrlUpdate !== undefined &&
+      current.capaUrl &&
+      current.capaUrl !== capaUrlUpdate &&
+      current.capaUrl.includes("amazonaws.com")
+        ? current.capaUrl
+        : null;
 
     if (typeof titulo === "string" && titulo.trim()) {
       const tituloTrim = titulo.trim();
@@ -2012,6 +2174,8 @@ export async function updateMetodologia(req: Request, res: Response) {
         });
       }
     }
+
+    const notificacoesIds: string[] = [];
 
     const updated = await prisma.$transaction(async (tx) => {
       const metodologiaAtualizada = await tx.metodologia.update({
@@ -2047,8 +2211,27 @@ export async function updateMetodologia(req: Request, res: Response) {
           (oldId) => !idsEstruturasPayload.includes(oldId)
         );
 
-        if (estruturasRemover.length) {
-          await tx.metodologiaEstrutura.deleteMany({
+          if (estruturasRemover.length) {
+            await impedirExclusaoFisicaDeLive(tx, {
+              OR: [
+                {
+                  estruturaId: {
+                    in: estruturasRemover,
+                  },
+                },
+                {
+                  item: {
+                    is: {
+                      estruturaId: {
+                        in: estruturasRemover,
+                      },
+                    },
+                  },
+                },
+              ],
+            });
+
+            await tx.metodologiaEstrutura.deleteMany({
             where: {
               id: { in: estruturasRemover },
               metodologiaId: id,
@@ -2125,6 +2308,12 @@ export async function updateMetodologia(req: Request, res: Response) {
           );
 
           if (itensRemover.length) {
+            await impedirExclusaoFisicaDeLive(tx, {
+              itemId: {
+                in: itensRemover,
+              },
+            });
+
             await tx.metodologiaEstruturaItem.deleteMany({
               where: {
                 id: { in: itensRemover },
@@ -2217,6 +2406,7 @@ export async function updateMetodologia(req: Request, res: Response) {
             if (tipoItem === MetodologiaItemTipo.AULA_AO_VIVO) {
               await upsertAulaAoVivoParaItem({
                 tx,
+                notificacoesIds,
                 userId,
                 itemPayload: item,
                 itemCriadoId: itemSalvo.id,
@@ -2251,10 +2441,43 @@ export async function updateMetodologia(req: Request, res: Response) {
       });
     });
 
+    await distribuirNotificacoesAlteracao(
+      notificacoesIds
+    );
+
     if (!updated) {
       return res.status(404).json({
         message: "Metodologia não encontrada após atualização.",
       });
+    }
+
+    if (capaAntigaParaExcluir) {
+      try {
+        const metodologiaAtual =
+          await prisma.metodologia.findUnique({
+            where: {
+              id,
+            },
+            select: {
+              capaUrl: true,
+            },
+          });
+
+        if (
+          metodologiaAtual &&
+          metodologiaAtual.capaUrl !==
+            capaAntigaParaExcluir
+        ) {
+          await deleteFromS3(
+            capaAntigaParaExcluir
+          );
+        }
+      } catch (error) {
+        console.warn(
+          "Não foi possível remover a capa antiga da metodologia:",
+          error
+        );
+      }
     }
 
     try {
@@ -2308,8 +2531,34 @@ export const deleteMetodologia = async (req: Request, res: Response) => {
       });
     }
 
-    await prisma.metodologia.delete({
-      where: { id },
+    await prisma.$transaction(async tx => {
+      await impedirExclusaoFisicaDeLive(tx, {
+        OR: [
+          { metodologiaId: id },
+
+          {
+            estrutura: {
+              is: {
+                metodologiaId: id,
+              },
+            },
+          },
+
+          {
+            item: {
+              is: {
+                estrutura: {
+                  metodologiaId: id,
+                },
+              },
+            },
+          },
+        ],
+      });
+
+      await tx.metodologia.delete({
+        where: { id },
+      });
     });
 
     if (metodologia.capaUrl && metodologia.capaUrl.includes("amazonaws.com")) {
@@ -2328,6 +2577,17 @@ export const deleteMetodologia = async (req: Request, res: Response) => {
 
     return res.json({ ok: true, message: "Metodologia e mídia removidas com sucesso." });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "METODOLOGIA_POSSUI_LIVE"
+    ) {
+      return res.status(409).json({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
     console.error("Erro ao deletar metodologia:", error);
     return res.status(500).json({ error: "Erro interno ao deletar." });
   }
@@ -3034,6 +3294,7 @@ export async function listEventosAoVivoVisiveis(req: Request, res: Response) {
   try {
     const aulas = await prisma.aulaAoVivo.findMany({
       where: {
+        arquivadoEm: null,
         status: {
           not: "CANCELADA",
         },
@@ -3943,19 +4204,71 @@ export async function assinarMetodologia(req: Request, res: Response) {
       });
     }
 
-    if (
-      origem ===
-      MetodologiaAssinaturaOrigem.AVULSA
-    ) {
-      return res
-        .status(402)
-        .json({
-          code:
-            "PRECISA_PAGAR_AVULSA",
+    if (origem === MetodologiaAssinaturaOrigem.AVULSA) {
+      const avulsa = await prisma.metodologiaAvulsa.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          ativo: true,
+          precoAssinaturaMensal: true,
+        },
+      });
 
-          message:
-            "Esta metodologia é avulsa. Finalize o pagamento para liberar o acesso.",
+      if (!avulsa || !avulsa.ativo) {
+        return res.status(404).json({
+          message: "Metodologia avulsa não disponível.",
         });
+      }
+
+      const preco = Number(avulsa.precoAssinaturaMensal);
+
+      if (!Number.isFinite(preco) || preco < 0) {
+        return res.status(400).json({
+          code: "PRECO_METODOLOGIA_INVALIDO",
+          message: "O preço desta metodologia é inválido.",
+        });
+      }
+
+      if (preco === 0) {
+        const assinatura =
+          await prisma.metodologiaAssinante.upsert({
+            where: {
+              metodologiaAvulsaId_usuarioId: {
+                metodologiaAvulsaId: id,
+                usuarioId: userId,
+              },
+            },
+            create: {
+              usuarioId: userId,
+              metodologiaAvulsaId: id,
+              origem: MetodologiaAssinaturaOrigem.AVULSA,
+              status: MetodologiaAssinaturaStatus.ATIVA,
+              iniciouEm: new Date(),
+              expiraEm: null,
+              progresso: {
+                concluidos: [],
+                pontosGanhos: 0,
+              },
+            },
+            update: {
+              status: MetodologiaAssinaturaStatus.ATIVA,
+              cancelouEm: null,
+              expiraEm: null,
+            },
+          });
+
+        return res.json({
+          ok: true,
+          gratuita: true,
+          assinatura,
+        });
+      }
+
+      return res.status(402).json({
+        code: "PRECISA_PAGAR_AVULSA",
+        message:
+          "Finalize o pagamento para liberar esta metodologia.",
+      });
     }
 
     const existing =
@@ -4429,6 +4742,7 @@ export async function concluirItemMetodologia(req: Request, res: Response) {
         },
         select: {
           id: true,
+          tipo: true,
           pontos: true,
           treinoProgramado: {
             select: {
@@ -4455,6 +4769,7 @@ export async function concluirItemMetodologia(req: Request, res: Response) {
         },
         select: {
           id: true,
+          tipo: true,
           pontos: true,
           treinoProgramado: {
             select: {
@@ -4480,6 +4795,18 @@ export async function concluirItemMetodologia(req: Request, res: Response) {
             : "Item não encontrado nessa metodologia.",
         });
       }
+
+    if (
+      item.tipo === MetodologiaItemTipo.VIDEO ||
+      item.tipo === MetodologiaItemTipo.AULA ||
+      item.tipo === MetodologiaItemTipo.AULA_AO_VIVO
+    ) {
+      return res.status(409).json({
+        code: "CONCLUSAO_REQUER_VALIDACAO",
+        message:
+          "A conclusão deste conteúdo precisa ser validada pelo servidor.",
+      });
+    }
 
     const assinatura = isAvulsa
       ? await prisma.metodologiaAssinante.findFirst({
@@ -5065,6 +5392,20 @@ export async function deleteMetodologiaEstrutura(req: Request, res: Response) {
     }
 
     await prisma.$transaction(async (tx) => {
+      await impedirExclusaoFisicaDeLive(tx, {
+        OR: [
+          { estruturaId },
+
+          {
+            item: {
+              is: {
+                estruturaId,
+              },
+            },
+          },
+        ],
+      });
+
       await tx.metodologiaProgressoEstrutura.deleteMany({
         where: { estruturaId },
       });
@@ -5120,6 +5461,8 @@ export async function createMetodologiaEstruturaItens(req: Request, res: Respons
     if (!entrada.length) {
       return res.status(400).json({ message: "Envie ao menos um item." });
     }
+
+    const notificacoesIds: string[] = [];
 
     const created = await prisma.$transaction(async (tx) => {
       const out: any[] = [];
@@ -5261,6 +5604,7 @@ export async function createMetodologiaEstruturaItens(req: Request, res: Respons
         if (tipo === MetodologiaItemTipo.AULA_AO_VIVO) {
           await upsertAulaAoVivoParaItem({
             tx,
+            notificacoesIds,
             userId,
             itemPayload: item,
             itemCriadoId: novo.id,
@@ -5294,6 +5638,10 @@ export async function createMetodologiaEstruturaItens(req: Request, res: Respons
 
       return out;
     });
+
+    await distribuirNotificacoesAlteracao(
+      notificacoesIds
+    );
 
     return res.status(201).json({ itens: created });
   } catch (e: any) {
@@ -5329,29 +5677,44 @@ export async function deleteMetodologiaEstruturaItens(req: Request, res: Respons
 
     const itemIds = Array.isArray(req.body?.itemIds) ? req.body.itemIds.filter(Boolean) : [];
 
-    if (itemIds.length) {
-      const deleted = await prisma.metodologiaEstruturaItem.deleteMany({
-        where: {
-          estruturaId,
-          id: { in: itemIds },
-        },
-      });
+    const deleted = await prisma.$transaction(
+      async tx => {
+        await impedirExclusaoFisicaDeLive(tx, {
+          item: {
+            is: {
+              estruturaId,
 
-      return res.json({
-        ok: true,
-        deleted: deleted.count,
-        mode: "selected",
-      });
-    }
+              ...(itemIds.length
+                ? {
+                    id: {
+                      in: itemIds,
+                    },
+                  }
+                : {}),
+            },
+          },
+        });
 
-    const deleted = await prisma.metodologiaEstruturaItem.deleteMany({
-      where: { estruturaId },
-    });
+        return tx.metodologiaEstruturaItem.deleteMany({
+          where: {
+            estruturaId,
+
+            ...(itemIds.length
+              ? {
+                  id: {
+                    in: itemIds,
+                  },
+                }
+              : {}),
+          },
+        });
+      }
+    );
 
     return res.json({
       ok: true,
       deleted: deleted.count,
-      mode: "all",
+      mode: itemIds.length ? "selected" : "all",
     });
   } catch (e: any) {
     return sendError(res, e, "Erro ao excluir itens da estrutura.");
@@ -5531,8 +5894,10 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
           where: {
             id: itemId,
             estruturaId,
+            publicado: true,
             estrutura: {
               metodologiaAvulsaId: metodologiaId,
+              ativo: true,
             },
           },
           include: {
@@ -5558,8 +5923,10 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
           where: {
             id: itemId,
             estruturaId,
+            publicado: true,
             estrutura: {
               metodologiaId,
+              ativo: true,
             },
           },
           include: {
@@ -5588,22 +5955,165 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
 
     const tipo = String(item.tipo || "").toUpperCase();
 
+    const exigeVideoAssistido = tipo === "VIDEO" || tipo === "AULA";
+
+    if (exigeVideoAssistido) {
+      const concluidosAnteriores: string[] = Array.isArray(
+        (assinatura?.progresso as any)?.concluidos
+      ) ? (assinatura?.progresso as any).concluidos.map(String) : [];
+
+      // Conclusões históricas são idempotentes: não removemos pontos já concedidos.
+      if (!concluidosAnteriores.includes(itemId)) {
+        const percentualAssistido = await consultarPercentualVideoMetodologia({
+          usuarioId: userId,
+          origemTipo: isAvulsa ? "AVULSA" : "LEARNING",
+          metodologiaId,
+          itemId,
+        });
+
+        if (percentualAssistido < 90) {
+          return res.status(409).json({
+            code: "VIDEO_PERCENTUAL_INSUFICIENTE",
+            message: "Assista pelo menos 90% do vídeo para concluir este item.",
+            percentualAssistido,
+            percentualNecessario: 90,
+          });
+        }
+      }
+    }
+
+    if (tipo === "AULA_AO_VIVO") {
+      const concluidosAnteriores: string[] =
+        Array.isArray(
+          (assinatura?.progresso as any)?.concluidos
+        )
+          ? (assinatura?.progresso as any).concluidos.map(
+              String
+            )
+          : [];
+
+      // Preserva idempotência de conteúdos já concluídos.
+      if (!concluidosAnteriores.includes(itemId)) {
+        const aula = await prisma.aulaAoVivo.findFirst({
+          where: isAvulsa
+            ? {
+                metodologiaAvulsaId: metodologiaId,
+                estruturaAvulsaId: estruturaId,
+                itemAvulsaId: itemId,
+              }
+            : {
+                metodologiaId,
+                estruturaId,
+                itemId,
+              },
+          select: {
+            id: true,
+            status: true,
+          },
+        });
+
+        if (!aula) {
+          return res.status(409).json({
+            code: "AULA_AO_VIVO_NAO_VINCULADA",
+            message:
+              "Nenhuma aula ao vivo está vinculada a este item.",
+          });
+        }
+
+        const [presenca, progressoReplay] =
+          await Promise.all([
+            prisma.aulaAoVivoPresenca.findUnique({
+              where: {
+                aulaAoVivoId_usuarioId: {
+                  aulaAoVivoId: aula.id,
+                  usuarioId: userId,
+                },
+              },
+              select: {
+                segundosAoVivoAcumulados: true,
+              },
+            }),
+
+            prisma.aulaAoVivoProgressoVideo.findUnique({
+              where: {
+                aulaAoVivoId_usuarioId: {
+                  aulaAoVivoId: aula.id,
+                  usuarioId: userId,
+                },
+              },
+              select: {
+                concluido: true,
+              },
+            }),
+          ]);
+
+        const segundosAoVivo =
+          presenca?.segundosAoVivoAcumulados ?? 0;
+
+        const presencaValida =
+          segundosAoVivo >= 300;
+
+        const replayValido =
+          aula.status === "FINALIZADA" &&
+          progressoReplay?.concluido === true;
+
+        if (!presencaValida && !replayValido) {
+          return res.status(409).json({
+            code: "AULA_AO_VIVO_PARTICIPACAO_INSUFICIENTE",
+            message:
+              "Participe de pelo menos 5 minutos da live ou assista a 90% do replay para concluir este item.",
+            segundosAoVivoAcumulados: segundosAoVivo,
+            segundosNecessarios: 300,
+            replayConcluido: false,
+          });
+        }
+      }
+    }
+
     if (!assinatura) {
       return res.status(403).json({ message: "Você não possui acesso a esta metodologia." });
     }
 
     const [totalItensEstrutura, totalItensConcluidosEstrutura, concluidosAtualizados] =
+
     await prisma.$transaction(async (tx) => {
+      // Impede duas conclusões simultâneas de atualizar
+      // a mesma assinatura com versões diferentes do JSON.
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "MetodologiaAssinante"
+        WHERE "id" = ${assinatura.id}
+        FOR UPDATE
+      `;
+
+      const assinaturaBloqueada =
+        await tx.metodologiaAssinante.findUniqueOrThrow({
+          where: {
+            id: assinatura.id,
+          },
+          select: {
+            progresso: true,
+          },
+        });
+
       const progressoAssinaturaAtual: any =
-        assinatura?.progresso && typeof assinatura.progresso === "object"
-          ? { ...(assinatura.progresso as any) }
+        assinaturaBloqueada.progresso &&
+        typeof assinaturaBloqueada.progresso === "object" &&
+        !Array.isArray(assinaturaBloqueada.progresso)
+          ? { ...(assinaturaBloqueada.progresso as any) }
           : {};
 
-      const concluidosLegado: string[] = Array.isArray(progressoAssinaturaAtual.concluidos)
-        ? progressoAssinaturaAtual.concluidos.map((v: any) => String(v))
-        : [];
+      const concluidosLegado: string[] =
+        Array.isArray(progressoAssinaturaAtual.concluidos)
+          ? progressoAssinaturaAtual.concluidos.map(
+              (v: any) => String(v)
+            )
+          : [];
 
-      if (!concluidosLegado.includes(itemId)) {
+      const jaEstavaConcluido =
+        concluidosLegado.includes(itemId);
+
+      if (!jaEstavaConcluido) {
         concluidosLegado.push(itemId);
       }
 
@@ -5616,7 +6126,7 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
         0
       );
 
-      const pontosItem = concluidosLegado.includes(itemId)
+      const pontosItem = jaEstavaConcluido
         ? 0
         : aplicarPenalidadeAtraso(pontosBase, {
             modoExecucao: item.estrutura?.modoExecucao ?? null,
@@ -5624,18 +6134,38 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             percentualPerdaAtraso: item.estrutura?.percentualPerdaAtraso ?? null,
           });
 
-      const itensPublicados = isAvulsa
-        ? await tx.metodologiaAvulsaEstruturaItem.count({
+      const itensDaEstrutura = isAvulsa
+        ? await tx.metodologiaAvulsaEstruturaItem.findMany({
             where: { estruturaId, publicado: true },
+            select: { id: true },
           })
-        : await tx.metodologiaEstruturaItem.count({
+        : await tx.metodologiaEstruturaItem.findMany({
             where: { estruturaId, publicado: true },
+            select: { id: true },
           });
 
+      const idsDaEstrutura = new Set(
+        itensDaEstrutura.map((item) => item.id)
+      );
+
+      const itensPublicados = idsDaEstrutura.size;
+
+      const concluidosDaEstrutura = Array.from(
+        new Set(
+          concluidosLegado.filter((id) =>
+            idsDaEstrutura.has(id)
+          )
+        )
+      );
+
+      const totalConcluidosEstrutura =
+        concluidosDaEstrutura.length;
+
       const statusEstrutura =
-        itensPublicados > 0 && concluidosLegado.length >= itensPublicados
+        itensPublicados > 0 &&
+        totalConcluidosEstrutura >= itensPublicados
           ? MetodologiaProgressoStatus.CONCLUIDA
-          : concluidosLegado.length > 0
+          : totalConcluidosEstrutura > 0
             ? MetodologiaProgressoStatus.EM_ANDAMENTO
             : MetodologiaProgressoStatus.NAO_INICIADA;
 
@@ -5657,9 +6187,8 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             : {};
 
         estruturaAtual.status = statusEstrutura;
-        estruturaAtual.itensConcluidos = concluidosLegado.filter((id) => {
-          return true;
-        }).length;
+        estruturaAtual.concluidos = concluidosDaEstrutura;
+        estruturaAtual.itensConcluidos = totalConcluidosEstrutura;
         estruturaAtual.ultimoItemConcluidoId = itemId;
         estruturaAtual.ultimoAcessoEm = new Date().toISOString();
         if (!estruturaAtual.iniciadoEm) estruturaAtual.iniciadoEm = new Date().toISOString();
@@ -5691,7 +6220,7 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             ? { ...(progressoExistente.progresso as any) }
             : {};
 
-        payloadAtual.concluidos = concluidosLegado;
+        payloadAtual.concluidos = concluidosDaEstrutura;
         payloadAtual.ultimoItemConcluidoId = itemId;
         payloadAtual.pontosGanhos = Number(payloadAtual.pontosGanhos ?? 0) + pontosItem;
 
@@ -5710,7 +6239,7 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             concluidoEm:
               statusEstrutura === MetodologiaProgressoStatus.CONCLUIDA ? new Date() : null,
             cicloInicioEm: new Date(),
-            itensConcluidos: concluidosLegado.length,
+            itensConcluidos: totalConcluidosEstrutura,
             pontosGanhos: Number(payloadAtual.pontosGanhos ?? 0),
             ultimoAcessoEm: new Date(),
             progresso: payloadAtual,
@@ -5719,7 +6248,7 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
             status: statusEstrutura,
             concluidoEm:
               statusEstrutura === MetodologiaProgressoStatus.CONCLUIDA ? new Date() : null,
-            itensConcluidos: concluidosLegado.length,
+            itensConcluidos: totalConcluidosEstrutura,
             pontosGanhos: Number(payloadAtual.pontosGanhos ?? 0),
             ultimoAcessoEm: new Date(),
             progresso: payloadAtual,
@@ -5734,30 +6263,32 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
         });
       }
 
-      return [itensPublicados, concluidosLegado.length, concluidosLegado] as const;
+      return [
+        itensPublicados,
+        totalConcluidosEstrutura,
+        concluidosLegado,
+      ] as const;
     });
 
     if (!isAvulsa) {
       await recalcularStatusMetodologiaAssinante(metodologiaId, userId);
     } else {
-      const [totalItensPublicadosMetodologia, totalEstruturasConcluidas] = await Promise.all([
-        prisma.metodologiaAvulsaEstruturaItem.count({
+      const primeiraConclusao = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`
+          SELECT "id" FROM "MetodologiaAssinante"
+          WHERE "id" = ${assinatura.id} FOR UPDATE
+        `;
+        const totalItensPublicadosMetodologia =
+        await tx.metodologiaAvulsaEstruturaItem.count({
           where: {
             estrutura: {
               metodologiaAvulsaId: metodologiaId,
             },
             publicado: true,
           },
-        }),
-        prisma.metodologiaProgressoEstrutura.count({
-          where: {
-            metodologiaAssinanteId: assinatura.id,
-            status: MetodologiaProgressoStatus.CONCLUIDA,
-          },
-        }),
-      ]);
+        });
 
-      const assinaturaAtualizada = await prisma.metodologiaAssinante.findUnique({
+      const assinaturaAtualizada = await tx.metodologiaAssinante.findUnique({
         where: { id: assinatura.id },
         select: { progresso: true, concluiuEm: true, status: true },
       });
@@ -5767,20 +6298,43 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
           ? { ...(assinaturaAtualizada.progresso as any) }
           : {};
 
+      const estruturasProgresso =
+        payload.estruturas &&
+        typeof payload.estruturas === "object" &&
+        !Array.isArray(payload.estruturas)
+          ? payload.estruturas
+          : {};
+
+      const estruturasAtivas =
+        await tx.metodologiaAvulsaEstrutura.findMany({
+          where: {
+            metodologiaAvulsaId: metodologiaId,
+            ativo: true,
+          },
+          select: { id: true },
+        });
+
+      const totalEstruturasConcluidas =
+        estruturasAtivas.filter(
+          (estrutura) =>
+            (estruturasProgresso as Record<string, any>)[
+              estrutura.id
+            ]?.status === MetodologiaProgressoStatus.CONCLUIDA
+        ).length;
+
+      const totalEstruturasAtivas = estruturasAtivas.length;
+
       payload.totalItens = totalItensPublicadosMetodologia;
       payload.estruturasConcluidas = totalEstruturasConcluidas;
-
-      const totalEstruturasAtivas = await prisma.metodologiaAvulsaEstrutura.count({
-        where: {
-          metodologiaAvulsaId: metodologiaId,
-          ativo: true,
-        },
-      });
 
       const concluiuTudo =
         totalEstruturasAtivas > 0 && totalEstruturasConcluidas >= totalEstruturasAtivas;
 
-      await prisma.metodologiaAssinante.update({
+      const primeiraConclusaoLocal =
+        concluiuTudo &&
+        !assinaturaAtualizada?.concluiuEm;
+
+      await tx.metodologiaAssinante.update({
         where: { id: assinatura.id },
         data: {
           progresso: payload,
@@ -5794,7 +6348,10 @@ export async function concluirEstruturaItemMetodologia(req: Request, res: Respon
         },
       });
 
-      if (concluiuTudo) {
+      return primeiraConclusaoLocal;
+      });
+
+      if (primeiraConclusao) {
         const avulsa = await prisma.metodologiaAvulsa.findUnique({
           where: { id: metodologiaId },
           select: {
@@ -6146,8 +6703,21 @@ export async function createMetodologiaAvulsaCompleta(req: Request, res: Respons
     }
 
     const preco = Number(precoAssinaturaMensal);
-    if (!Number.isFinite(preco) || preco <= 0) {
-      return res.status(400).json({ message: "Preço mensal inválido." });
+
+    if (
+      precoAssinaturaMensal === undefined ||
+      precoAssinaturaMensal === null ||
+      String(precoAssinaturaMensal).trim() === "" ||
+      !Number.isFinite(preco) ||
+      preco < 0 ||
+      preco > 99999999.99 ||
+      Math.abs(preco * 100 - Math.round(preco * 100)) > 0.000001
+    ) {
+      return res.status(400).json({
+        code: "PRECO_METODOLOGIA_INVALIDO",
+        message:
+          "O preço deve ser R$ 0,00 (gratuita) ou um valor positivo com até duas casas decimais.",
+      });
     }
 
     const tituloTrim = titulo.trim();
@@ -6169,6 +6739,8 @@ export async function createMetodologiaAvulsaCompleta(req: Request, res: Respons
         message: `Você já possui uma metodologia com o nome "${tituloTrim}". Se quiser criá-la, mude o título.`,
       });
     }
+
+    const notificacoesIds: string[] = [];
 
     const item = await prisma.$transaction(async (tx) => {
       const criada = await tx.metodologiaAvulsa.create({
@@ -6308,6 +6880,7 @@ export async function createMetodologiaAvulsaCompleta(req: Request, res: Respons
           if (tipoItem === MetodologiaItemTipo.AULA_AO_VIVO) {
             await upsertAulaAoVivoParaItem({
               tx,
+              notificacoesIds,
               userId,
               itemPayload,
               itemCriadoId: novoItem.id,
@@ -6341,6 +6914,10 @@ export async function createMetodologiaAvulsaCompleta(req: Request, res: Respons
 
       return completa;
     });
+
+    await distribuirNotificacoesAlteracao(
+      notificacoesIds
+    );
 
     return res.status(201).json({ item });
   } catch (e: any) {
@@ -6380,8 +6957,21 @@ export async function createMetodologiaAvulsa(req: Request, res: Response) {
     }
 
     const preco = Number(precoAssinaturaMensal);
-    if (!Number.isFinite(preco) || preco <= 0) {
-      return res.status(400).json({ message: "Preço mensal inválido." });
+
+    if (
+      precoAssinaturaMensal === undefined ||
+      precoAssinaturaMensal === null ||
+      String(precoAssinaturaMensal).trim() === "" ||
+      !Number.isFinite(preco) ||
+      preco < 0 ||
+      preco > 99999999.99 ||
+      Math.abs(preco * 100 - Math.round(preco * 100)) > 0.000001
+    ) {
+      return res.status(400).json({
+        code: "PRECO_METODOLOGIA_INVALIDO",
+        message:
+          "O preço deve ser R$ 0,00 (gratuita) ou um valor positivo com até duas casas decimais.",
+      });
     }
 
     const tituloTrim = titulo.trim();
@@ -6907,6 +7497,8 @@ export async function updateMetodologiaAvulsa(req: Request, res: Response) {
       return res.status(400).json({ message: "Preço mensal inválido." });
     }
 
+    const notificacoesIds: string[] = [];
+
     await prisma.$transaction(async (tx) => {
       await tx.metodologiaAvulsa.update({
         where: { id },
@@ -6934,6 +7526,25 @@ export async function updateMetodologiaAvulsa(req: Request, res: Response) {
         );
 
         if (estruturasRemover.length) {
+          await impedirExclusaoFisicaDeLive(tx, {
+            OR: [
+              {
+                estruturaAvulsaId: {
+                  in: estruturasRemover,
+                },
+              },
+              {
+                itemAvulsa: {
+                  is: {
+                    estruturaId: {
+                      in: estruturasRemover,
+                    },
+                  },
+                },
+              },
+            ],
+          });
+
           await tx.metodologiaAvulsaEstrutura.deleteMany({
             where: {
               id: { in: estruturasRemover },
@@ -7012,6 +7623,12 @@ export async function updateMetodologiaAvulsa(req: Request, res: Response) {
           );
 
           if (itensRemover.length) {
+            await impedirExclusaoFisicaDeLive(tx, {
+              itemAvulsaId: {
+                in: itensRemover,
+              },
+            });
+
             await tx.metodologiaAvulsaEstruturaItem.deleteMany({
               where: {
                 id: { in: itensRemover },
@@ -7104,6 +7721,7 @@ export async function updateMetodologiaAvulsa(req: Request, res: Response) {
             if (tipoItem === MetodologiaItemTipo.AULA_AO_VIVO) {
               await upsertAulaAoVivoParaItem({
                 tx,
+                notificacoesIds,
                 userId,
                 itemPayload: item,
                 itemCriadoId: itemSalvo.id,
@@ -7119,6 +7737,10 @@ export async function updateMetodologiaAvulsa(req: Request, res: Response) {
         }
       }
     });
+
+    await distribuirNotificacoesAlteracao(
+      notificacoesIds
+    );
 
     const atualizado = await prisma.metodologiaAvulsa.findUnique({
       where: { id },
@@ -7186,8 +7808,34 @@ export async function deleteMetodologiaAvulsa(
       });
     }
 
-    await prisma.metodologiaAvulsa.delete({
-      where: { id },
+    await prisma.$transaction(async tx => {
+      await impedirExclusaoFisicaDeLive(tx, {
+        OR: [
+          { metodologiaAvulsaId: id },
+
+          {
+            estruturaAvulsa: {
+              is: {
+                metodologiaAvulsaId: id,
+              },
+            },
+          },
+
+          {
+            itemAvulsa: {
+              is: {
+                estrutura: {
+                  metodologiaAvulsaId: id,
+                },
+              },
+            },
+          },
+        ],
+      });
+
+      await tx.metodologiaAvulsa.delete({
+        where: { id },
+      });
     });
 
     return res.json({
@@ -7385,6 +8033,26 @@ export async function migrarMetodologiaParaAvulsa(req: Request, res: Response) {
         },
       });
 
+      await impedirExclusaoFisicaDeLive(tx, {
+        OR: [
+          { metodologiaId: id },
+          {
+            estrutura: {
+              is: { metodologiaId: id },
+            },
+          },
+          {
+            item: {
+              is: {
+                estrutura: {
+                  metodologiaId: id,
+                },
+              },
+            },
+          },
+        ],
+      });
+
       await tx.metodologia.delete({
         where: { id },
       });
@@ -7571,6 +8239,28 @@ export async function migrarMetodologiaAvulsaParaLearning(req: Request, res: Res
             },
           },
         },
+      });
+
+      await impedirExclusaoFisicaDeLive(tx, {
+        OR: [
+          { metodologiaAvulsaId: id },
+          {
+            estruturaAvulsa: {
+              is: {
+                metodologiaAvulsaId: id,
+              },
+            },
+          },
+          {
+            itemAvulsa: {
+              is: {
+                estrutura: {
+                  metodologiaAvulsaId: id,
+                },
+              },
+            },
+          },
+        ],
       });
 
       await tx.metodologiaAvulsa.delete({
@@ -8419,29 +9109,44 @@ export async function deleteMetodologiaAvulsaEstruturaItens(req: Request, res: R
       ? req.body.itemIds.filter(Boolean)
       : [];
 
-    if (itemIds.length) {
-      const deleted = await prisma.metodologiaAvulsaEstruturaItem.deleteMany({
-        where: {
-          estruturaId,
-          id: { in: itemIds },
-        },
-      });
+    const deleted = await prisma.$transaction(
+      async tx => {
+        await impedirExclusaoFisicaDeLive(tx, {
+          itemAvulsa: {
+            is: {
+              estruturaId,
 
-      return res.json({
-        ok: true,
-        deleted: deleted.count,
-        mode: "selected",
-      });
-    }
+              ...(itemIds.length
+                ? {
+                    id: {
+                      in: itemIds,
+                    },
+                  }
+                : {}),
+            },
+          },
+        });
 
-    const deleted = await prisma.metodologiaAvulsaEstruturaItem.deleteMany({
-      where: { estruturaId },
-    });
+        return tx.metodologiaAvulsaEstruturaItem.deleteMany({
+          where: {
+            estruturaId,
+
+            ...(itemIds.length
+              ? {
+                  id: {
+                    in: itemIds,
+                  },
+                }
+              : {}),
+          },
+        });
+      }
+    );
 
     return res.json({
       ok: true,
       deleted: deleted.count,
-      mode: "all",
+      mode: itemIds.length ? "selected" : "all",
     });
   } catch (e: any) {
     return sendError(res, e, "Erro ao excluir itens da estrutura avulsa.");
@@ -8619,5 +9324,674 @@ export async function removerFavoritoLearning(req: Request, res: Response) {
     });
   } catch (e: any) {
     return sendError(res, e, "Erro ao remover favorito.");
+  }
+}
+
+
+type OrigemVideoMetodologia = "LEARNING" | "AVULSA";
+
+function lerOrigemVideoMetodologia(
+  value: unknown
+): OrigemVideoMetodologia | null {
+  return value === "LEARNING" || value === "AVULSA"
+    ? value
+    : null;
+}
+
+async function validarAcessoVideoMetodologia(params: {
+  usuarioId: string;
+  metodologiaId: string;
+  itemId: string;
+  origemTipo: OrigemVideoMetodologia;
+}): Promise<
+  | { ok: true }
+  | { ok: false; status: number; message: string }
+> {
+  const {
+    usuarioId,
+    metodologiaId,
+    itemId,
+    origemTipo,
+  } = params;
+
+  const isAdmin = await isAdminUser(usuarioId);
+
+  if (origemTipo === "AVULSA") {
+    const metodologia =
+      await prisma.metodologiaAvulsa.findUnique({
+        where: { id: metodologiaId },
+        select: {
+          id: true,
+          ativo: true,
+          criadorUsuarioId: true,
+          clubeId: true,
+          escolinhaId: true,
+          federacaoId: true,
+          marcaId: true,
+        },
+      });
+
+    if (!metodologia) {
+      return {
+        ok: false,
+        status: 404,
+        message: "Metodologia avulsa não encontrada.",
+      };
+    }
+
+    const pertenceAOrganizacao = Boolean(
+      metodologia.clubeId ||
+      metodologia.escolinhaId ||
+      metodologia.federacaoId ||
+      metodologia.marcaId
+    );
+
+    const criadorPessoal =
+      !pertenceAOrganizacao &&
+      metodologia.criadorUsuarioId === usuarioId;
+
+    let criadorOrganizacional = false;
+
+    if (pertenceAOrganizacao) {
+      const validacaoCriador =
+        await validarMetodologiaAvulsaDoCriador(
+          metodologiaId,
+          usuarioId
+        );
+
+      criadorOrganizacional =
+        "metodologia" in validacaoCriador &&
+        Boolean(validacaoCriador.metodologia);
+    }
+
+    const isOwner =
+      criadorPessoal || criadorOrganizacional;
+
+    if (!metodologia.ativo && !isAdmin && !isOwner) {
+      return {
+        ok: false,
+        status: 404,
+        message: "Metodologia indisponível.",
+      };
+    }
+
+    const item =
+      await prisma.metodologiaAvulsaEstruturaItem.findFirst({
+        where: {
+          id: itemId,
+          publicado: true,
+          tipo: {
+            in: [
+              MetodologiaItemTipo.VIDEO,
+              MetodologiaItemTipo.AULA,
+            ],
+          },
+          videoUrl: { not: null },
+          estrutura: {
+            metodologiaAvulsaId: metodologiaId,
+            ativo: true,
+          },
+        },
+        select: { id: true },
+      });
+
+    if (!item) {
+      return {
+        ok: false,
+        status: 404,
+        message: "Vídeo não encontrado nesta metodologia.",
+      };
+    }
+
+    const assinatura =
+      await prisma.metodologiaAssinante.findFirst({
+        where: {
+          usuarioId,
+          metodologiaAvulsaId: metodologiaId,
+        },
+        select: {
+          status: true,
+          expiraEm: true,
+        },
+      });
+
+    if (
+      !assinaturaDaAcesso(assinatura) &&
+      !isAdmin &&
+      !isOwner
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Você não possui acesso a esta metodologia.",
+      };
+    }
+
+    return { ok: true };
+  }
+
+  const metodologia = await prisma.metodologia.findUnique({
+    where: { id: metodologiaId },
+    select: {
+      id: true,
+      ativo: true,
+      criadorUsuarioId: true,
+    },
+  });
+
+  if (!metodologia) {
+    return {
+      ok: false,
+      status: 404,
+      message: "Metodologia não encontrada.",
+    };
+  }
+
+  const isOwner =
+    metodologia.criadorUsuarioId === usuarioId;
+
+  if (!metodologia.ativo && !isAdmin && !isOwner) {
+    return {
+      ok: false,
+      status: 404,
+      message: "Metodologia indisponível.",
+    };
+  }
+
+  const item =
+    await prisma.metodologiaEstruturaItem.findFirst({
+      where: {
+        id: itemId,
+        publicado: true,
+        tipo: {
+          in: [
+            MetodologiaItemTipo.VIDEO,
+            MetodologiaItemTipo.AULA,
+          ],
+        },
+        videoUrl: { not: null },
+        estrutura: {
+          metodologiaId,
+          ativo: true,
+        },
+      },
+      select: { id: true },
+    });
+
+  if (!item) {
+    return {
+      ok: false,
+      status: 404,
+      message: "Vídeo não encontrado nesta metodologia.",
+    };
+  }
+
+  const assinatura =
+    await prisma.metodologiaAssinante.findUnique({
+      where: {
+        metodologiaId_usuarioId: {
+          metodologiaId,
+          usuarioId,
+        },
+      },
+      select: {
+        status: true,
+        expiraEm: true,
+      },
+    });
+
+  if (
+    !assinaturaDaAcesso(assinatura) &&
+    !isAdmin &&
+    !isOwner
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Você não possui acesso a esta metodologia.",
+    };
+  }
+
+  return { ok: true };
+}
+
+
+// ETAPA 133: cobertura assistida é independente da posição de retomada.
+type IntervaloVideo = [number, number];
+
+type ChaveVideo = {
+  usuarioId: string;
+  origemTipo: "LEARNING" | "AVULSA";
+  metodologiaId: string;
+  itemId: string;
+};
+
+function normalizarIntervalosVideo(valor: unknown, duracao: number): IntervaloVideo[] {
+  if (!Array.isArray(valor)) return [];
+  const intervalos: IntervaloVideo[] = [];
+  for (const raw of valor.slice(0, 10000)) {
+    if (!Array.isArray(raw) || raw.length !== 2) continue;
+    const a = Number(raw[0]);
+    const b = Number(raw[1]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a) continue;
+    intervalos.push([Math.max(0, Math.min(a, duracao)), Math.max(0, Math.min(b, duracao))]);
+  }
+  intervalos.sort((a, b) => a[0] - b[0]);
+  const unidos: IntervaloVideo[] = [];
+  for (const [inicio, fim] of intervalos) {
+    if (fim <= inicio) continue;
+    const ultimo = unidos[unidos.length - 1];
+    if (ultimo && inicio <= ultimo[1] + 0.03) {
+      ultimo[1] = Math.max(ultimo[1], fim);
+    } else {
+      unidos.push([inicio, fim]);
+    }
+  }
+  return unidos;
+}
+
+function percentualCoberturaVideo(trechos: unknown, duracao: number | null): number {
+  if (duracao === null || !Number.isFinite(duracao) || duracao <= 0) return 0;
+
+  const intervalos = normalizarIntervalosVideo(trechos, duracao);
+  if (intervalos.length === 0) return 0;
+
+  const segundos = intervalos.reduce((total, [a, b]) => total + (b - a), 0);
+  const percentualReal = Math.min(100, Math.max(0, (segundos / duracao) * 100));
+
+  // Tolerância somente nas bordas de uma cobertura praticamente completa.
+  // Não soma trechos inexistentes nem transforma saltos em reprodução assistida.
+  const toleranciaBordaSegundos = 0.5;
+  const primeiro = intervalos[0];
+  const ultimo = intervalos[intervalos.length - 1];
+  const faltaNoInicio = primeiro[0];
+  const faltaNoFinal = Math.max(0, duracao - ultimo[1]);
+
+  if (
+    intervalos.length === 1 &&
+    percentualReal >= 97 &&
+    faltaNoInicio <= toleranciaBordaSegundos &&
+    faltaNoFinal <= toleranciaBordaSegundos
+  ) {
+    // Cobertura estimada como completa, com tolerância de amostragem.
+    return 100;
+  }
+
+  return Math.round(percentualReal * 100) / 100;
+}
+
+async function consultarPercentualVideoMetodologia(chave: ChaveVideo): Promise<number> {
+  const row = await prisma.metodologiaProgressoVideo.findUnique({
+    where: { usuarioId_origemTipo_metodologiaId_itemId: chave },
+    select: { trechosAssistidos: true, duracaoSegundos: true },
+  });
+  return percentualCoberturaVideo(row?.trechosAssistidos, row?.duracaoSegundos ?? null);
+}
+
+/**
+ * Amostra de reprodução: NÃO confia em percentual declarado pelo cliente.
+ * Usa distância percorrida + tempo real do servidor + mesma sessão.
+ * Saltos e pausas nunca entram na cobertura; segmentos repetidos são unidos.
+ * Não é DRM: clientes modificados ainda podem simular reprodução em tempo real.
+ */
+export async function registrarReproducaoVideoMetodologia(req: Request, res: Response) {
+  try {
+    const usuarioId = getUserId(req);
+    const metodologiaId = String(req.params.id ?? "").trim();
+    const itemId = String(req.params.itemId ?? "").trim();
+    const origemTipo = lerOrigemVideoMetodologia(req.body?.origemTipo);
+    const sessaoId = String(req.body?.sessaoId ?? "").trim();
+    const posicao = Number(req.body?.posicaoSegundos);
+    const duracao = Number(req.body?.duracaoSegundos);
+    const reproduzindo = req.body?.reproduzindo;
+
+    if (!usuarioId) return res.status(401).json({ message: "Não autenticado." });
+    if (!metodologiaId || !itemId || !origemTipo ||
+        !/^[0-9a-f-]{36}$/i.test(sessaoId) ||
+        !Number.isFinite(posicao) || posicao < 0 ||
+        !Number.isFinite(duracao) || duracao <= 0 || duracao > 86400 ||
+        posicao > duracao + 0.5 || typeof reproduzindo !== "boolean") {
+      return res.status(400).json({ message: "Amostra de reprodução inválida." });
+    }
+    const acesso = await validarAcessoVideoMetodologia({
+      usuarioId, metodologiaId, itemId, origemTipo,
+    });
+    if (!acesso.ok) return res.status(acesso.status).json({ message: acesso.message });
+
+    const chave: ChaveVideo = { usuarioId, origemTipo, metodologiaId, itemId };
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      let atual = await prisma.metodologiaProgressoVideo.findUnique({
+        where: { usuarioId_origemTipo_metodologiaId_itemId: chave },
+      });
+      if (!atual) {
+        try {
+          atual = await prisma.metodologiaProgressoVideo.create({
+            data: {
+              ...chave,
+              posicaoSegundos: 0,
+              duracaoSegundos: duracao,
+              trechosAssistidos: [],
+              versao: 0,
+            },
+          });
+        } catch (e: any) {
+          if (e?.code === "P2002") continue;
+          throw e;
+        }
+      }
+      const agora = new Date();
+      const tempo = atual.ultimaAmostraEm
+        ? (agora.getTime() - atual.ultimaAmostraEm.getTime()) / 1000
+        : 0;
+      const deslocamento = atual.ultimaAmostraPosicao == null
+        ? 0 : posicao - atual.ultimaAmostraPosicao;
+      const duracaoValida = atual.duracaoSegundos != null &&
+        Math.abs(atual.duracaoSegundos - duracao) <= Math.max(2, duracao * 0.03);
+      // Quando há uma duração de QA antiga/incompatível e nenhuma cobertura,
+      // corrigir metadados sem gerar qualquer crédito assistido.
+      const novaDuracao = duracaoValida ||
+        !atual.trechosAssistidos ||
+        (Array.isArray(atual.trechosAssistidos) && atual.trechosAssistidos.length === 0)
+        ? duracao : (atual.duracaoSegundos ?? duracao);
+      if (Math.abs(novaDuracao - duracao) > Math.max(2, novaDuracao * 0.03)) {
+        return res.status(409).json({ code: "VIDEO_DURACAO_DIVERGENTE", message: "Duração do vídeo mudou. Atualize o player." });
+      }
+
+      const continuidade =
+        reproduzindo && atual.ultimaAmostraReproduzindo &&
+        atual.ultimaSessaoId === sessaoId &&
+        tempo >= 0.25 && tempo <= 4 &&
+        deslocamento > 0 && deslocamento <= 6 &&
+        deslocamento <= tempo * 2.1 + 0.35;
+      const trechos = normalizarIntervalosVideo(atual.trechosAssistidos, novaDuracao);
+      if (continuidade && atual.ultimaAmostraPosicao !== null) {
+        trechos.push([atual.ultimaAmostraPosicao, posicao]);
+      }
+      const unidos = normalizarIntervalosVideo(trechos, novaDuracao);
+      const gravado = await prisma.metodologiaProgressoVideo.updateMany({
+        where: { id: atual.id, versao: atual.versao },
+        data: {
+          duracaoSegundos: novaDuracao,
+          trechosAssistidos: unidos as any,
+          ultimaSessaoId: sessaoId,
+          ultimaAmostraPosicao: posicao,
+          ultimaAmostraEm: agora,
+          ultimaAmostraReproduzindo: reproduzindo,
+          versao: { increment: 1 },
+        },
+      });
+      if (gravado.count === 1) {
+        return res.json({
+          ok: true,
+          percentualAssistido: percentualCoberturaVideo(unidos, novaDuracao),
+          percentualNecessario: 90,
+        });
+      }
+    }
+    return res.status(409).json({ code: "VIDEO_AMOSTRAS_CONCORRENTES", message: "Tente novamente." });
+  } catch (e) {
+    console.error("[metodologias] registrar reprodução:", e);
+    return res.status(500).json({ message: "Falha ao registrar reprodução." });
+  }
+}
+
+export async function consultarProgressoVideoMetodologia(
+  req: Request,
+  res: Response
+) {
+  try {
+    const usuarioId = getUserId(req);
+    const metodologiaId = String(req.params.id || "").trim();
+    const itemId = String(req.params.itemId || "").trim();
+
+    const origemTipo = lerOrigemVideoMetodologia(
+      req.query.origemTipo
+    );
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    if (!metodologiaId || !itemId || !origemTipo) {
+      return res.status(400).json({
+        message: "Parâmetros de progresso inválidos.",
+      });
+    }
+
+    const acesso = await validarAcessoVideoMetodologia({
+      usuarioId,
+      metodologiaId,
+      itemId,
+      origemTipo,
+    });
+
+    if (!acesso.ok) {
+      return res.status(acesso.status).json({
+        message: acesso.message,
+      });
+    }
+
+    const progresso =
+      await prisma.metodologiaProgressoVideo.findUnique({
+        where: {
+          usuarioId_origemTipo_metodologiaId_itemId: {
+            usuarioId,
+            origemTipo,
+            metodologiaId,
+            itemId,
+          },
+        },
+        select: {
+          posicaoSegundos: true,
+          duracaoSegundos: true,
+          capturadoEm: true,
+          trechosAssistidos: true,
+        },
+      });
+
+    const percentualAssistido = percentualCoberturaVideo(
+      progresso?.trechosAssistidos,
+      progresso?.duracaoSegundos ?? null
+    );
+
+    return res.json({
+      ok: true,
+      // Compatibilidade com clientes que leem a porcentagem no nível principal.
+      percentualAssistido,
+      progresso: {
+        posicaoSegundos:
+          progresso?.posicaoSegundos ?? 0,
+        duracaoSegundos:
+          progresso?.duracaoSegundos ?? null,
+        capturadoEm:
+          progresso?.capturadoEm ?? null,
+        percentualAssistido,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "[metodologias] consultar progresso de vídeo:",
+      error
+    );
+
+    return res.status(500).json({
+      message: "Não foi possível consultar o progresso.",
+    });
+  }
+}
+
+export async function salvarProgressoVideoMetodologia(
+  req: Request,
+  res: Response
+) {
+  try {
+    const usuarioId = getUserId(req);
+    const metodologiaId = String(req.params.id || "").trim();
+    const itemId = String(req.params.itemId || "").trim();
+
+    const origemTipo = lerOrigemVideoMetodologia(
+      req.body?.origemTipo
+    );
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    if (!metodologiaId || !itemId || !origemTipo) {
+      return res.status(400).json({
+        message: "Parâmetros de progresso inválidos.",
+      });
+    }
+
+    const posicaoSegundos = Number(
+      req.body?.posicaoSegundos
+    );
+
+    const duracaoSegundos =
+      req.body?.duracaoSegundos == null
+        ? null
+        : Number(req.body.duracaoSegundos);
+
+    const capturadoEm = new Date(
+      req.body?.capturadoEm
+    );
+
+    if (
+      !Number.isFinite(posicaoSegundos) ||
+      posicaoSegundos < 0 ||
+      posicaoSegundos > 86400 ||
+      (
+        duracaoSegundos !== null &&
+        (
+          !Number.isFinite(duracaoSegundos) ||
+          duracaoSegundos <= 0 ||
+          duracaoSegundos > 86400 ||
+          posicaoSegundos > duracaoSegundos + 2
+        )
+      )
+    ) {
+      return res.status(400).json({
+        message: "Posição ou duração inválida.",
+      });
+    }
+
+    const agora = Date.now();
+    const instante = capturadoEm.getTime();
+
+    if (
+      !Number.isFinite(instante) ||
+      Math.abs(agora - instante) > 5 * 60 * 1000
+    ) {
+      return res.status(400).json({
+        message: "Horário de captura inválido.",
+      });
+    }
+
+    const acesso = await validarAcessoVideoMetodologia({
+      usuarioId,
+      metodologiaId,
+      itemId,
+      origemTipo,
+    });
+
+    if (!acesso.ok) {
+      return res.status(acesso.status).json({
+        message: acesso.message,
+      });
+    }
+
+    const chave = {
+      usuarioId,
+      origemTipo,
+      metodologiaId,
+      itemId,
+    };
+
+    // Duração só é estabelecida na criação ou pelo monitoramento de reprodução.
+    // PATCH de retomada NÃO pode reduzir a duração e inflar artificialmente os 90%.
+    const dados = {
+      posicaoSegundos,
+      capturadoEm,
+    };
+
+    // Uma gravação antiga não substitui outra mais recente.
+    const atualizado =
+      await prisma.metodologiaProgressoVideo.updateMany({
+        where: {
+          ...chave,
+          capturadoEm: {
+            lt: capturadoEm,
+          },
+        },
+        data: dados,
+      });
+
+    if (atualizado.count === 0) {
+      const existente =
+        await prisma.metodologiaProgressoVideo.findUnique({
+          where: {
+            usuarioId_origemTipo_metodologiaId_itemId: chave,
+          },
+          select: { id: true },
+        });
+
+      if (!existente) {
+        try {
+          await prisma.metodologiaProgressoVideo.create({
+            data: {
+              ...chave,
+              ...dados,
+              duracaoSegundos,
+            },
+          });
+        } catch (error: any) {
+          // Outra requisição pode ter criado o registro
+          // entre a consulta e a tentativa de criação.
+          if (error?.code !== "P2002") {
+            throw error;
+          }
+
+          await prisma.metodologiaProgressoVideo.updateMany({
+            where: {
+              ...chave,
+              capturadoEm: {
+                lt: capturadoEm,
+              },
+            },
+            data: dados,
+          });
+        }
+      }
+    }
+
+    const progresso =
+      await prisma.metodologiaProgressoVideo.findUnique({
+        where: {
+          usuarioId_origemTipo_metodologiaId_itemId: chave,
+        },
+        select: {
+          posicaoSegundos: true,
+          duracaoSegundos: true,
+          capturadoEm: true,
+        },
+      });
+
+    return res.json({
+      ok: true,
+      progresso,
+    });
+  } catch (error) {
+    console.error(
+      "[metodologias] salvar progresso de vídeo:",
+      error
+    );
+
+    return res.status(500).json({
+      message: "Não foi possível salvar o progresso.",
+    });
   }
 }

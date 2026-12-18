@@ -1,14 +1,18 @@
-
+import {
+  identificarRecursoCompensavel,
+  consultarAcessosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
 import {
   PagamentoStatus,
   Prisma,
 } from "@prisma/client";
-
 import { prisma } from "../prisma.js";
-
 import {
   consultarEvidenciaEstornoMercadoPago,
 } from "./billingEstornoMercadoPagoGateway.js";
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
 type CompensacaoCarregada =
   Prisma.BillingCompensacaoEventoGetPayload<{
@@ -163,6 +167,10 @@ function validarEstadoConfirmado(
   const t = c.historicoTentativas[0];
 
   if (
+    !identificarRecursoCompensavel(
+      c.pendencia,
+      c.pagamento.plano,
+    ) ||
     c.status !== "CONFIRMADA" ||
     c.confirmadoEm === null ||
     c.pagamento.id !== pagamentoId ||
@@ -216,13 +224,13 @@ function validarEstadoPendente(
     atual.pagamento.reembolsadoEm !== null ||
     atual.pagamento.providerRef !==
       atual.providerRef ||
-    atual.pagamento.plano !==
-      `EVENTO:${atual.pendencia.eventoId}` ||
+    !identificarRecursoCompensavel(
+      atual.pendencia,
+      atual.pagamento.plano,
+    ) ||
     atual.pendencia.pagamentoId !== pagamentoId ||
     atual.pendencia.providerRef !==
       atual.providerRef ||
-    atual.pendencia.motivo !==
-      "BILLING_EVENT_CAPACITY_EXCEEDED" ||
     atual.pendencia.resolvidoEm !== null ||
     !STATUS_PENDENCIA_PERMITIDOS.includes(
       atual.pendencia.status
@@ -273,6 +281,11 @@ async function executarFinalizacaoTransacional(
           include: INCLUIR_COMPENSACAO,
         });
 
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        pagamentoId
+      );
+
       if (atual.status === "CONFIRMADA") {
         validarEstadoConfirmado(
           atual,
@@ -294,27 +307,40 @@ async function executarFinalizacaoTransacional(
         modo
       );
 
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: { pagamentoId },
-        });
+      const recurso =
+        identificarRecursoCompensavel(
+          atual.pendencia,
+          atual.pagamento.plano,
+        );
 
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId:
-              atual.pendencia.eventoId,
-            usuarioId:
-              atual.pagamento.usuarioId,
-            status: {
-              not: "CANCELADA",
-            },
+      if (!recurso) {
+        throw new Error(
+          "BILLING_COMPENSACAO_RECURSO_INCOMPATIVEL"
+        );
+      }
+
+            const acessos =
+        await consultarAcessosCompensacao(
+          tx,
+          {
+            pagamentoId,
+            usuarioId: atual.pagamento.usuarioId,
+            recurso,
           },
-        });
+        );
+
+      const compraDuplicada =
+        recurso.motivo ===
+          "BILLING_EVENT_DUPLICATE_ACCESS" ||
+        recurso.motivo ===
+          "BILLING_LIVE_DUPLICATE_ACCESS";
 
       if (
-        beneficios !== 0 ||
-        inscricoes !== 0
+        acessos.possuiBeneficio ||
+        (
+          acessos.possuiAcesso &&
+          !compraDuplicada
+        )
       ) {
         throw new Error(
           "BILLING_COMPENSACAO_ACESSO_EXISTENTE"
@@ -403,6 +429,13 @@ async function executarFinalizacaoTransacional(
   );
 }
 
+/**
+ * Finalização REAL.
+ *
+ * Não cria estorno.
+ * Exige comprovante externo do Mercado Pago.
+ * Não utiliza mock QA.
+ */
 export async function finalizarCompensacaoEventoVerificada(
   pagamentoId: string
 ) {
@@ -520,6 +553,13 @@ export async function finalizarCompensacaoEventoVerificada(
   );
 }
 
+/**
+ * Entrada exclusiva de testes no banco local QA.
+ *
+ * Não envia requisição HTTP.
+ * Não produz estorno real.
+ * Não conectar a rotas ou jobs.
+ */
 export async function finalizarCompensacaoEventoTransacionalQa(
   pagamentoId: string,
   opcoes: {

@@ -337,7 +337,7 @@ export default function TurmasManager({
       podeGerenciarTurmasPorPapel,
     ]);
 
-  const podeExcluirTurma = podeGerenciarTurma; 
+  const podeExcluirTurma = podeGerenciarTurma;
   const podeSairDaTurma =
     useMemo(() => {
       if (
@@ -608,7 +608,7 @@ export default function TurmasManager({
 
   useEffect(() => {
     if (!open) return;
-    void carregarTurmas(ownerEfetivo, filtroProf); 
+    void carregarTurmas(ownerEfetivo, filtroProf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ownerEfetivo?.id, filtroProf]);
 
@@ -1695,7 +1695,7 @@ export default function TurmasManager({
               ? "Professor · Gerenciar turmas"
               : ownerEfetivo
               ? `${ownerEfetivo.tipo} · Gerenciar turmas`
-              : "Gerenciar turmas"}        
+              : "Gerenciar turmas"}
           </div>
           <button onClick={fecharModal} className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-50">
             <X className="h-5 w-5" />
@@ -2603,9 +2603,9 @@ export default function TurmasManager({
                                   return `${dayISO}T${hhmm}:00-03:00`;
                                 };
 
-                                await Promise.all(
-                                  selectedDays.map((day) =>
-                                    axios.post(
+                                for (const day of selectedDays) {
+                                  try {
+                                    await axios.post(
                                       `${API.BASE_URL}/api/sessoes-turma`,
                                       {
                                         turmaId: selecionada,
@@ -2613,9 +2613,35 @@ export default function TurmasManager({
                                         dataHoraISO: buildDataHoraISO(day, selectedTime),
                                       },
                                       { headers }
-                                    )
-                                  )
-                                );
+                                    );
+                                  } catch (error: any) {
+                                    const dados = error?.response?.data;
+                                    const codigo = String(dados?.code ?? "");
+                                    const status = error?.response?.status;
+
+                                    if (
+                                      codigo === "SESSAO_DUPLICADA" ||
+                                      (
+                                        status === 409 &&
+                                        codigo === "TREINO_AGENDADO_EXISTENTE"
+                                      )
+                                    ) {
+                                      throw new Error(
+                                        `Dia ${day}: este treino já está agendado ` +
+                                        "para esta turma na mesma data e horário. " +
+                                        "Escolha outro horário ou outro treino."
+                                      );
+                                    }
+
+                                    const mensagem =
+                                      dados?.message ||
+                                      dados?.error ||
+                                      error?.message ||
+                                      "Não foi possível agendar o treino.";
+
+                                    throw new Error(`Dia ${day}: ${mensagem}`);
+                                  }
+                                }
 
                                 setAbaDireita("agenda");
                                 toast.success("Sessão agendada e treinos criados para os atletas da turma!");
@@ -2715,7 +2741,7 @@ export default function TurmasManager({
           </div>
         </div>
       </div>
-      
+
       {confirmDeleteOpen ? (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">

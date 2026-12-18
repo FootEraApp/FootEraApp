@@ -104,7 +104,7 @@ export const decidirSubmissaoDesafio = async (req: Request, res: Response) => {
       select: { atletaId: true, aprovado: true },
     });
 
-    if (sub.aprovado) await recomputePontuacaoAtleta(sub.atletaId);
+    await recomputePontuacaoAtleta(sub.atletaId);
 
     res.json({ ok: true });
   } catch (e) {

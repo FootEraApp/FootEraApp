@@ -7,7 +7,10 @@ import {
 import { aplicarEstatisticasPosSubmissao } from "./submissoes/utilsEstatistica.js";
 import { inferirTipoTreino } from "../utils/inferirTipoTreino.js";
 import { recomputePontuacaoAtleta } from "server/services/recomputePontuacao.js";
-import { requireUsage } from "server/lib/usage.js";
+import {
+  calcularTempoAtivoMs,
+  calcularDuracaoSegundos,
+} from "../services/tempoAtivoTreino.service.js";
 import { sendLimitInfo } from "server/lib/limitInfo.js";
 import { UPGRADE_HINT_BY_CAP } from "server/lib/upgradeHints.js";
 import {
@@ -218,7 +221,7 @@ export async function criarSubmissaoTreinoUpload(
         isAvulsa = true;
       }
     }
-    
+
     if (!atletaId) {
       if (metodologiaId && estruturaId && metodologiaItemId) {
         await (prisma as any).metodologiaItemSubmissao.create({
@@ -297,12 +300,78 @@ export async function criarSubmissaoTreinoUpload(
 
       gravar: async (tx) => {
         const atual = await tx.treinoAgendado.findUniqueOrThrow({
-          where: { id: treinoAgendadoId },
+          where: {
+            id: treinoAgendadoId,
+          },
           select: {
             status: true,
+            execucaoStatus: true,
+            startedAt: true,
             finishedAt: true,
+            duracaoSegundos: true,
+            tempoAtivoAcumuladoMs: true,
+            tempoAtivoDesde: true,
           },
         });
+
+        const agoraSubmissao = new Date();
+
+        const possuiCronometroOficial =
+          atual.startedAt !== null ||
+          atual.tempoAtivoDesde !== null ||
+          atual.tempoAtivoAcumuladoMs > 0n;
+
+        const duracaoOficialSegundos =
+          atual.status === "CONCLUIDO" &&
+          atual.duracaoSegundos != null
+            ? atual.duracaoSegundos
+            : possuiCronometroOficial
+              ? calcularDuracaoSegundos(
+                  {
+                    tempoAtivoAcumuladoMs:
+                      atual.tempoAtivoAcumuladoMs,
+
+                    tempoAtivoDesde:
+                      atual.tempoAtivoDesde,
+                  },
+                  agoraSubmissao
+                )
+              : atual.duracaoSegundos ?? null;
+
+        const duracaoSubmissaoSegundos =
+          duracaoOficialSegundos ??
+          tempoSegNum ??
+          undefined;
+
+        const duracaoSubmissaoMinutos =
+          duracaoSubmissaoSegundos != null
+            ? Math.max(
+                1,
+                Math.round(
+                  duracaoSubmissaoSegundos / 60
+                )
+              )
+            : duracaoMinutosFinal;
+
+        const minutosReaisOficiais =
+          duracaoSubmissaoSegundos != null
+            ? toMinutos(duracaoSubmissaoSegundos)
+            : undefined;
+
+        const penalidadeOficial =
+          minutosProgramados != null &&
+          minutosReaisOficiais != null &&
+          minutosReaisOficiais > minutosProgramados + 5;
+
+        const minutosConsideradosOficiais =
+          penalidadeOficial && minutosProgramados != null
+            ? Math.max(1, Math.round(minutosProgramados / 2))
+            : minutosReaisOficiais ?? minutosProgramados ?? 1;
+
+        const pontosConsideradosOficiais =
+          penalidadeOficial
+            ? Math.floor(pontosBase / 2)
+            : pontosBase;
 
         const existing = await tx.submissaoTreino.findUnique({
           where: {
@@ -329,8 +398,8 @@ export async function criarSubmissaoTreinoUpload(
             observacao,
             usuarioId:
               usuarioIdForActivity ?? req.user?.id,
-            duracaoMinutos: duracaoMinutosFinal,
-            duracaoSegundos: tempoSegNum,
+            duracaoMinutos: duracaoSubmissaoMinutos,
+            duracaoSegundos: duracaoSubmissaoSegundos,
             aprovado: true,
             repeticoes: repeticoesNum,
 
@@ -354,11 +423,11 @@ export async function criarSubmissaoTreinoUpload(
             usuarioId:
               usuarioIdForActivity ?? req.user?.id,
 
-            duracaoMinutos: duracaoMinutosFinal,
-            duracaoSegundos: tempoSegNum,
+            duracaoMinutos: duracaoSubmissaoMinutos,
+            duracaoSegundos: duracaoSubmissaoSegundos,
             aprovado: true,
-            pontosCreditados: pontosConsiderados,
-            pontuacaoSnapshot: pontosConsiderados,
+            pontosCreditados: pontosConsideradosOficiais,
+            pontuacaoSnapshot: pontosConsideradosOficiais,
             repeticoes: repeticoesNum,
 
             ...(midia
@@ -381,11 +450,41 @@ export async function criarSubmissaoTreinoUpload(
 
         if (atual.status !== "CONCLUIDO") {
           await tx.treinoAgendado.update({
-            where: { id: treinoAgendadoId },
+            where: {
+              id: treinoAgendadoId,
+            },
+
             data: {
               status: "CONCLUIDO",
+
               execucaoStatus: "COMPLETED",
-              finishedAt: new Date(),
+
+              finishedAt: agoraSubmissao,
+
+              ...(duracaoSubmissaoSegundos != null
+                ? {
+                    duracaoSegundos:
+                      duracaoSubmissaoSegundos,
+                  }
+                : {}),
+
+              ...(possuiCronometroOficial
+                ? {
+                    tempoAtivoAcumuladoMs:
+                      calcularTempoAtivoMs(
+                        {
+                          tempoAtivoAcumuladoMs:
+                            atual.tempoAtivoAcumuladoMs,
+
+                          tempoAtivoDesde:
+                            atual.tempoAtivoDesde,
+                        },
+                        agoraSubmissao
+                      ),
+
+                    tempoAtivoDesde: null,
+                  }
+                : {}),
             },
           });
         }
@@ -400,11 +499,16 @@ export async function criarSubmissaoTreinoUpload(
         return {
           existing,
           created,
+          minutosConsideradosOficiais,
         };
       },
     });
 
-    const { existing, created } = resultado;
+    const {
+      existing,
+      created,
+      minutosConsideradosOficiais,
+    } = resultado;
 
     const usuarioId = await resolveUsuarioIdForActivity(undefined, atletaId);
 
@@ -433,7 +537,7 @@ export async function criarSubmissaoTreinoUpload(
       created.id,
       atletaId,
       treinoAgendadoId,
-      minutosConsiderados
+      minutosConsideradosOficiais,
     );
 
     await recomputePontuacaoAtleta(atletaId);
@@ -662,7 +766,7 @@ export async function criarSubmissaoDesafioUpload(
       logCapabilityDenied({
         req,
         capability: fl.capability,
-        periodRef: fl.window,         
+        periodRef: fl.window,
         remaining: fl.remaining,
         reason: "FEATURE_LIMIT",
       });
@@ -715,9 +819,9 @@ export async function criarSubmissaoTreinoSessaoUpload(
   try {
     const {
       sessaoId,
-      observacao, 
-      tempoSeg,  
-      repeticoes,   
+      observacao,
+      tempoSeg,
+      repeticoes,
     } = req.body as {
       sessaoId?: string;
       observacao?: string;
@@ -747,8 +851,8 @@ export async function criarSubmissaoTreinoSessaoUpload(
       where: { id: sessaoId },
       include: {
         turma: true,
-        treino: true,   
-        presencas: true, 
+        treino: true,
+        presencas: true,
       },
     });
 
@@ -838,23 +942,20 @@ export async function criarSubmissaoTreinoSessaoUpload(
       (sessao as any)?.treino?.duracao != null ? Number((sessao as any).treino.duracao) : undefined;
 
     const tempoRealSegFromSessao =
-      (sessao as any)?.duracaoMinutosReal != null
-        ? Number((sessao as any).duracaoMinutosReal) * 60
-        : (sessao as any)?.startedAt && (sessao as any)?.finishedAt
-          ? Math.max(
-              1,
-              Math.round(
-                (new Date((sessao as any).finishedAt).getTime() -
-                  new Date((sessao as any).startedAt).getTime()) / 1000
-              )
-            )
-          : undefined;
+      sessao.finishedAt != null
+        ? calcularDuracaoSegundos({
+            tempoAtivoAcumuladoMs:
+              sessao.tempoAtivoAcumuladoMs,
+
+            tempoAtivoDesde: null,
+          })
+        : undefined;
 
     const tempoRealSeg =
-      tempoSegNum != null
-        ? Number(tempoSegNum)
-        : tempoRealSegFromSessao != null
-          ? Number(tempoRealSegFromSessao)
+      tempoRealSegFromSessao != null
+        ? Number(tempoRealSegFromSessao)
+        : tempoSegNum != null
+          ? Number(tempoSegNum)
           : undefined;
 
     const minutosReais = toMinutos(tempoRealSeg);
@@ -1072,7 +1173,7 @@ export async function criarSubmissaoTreinoSessaoUpload(
       mensagem: penalidadeAtraso
         ? "Submissão aprovada. Pontos e minutos foram reduzidos pela metade por atraso."
         : "Submissão aprovada e pontuação creditada.",
-      
+
     });
   } catch (error) {
     const limite = respostaErroLimiteDiario(error);

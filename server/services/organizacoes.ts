@@ -4,11 +4,19 @@ import {
   TipoOrganizacao,
   TipoUsuario,
   StatusUsuarioPapel,
+  type Organizacao,
+  type MembroOrganizacao,
 } from "@prisma/client";
 import { getActiveContext } from "./activeContext.js";
 import {
   prisma,
 } from "../prisma.js";
+import {
+  executarTransacaoAutorizacao,
+} from "./transacaoAutorizacaoService.js";
+import {
+  solicitarRevogacaoSessoesTx,
+} from "./liveTransmissaoSessaoService.js";
 
 export type TipoOrganizacaoLegada =
   | "CLUBE"
@@ -158,21 +166,17 @@ async function atualizarLegadoOrganizacaoId(
 }
 
 async function salvarMembro(
-  db: any,
+  db: Prisma.TransactionClient,
   params: {
     organizacaoId: string;
     usuarioId: string;
-
     funcao:
       FuncaoMembroOrganizacao;
-
     permissoes?: any;
-
     ativo?: boolean;
-
     preservarMaiorFuncao?: boolean;
   }
-) {
+): Promise<MembroOrganizacao> {
   const {
     organizacaoId,
     usuarioId,
@@ -237,13 +241,14 @@ async function salvarMembro(
       existente.funcao;
   }
 
-  return db.membroOrganizacao.upsert({
-    where: {
-      organizacaoId_usuarioId: {
-        organizacaoId,
-        usuarioId,
+  const membroAtualizado =
+    await db.membroOrganizacao.upsert({
+      where: {
+        organizacaoId_usuarioId: {
+          organizacaoId,
+          usuarioId,
+        },
       },
-    },
 
     update: {
       funcao:
@@ -251,10 +256,12 @@ async function salvarMembro(
 
       ativo,
 
-      ...(permissoes !==
-      undefined
+      ...(permissoes !== undefined
         ? {
-            permissoes,
+            permissoes:
+              permissoes === null
+                ? Prisma.DbNull
+                : permissoes,
           }
         : {}),
     },
@@ -269,10 +276,49 @@ async function salvarMembro(
       ativo,
 
       permissoes:
-        permissoes ??
-        null,
+        permissoes == null
+          ? Prisma.DbNull
+          : permissoes,
     },
   });
+
+  const possuiaPermissaoTransmissao =
+    existente?.ativo === true &&
+    (
+      existente.funcao ===
+        FuncaoMembroOrganizacao.PROPRIETARIO ||
+
+      existente.funcao ===
+        FuncaoMembroOrganizacao.ADMINISTRADOR
+    );
+
+  const continuaComPermissaoTransmissao =
+    membroAtualizado.ativo &&
+    (
+      membroAtualizado.funcao ===
+        FuncaoMembroOrganizacao.PROPRIETARIO ||
+
+      membroAtualizado.funcao ===
+        FuncaoMembroOrganizacao.ADMINISTRADOR
+    );
+
+  if (
+    possuiaPermissaoTransmissao &&
+    !continuaComPermissaoTransmissao
+  ) {
+    await solicitarRevogacaoSessoesTx(
+      db,
+      {
+        usuarioId,
+        organizacaoId,
+
+        motivo:
+          "MEMBERSHIP_PERDEU_PERMISSAO_TRANSMISSAO",
+      },
+    );
+  }
+
+  return membroAtualizado;
 }
 
 export async function sincronizarProfessorProprio(
@@ -423,18 +469,23 @@ export async function sincronizarProfessorProprio(
 
 export async function garantirOrganizacaoLegada(
   params: {
-    tipo:
-      TipoOrganizacaoLegada;
+    tipo: TipoOrganizacaoLegada;
     ownerId: string;
-    proprietarioUsuarioId?:
-      string | null;
-    tx?:
-      Prisma.TransactionClient;
+    proprietarioUsuarioId?: string | null;
+    tx?: Prisma.TransactionClient;
+  },
+): Promise<Organizacao> {
+  if (!params.tx) {
+    return executarTransacaoAutorizacao<Organizacao>(
+      (tx): Promise<Organizacao> =>
+        garantirOrganizacaoLegada({
+          ...params,
+          tx,
+        }),
+    );
   }
-) {
-  const db: any =
-    params.tx ??
-    prisma;
+
+  const db = params.tx;
 
   const legado =
     await buscarLegado(
@@ -556,30 +607,27 @@ export async function garantirOrganizacaoLegada(
 
 export async function sincronizarMembroOrganizacaoLegada(
   params: {
-    tipo:
-      TipoOrganizacaoLegada;
-
+    tipo: TipoOrganizacaoLegada;
     ownerId: string;
-
     usuarioId: string;
-
-    funcao:
-      FuncaoMembroOrganizacao;
-
+    funcao: FuncaoMembroOrganizacao;
     permissoes?: any;
-
     ativo?: boolean;
-
-    preservarMaiorFuncao?:
-      boolean;
-
-    tx?:
-      Prisma.TransactionClient;
+    preservarMaiorFuncao?: boolean;
+    tx?: Prisma.TransactionClient;
+  },
+): Promise<MembroOrganizacao> {
+  if (!params.tx) {
+    return executarTransacaoAutorizacao<MembroOrganizacao>(
+      (tx): Promise<MembroOrganizacao> =>
+        sincronizarMembroOrganizacaoLegada({
+          ...params,
+          tx,
+        }),
+    );
   }
-) {
-  const db: any =
-    params.tx ??
-    prisma;
+
+  const db = params.tx;
 
   const organizacao =
     await garantirOrganizacaoLegada({

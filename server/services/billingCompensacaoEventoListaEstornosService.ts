@@ -1,6 +1,4 @@
-
 import { Prisma } from "@prisma/client";
-
 import type {
   EstornoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
@@ -32,7 +30,10 @@ export function avaliarListaEstornosCompensacaoEvento(
     pagamentoId: entrada.pagamentoId,
     decisao,
     motivo,
-    quantidadeEstornos: entrada.estornos.length,
+    quantidadeEstornos:
+      Array.isArray(entrada.estornos)
+        ? entrada.estornos.length
+        : 0,
     totalAprovado: totalAprovado.toFixed(2),
     totalPendente: totalPendente.toFixed(2),
     executarNovoEstorno: false,

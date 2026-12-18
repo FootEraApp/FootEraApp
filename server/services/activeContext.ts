@@ -3,6 +3,7 @@ import {
   StatusUsuarioPapel,
   TipoOrganizacao,
   TipoUsuario,
+  type Prisma,
 } from "@prisma/client";
 import {
   prisma,
@@ -13,6 +14,12 @@ import {
   normalizarPapel,
   papelCanonico,
 } from "./roles.js";
+import {
+  executarTransacaoAutorizacao,
+} from "./transacaoAutorizacaoService.js";
+
+type DbClient =
+  typeof prisma | Prisma.TransactionClient;
 
 export type ActiveContextKind =
   | "PERSONAL"
@@ -256,12 +263,9 @@ async function montarContextoPessoal(
     id: string;
     nome: string;
   },
-
-  papel:
-    TipoUsuario,
-): Promise<
-  ActiveContext
-> {
+  papel: TipoUsuario,
+  db: DbClient = prisma,
+): Promise<ActiveContext> {
   const canonico =
     papelCanonico(
       papel
@@ -271,6 +275,7 @@ async function montarContextoPessoal(
     await getProfileIdForRole(
       usuario.id,
       canonico,
+      db,
     );
 
   return {
@@ -303,15 +308,11 @@ async function compatibilidadeOrganizacao(
     id: string;
     tipo: TipoUsuario;
   },
-
-  membro:
-    any,
+  membro: any,
+  db: DbClient = prisma,
 ): Promise<{
-  tipoUsuario:
-    TipoUsuario;
-
-  tipoUsuarioId:
-    string | null;
+  tipoUsuario: TipoUsuario;
+  tipoUsuarioId: string | null;
 }> {
   if (
     membro.funcao ===
@@ -325,6 +326,7 @@ async function compatibilidadeOrganizacao(
         await getProfileIdForRole(
           usuario.id,
           TipoUsuario.Professor,
+          db,
         ),
     };
   }
@@ -337,6 +339,7 @@ async function compatibilidadeOrganizacao(
       await getProfileIdForRole(
         usuario.id,
         TipoUsuario.Atleta,
+        db,
       );
 
     return {
@@ -366,16 +369,14 @@ async function montarContextoOrganizacao(
     id: string;
     tipo: TipoUsuario;
   },
-
-  membro:
-    any,
-): Promise<
-  ActiveContext
-> {
+  membro: any,
+  db: DbClient = prisma,
+): Promise<ActiveContext> {
   const compat =
     await compatibilidadeOrganizacao(
       usuario,
       membro,
+      db,
     );
 
   return {
@@ -417,18 +418,16 @@ async function montarContextoOrganizacao(
 }
 
 export async function listarActiveContexts(
-  usuarioId:
-    string,
-): Promise<
-  ActiveContext[]
-> {
+  usuarioId: string,
+  db: DbClient = prisma,
+): Promise<ActiveContext[]> {
   const [
     usuario,
     papeis,
     membros,
   ] =
     await Promise.all([
-      prisma.usuario.findUnique({
+      db.usuario.findUnique({
         where: {
           id:
             usuarioId,
@@ -448,7 +447,7 @@ export async function listarActiveContexts(
         },
       }),
 
-      prisma.usuarioPapel.findMany({
+      db.usuarioPapel.findMany({
         where: {
           usuarioId,
 
@@ -466,7 +465,7 @@ export async function listarActiveContexts(
         },
       }),
 
-      prisma.membroOrganizacao.findMany({
+      db.membroOrganizacao.findMany({
         where: {
           usuarioId,
 
@@ -500,7 +499,7 @@ export async function listarActiveContexts(
   }
 
   const possuiHistoricoDePapeis =
-    await prisma.usuarioPapel.count({
+    await db.usuarioPapel.count({
       where: {
         usuarioId,
       },
@@ -564,6 +563,7 @@ export async function listarActiveContexts(
       await montarContextoPessoal(
         usuario,
         papel,
+        db,
       );
 
     if (
@@ -593,11 +593,17 @@ export async function listarActiveContexts(
     return true;
   });
 
-  const contextosOrganizacao = await Promise.all(
-    membrosComPapelValido.map((membro) =>
-      montarContextoOrganizacao(usuario, membro)
-    )
-  );
+  const contextosOrganizacao =
+    await Promise.all(
+      membrosComPapelValido.map(
+        (membro) =>
+          montarContextoOrganizacao(
+            usuario,
+            membro,
+            db,
+          )
+      )
+    );
 
   return [
     ...contextosPessoais,
@@ -606,13 +612,11 @@ export async function listarActiveContexts(
 }
 
 export async function getActiveContext(
-  usuarioId:
-    string,
-): Promise<
-  ActiveContext | null
-> {
+  usuarioId: string,
+  db: DbClient = prisma,
+): Promise<ActiveContext | null> {
   const usuario =
-    await prisma.usuario.findUnique({
+    await db.usuario.findUnique({
       where: {
         id:
           usuarioId,
@@ -633,13 +637,13 @@ export async function getActiveContext(
   }
 
   const contextosValidos =
-    await listarActiveContexts(usuarioId);
+    await listarActiveContexts(usuarioId, db);
 
   if (
     usuario.contextoOrganizacaoId
   ) {
     const membro =
-      await prisma.membroOrganizacao.findUnique({
+      await db.membroOrganizacao.findUnique({
         where: {
           organizacaoId_usuarioId: {
             organizacaoId:
@@ -678,7 +682,7 @@ export async function getActiveContext(
 
   if (tipoOrg) {
     const membros =
-      await prisma.membroOrganizacao.findMany({
+      await db.membroOrganizacao.findMany({
         where: {
           usuarioId,
 
@@ -743,21 +747,61 @@ export async function getActiveContext(
   );
 }
 
-export async function definirActiveContext(
-  usuarioId:
-    string,
+async function revogarSessoesDeOutroContextoTx(
+  db: Prisma.TransactionClient,
+  usuarioId: string,
+  contextoKey: string,
+) {
+  const agora = new Date();
 
-  contextKey:
-    string,
-): Promise<
-  ActiveContext
-> {
+  await db.liveTransmissaoSessao.updateMany({
+    where: {
+      usuarioId,
+      contextoKey: {
+        not: contextoKey,
+      },
+      status: {
+        in: ["RESERVADA", "ATIVA"],
+      },
+    },
+
+    data: {
+      status: "REVOGACAO_PENDENTE",
+      expiraEm: agora,
+      revogacaoSolicitadaEm: agora,
+      motivoRevogacao:
+        "CONTEXTO_ATIVO_ALTERADO",
+      proximaTentativaEm: agora,
+    },
+  });
+}
+
+export async function definirActiveContext(
+  usuarioId: string,
+  contextKey: string,
+): Promise<ActiveContext> {
+  return executarTransacaoAutorizacao(
+    async (tx) => {
+      return definirActiveContextInterno(
+        usuarioId,
+        contextKey,
+        tx,
+      );
+    },
+  );
+}
+
+async function definirActiveContextInterno(
+  usuarioId: string,
+  contextKey: string,
+  db: Prisma.TransactionClient,
+): Promise<ActiveContext> {
   const key =
     String(
       contextKey || ""
     ).trim();
 
-  const conta = await prisma.usuario.findUnique({
+  const conta = await db.usuario.findUnique({
     where: { id: usuarioId },
     select: {
       id: true,
@@ -821,7 +865,7 @@ export async function definirActiveContext(
     }
 
     const usuario =
-      await prisma.usuario.findUnique({
+      await db.usuario.findUnique({
         where: {
           id:
             usuarioId,
@@ -865,6 +909,8 @@ export async function definirActiveContext(
         await hasRole(
           usuarioId,
           papel,
+          [StatusUsuarioPapel.ATIVO],
+          db,
         );
 
       if (!possui) {
@@ -880,6 +926,7 @@ export async function definirActiveContext(
       await getProfileIdForRole(
         usuarioId,
         papel,
+        db,
       );
 
     if (!profileId) {
@@ -890,25 +937,32 @@ export async function definirActiveContext(
       );
     }
 
-    await prisma.usuario.update({
+    await db.usuario.update({
       where: {
-        id:
-          usuarioId,
+        id: usuarioId,
       },
 
       data: {
-        tipo:
-          papel,
+        tipo: papel,
 
-        contextoOrganizacaoId:
-          null,
+        contextoOrganizacaoId: null,
       },
     });
 
-    return montarContextoPessoal(
-      usuario,
-      papel,
+    const contextoSelecionado =
+      await montarContextoPessoal(
+        usuario,
+        papel,
+        db,
+      );
+
+    await revogarSessoesDeOutroContextoTx(
+      db,
+      usuarioId,
+      contextoSelecionado.key,
     );
+
+    return contextoSelecionado;
   }
 
   if (
@@ -930,7 +984,7 @@ export async function definirActiveContext(
     }
 
     const membro =
-      await prisma.membroOrganizacao.findUnique({
+      await db.membroOrganizacao.findUnique({
         where: {
           organizacaoId_usuarioId: {
             organizacaoId,
@@ -956,7 +1010,7 @@ export async function definirActiveContext(
     }
 
     const contextosPermitidos =
-      await listarActiveContexts(usuarioId);
+      await listarActiveContexts(usuarioId, db);
 
     const contextoPermitido =
       contextosPermitidos.find(
@@ -973,10 +1027,9 @@ export async function definirActiveContext(
       );
     }
 
-    await prisma.usuario.update({
+    await db.usuario.update({
       where: {
-        id:
-          usuarioId,
+        id: usuarioId,
       },
 
       data: {
@@ -985,18 +1038,11 @@ export async function definirActiveContext(
       },
     });
 
-    const usuario =
-      await prisma.usuario.findUniqueOrThrow({
-        where: {
-          id:
-            usuarioId,
-        },
-
-        select: {
-          id: true,
-          tipo: true,
-        },
-      });
+    await revogarSessoesDeOutroContextoTx(
+      db,
+      usuarioId,
+      contextoPermitido.key,
+    );
 
     return contextoPermitido;
   }

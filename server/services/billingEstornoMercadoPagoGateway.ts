@@ -3,6 +3,13 @@ import { Prisma } from "@prisma/client";
 import {
   consultarEstornosPagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
 export type EvidenciaEstornoMercadoPago = {
   pagamentoProviderRef: string;
@@ -358,6 +365,24 @@ export async function executarPostEstornoAutorizadoMercadoPago(
 
   const autorizada = await prisma.$transaction(
     async (tx) => {
+      const bloqueio = await tx.$queryRaw<
+        Array<{ id: string }>
+      >`
+        SELECT "id"
+        FROM "Pagamento"
+        WHERE "id" = ${args.pagamentoId}
+        FOR UPDATE
+      `;
+
+      if (bloqueio.length !== 1) {
+        return false;
+      }
+
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        args.pagamentoId
+      );
+
       const compensacao =
         await tx.billingCompensacaoEvento.findUnique({
           where: {
@@ -370,11 +395,20 @@ export async function executarPostEstornoAutorizadoMercadoPago(
           },
         });
 
+      if (!compensacao) {
+        return false;
+      }
+
       const tentativa =
-        compensacao?.historicoTentativas[0];
+        compensacao.historicoTentativas[0];
+
+      const recurso =
+        identificarRecursoCompensavel(
+          compensacao.pendencia,
+          compensacao.pagamento.plano,
+        );
 
       if (
-        !compensacao ||
         compensacao.status !==
           "AGUARDANDO_CONFIRMACAO" ||
         compensacao.tentativas !== 1 ||
@@ -413,14 +447,11 @@ export async function executarPostEstornoAutorizadoMercadoPago(
         !compensacao.pagamento.valor.equals(
           compensacao.valor
         ) ||
-        compensacao.pagamento.plano !==
-          `EVENTO:${compensacao.pendencia.eventoId}` ||
+        !recurso ||
         compensacao.pendencia.pagamentoId !==
           args.pagamentoId ||
         compensacao.pendencia.providerRef !==
           args.pagamentoProviderRef ||
-        compensacao.pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
           compensacao.pendencia.status
         ) ||
@@ -433,21 +464,21 @@ export async function executarPostEstornoAutorizadoMercadoPago(
         return false;
       }
 
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: { pagamentoId: args.pagamentoId },
-        });
-
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId: compensacao.pendencia.eventoId,
-            usuarioId: compensacao.pagamento.usuarioId,
-            status: { not: "CANCELADA" },
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
+            pagamentoId: args.pagamentoId,
+            usuarioId:
+              compensacao.pagamento.usuarioId,
+            recurso,
           },
-        });
+        );
 
-      if (beneficios !== 0 || inscricoes !== 0) {
+      if (
+        acessos.possuiBeneficio ||
+        acessos.possuiAcesso
+      ) {
         return false;
       }
 

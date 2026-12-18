@@ -32,11 +32,21 @@ import PublicShareModal, {
 import {
   PUBLIC_PATHS,
 } from "../../utils/publicRoutes.js";
+import { TreinosApi } from "../../utils/treinosApi.js";
 
 type TabKey = "explorar" | "minhas" | "criar";
 type FavoritoTipo = "METODOLOGIA" | "METODOLOGIA_AVULSA" | "AULA_AO_VIVO";
 type FiltroFavoritos = "TODOS" | "FAVORITOS";
 
+type FiltroPreco =
+  | "TODOS"
+  | "GRATUITO"
+  | "1_15"
+  | "15_30"
+  | "30_45"
+  | "45_MAIS";
+
+type OrdemData = "RECENTES" | "ANTIGOS";
 type LearningCriadasResponse = {
   items: any[];
   permissaoCriacao?: LearningPermissaoCriacao;
@@ -594,14 +604,100 @@ function EventoAoVivoExploreCard({
   );
 }
 
+function correspondeFaixaPreco(
+  preco: number | null | undefined,
+  filtro: FiltroPreco
+): boolean {
+  if (filtro === "TODOS") return true;
+
+  if (
+    preco == null ||
+    !Number.isFinite(preco) ||
+    preco < 0
+  ) {
+    return false;
+  }
+
+  switch (filtro) {
+    case "GRATUITO":
+      return preco === 0;
+
+    case "1_15":
+      return preco > 0 && preco <= 15;
+
+    case "15_30":
+      return preco > 15 && preco <= 30;
+
+    case "30_45":
+      return preco > 30 && preco <= 45;
+
+    case "45_MAIS":
+      return preco > 45;
+
+    default:
+      return true;
+  }
+}
+
+function ordenarPorData<T>(
+  items: T[],
+  ordem: OrdemData,
+  obterData: (item: T) => string | null | undefined
+): T[] {
+  return [...items].sort((a, b) => {
+    const dataA = Date.parse(obterData(a) ?? "");
+    const dataB = Date.parse(obterData(b) ?? "");
+
+    const aValida = Number.isFinite(dataA);
+    const bValida = Number.isFinite(dataB);
+
+    if (!aValida && !bValida) return 0;
+    if (!aValida) return 1;
+    if (!bValida) return -1;
+
+    return ordem === "RECENTES"
+      ? dataB - dataA
+      : dataA - dataB;
+  });
+}
+
+type ReplayEmAndamento = {
+  aulaAoVivoId: string;
+  posicaoSegundos: number;
+  duracaoSegundos: number | null;
+  atualizadoEm: string;
+  titulo: string;
+};
+
 export default function LearningPage() {
   const [tab, setTab] = useState<TabKey>("explorar");
   const [loading, setLoading] = useState(true);
   const [explorar, setExplorar] = useState<any[]>([]);
   const [assinadas, setAssinadas] = useState<any[]>([]);
+  type ExecucaoEmAndamento = {
+    id: string;
+    titulo: string;
+    treinoProgramadoId: string;
+    metodologiaOrigemId: string | null;
+    metodologiaEstruturaId: string | null;
+    metodologiaItemId: string | null;
+    metodologiaOrigemTipo: string | null;
+    execucaoStatus: string;
+    tempoAtivoMs: number;
+    pausado: boolean;
+  };
+
+  const [execucoesEmAndamento, setExecucoesEmAndamento] = useState<ExecucaoEmAndamento[]>([]);
+  const [
+    replaysEmAndamento,
+    setReplaysEmAndamento,
+  ] = useState<ReplayEmAndamento[]>([]);
   const [criadas, setCriadas] = useState<any[]>([]);
   const [livesCriadas, setLivesCriadas] = useState<AulaAoVivoResumo[]>([]);
   const [eventosAoVivo, setEventosAoVivo] = useState<AulaAoVivoResumo[]>([]);
+  const livesAtivas = eventosAoVivo.filter(
+    (aula) => aula.status === "AO_VIVO"
+  );
   const [buscaEvento, setBuscaEvento] = useState("");
   const [filtroOrigemEvento, setFiltroOrigemEvento] = useState<
     "TODOS" | "EVENTO_AVULSO" | "LEARNING" | "AVULSA" | "GRATUITO"
@@ -633,6 +729,18 @@ export default function LearningPage() {
   const [filtroOrigem, setFiltroOrigem] = useState<
     "TODOS" | "LEARNING" | "AVULSA"
   >("TODOS");
+
+  const [filtroPreco, setFiltroPreco] =
+    useState<FiltroPreco>("TODOS");
+
+  const [ordemMetodologias, setOrdemMetodologias] =
+    useState<OrdemData>("RECENTES");
+
+  const [filtroPrecoEvento, setFiltroPrecoEvento] =
+    useState<FiltroPreco>("TODOS");
+
+  const [ordemEventos, setOrdemEventos] =
+    useState<OrdemData>("RECENTES");
 
   const [favoritos, setFavoritos] = useState<string[]>([]);
   const [filtroFavoritosMetodologias, setFiltroFavoritosMetodologias] = useState<FiltroFavoritos>("TODOS");
@@ -666,6 +774,87 @@ export default function LearningPage() {
     motivoBloqueio: null,
     planosPermitidos: [],
   });
+
+  useEffect(() => {
+    const token = getToken();
+
+    if (!token) {
+      setReplaysEmAndamento([]);
+      return;
+    }
+
+    let ativo = true;
+
+    async function carregarReplays() {
+      try {
+        const resposta = await fetch(
+          `${API.BASE_URL}/api/learning/eventos/replays/em-andamento`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (!resposta.ok) {
+          throw new Error(
+            "Falha ao carregar replays."
+          );
+        }
+
+        const json = await resposta.json();
+
+        if (!ativo) return;
+
+        setReplaysEmAndamento(
+          Array.isArray(json?.items)
+            ? json.items
+            : []
+        );
+      } catch (error) {
+        console.error(
+          "[LEARNING] Erro ao carregar replays:",
+          error
+        );
+      }
+    }
+
+    void carregarReplays();
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    async function carregarExecucoes() {
+      try {
+        const resposta =
+          await TreinosApi.listarExecucoesEmAndamento();
+
+        if (cancelado) return;
+
+        const lista = Array.isArray(resposta.data)
+          ? resposta.data
+          : resposta.data?.items ?? [];
+
+        setExecucoesEmAndamento(lista);
+      } catch (error) {
+        console.error(
+          "Erro ao carregar execuções em andamento:",
+          error
+        );
+      }
+    }
+
+    void carregarExecucoes();
+
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   const tipoUsuario =
     (localStorage.getItem("tipoUsuario") ||
@@ -981,6 +1170,42 @@ export default function LearningPage() {
     [assinadas]
   );
 
+  // ETAPA 22 — Metodologias em andamento
+  const metodologiasEmAndamento = useMemo(() => {
+    return assinadas
+      .filter((item) => {
+        const total = Number(item.totalItens ?? 0);
+        const concluidos = Number(item.totalConcluidos ?? 0);
+
+        const status = String(
+          item.status ?? ""
+        ).toUpperCase();
+
+        return (
+          total > 0 &&
+          concluidos > 0 &&
+          concluidos < total &&
+          status !== "CONCLUIDA" &&
+          !item.concluiuEm
+        );
+      })
+      .sort((a, b) => {
+        const dataA = Date.parse(
+          a.ultimoAcessoEm ?? a.iniciouEm ?? ""
+        );
+
+        const dataB = Date.parse(
+          b.ultimoAcessoEm ?? b.iniciouEm ?? ""
+        );
+
+        return (
+          (Number.isFinite(dataB) ? dataB : 0) -
+          (Number.isFinite(dataA) ? dataA : 0)
+        );
+      })
+      .slice(0, 3);
+  }, [assinadas]);
+
   const assinadasLearningFiltradas = useMemo(
     () =>
       filtroFavoritosMetodologias === "FAVORITOS"
@@ -1090,6 +1315,41 @@ export default function LearningPage() {
         });
     }
 
+    if (filtroPreco !== "TODOS") {
+      items = items.filter((item) => {
+        const origem = String(
+          item?.origemRegistro ?? ""
+        ).toUpperCase();
+
+        // Metodologias Learning não possuem necessariamente
+        // um preço individual comparável ao de uma avulsa.
+        if (origem !== "AVULSA") {
+          return false;
+        }
+
+        const valor = item?.precoAssinaturaMensal;
+
+        if (valor == null || valor === "") {
+          return false;
+        }
+
+        return correspondeFaixaPreco(
+          Number(valor),
+          filtroPreco
+        );
+      });
+    }
+
+    items = ordenarPorData(
+      items,
+      ordemMetodologias,
+      (item) =>
+        item?.createdAt ??
+        item?.criadoEm ??
+        item?.dataCriacao ??
+        null
+    );
+
     return items;
     }, [
     explorar,
@@ -1102,6 +1362,8 @@ export default function LearningPage() {
     busca,
     filtroFavoritosMetodologias,
     favoritos,
+    filtroPreco,
+    ordemMetodologias,
   ]);
 
   const explorarLearning = useMemo(
@@ -1177,18 +1439,32 @@ export default function LearningPage() {
         return texto.includes(q);
       });
     }
+    if (filtroPrecoEvento !== "TODOS") {
+      items = items.filter((item) => {
+        const valor =
+          item.preco ??
+          item.metodologiaAvulsa?.precoAssinaturaMensal;
 
-    return items.sort((a, b) => {
-      const da = new Date(a.dataInicio || 0).getTime();
-      const db = new Date(b.dataInicio || 0).getTime();
+        if (valor != null && Number.isFinite(Number(valor))) {
+          return correspondeFaixaPreco(
+            Number(valor),
+            filtroPrecoEvento
+          );
+        }
 
-      if (filtroStatusEvento === "FINALIZADA") {
-        return db - da;
-      }
+        return (
+          filtroPrecoEvento === "GRATUITO" &&
+          isEventoGratuito(item)
+        );
+      });
+    }
 
-      return da - db;
-    });
-  }, [eventosAoVivo, buscaEvento, filtroOrigemEvento, filtroStatusEvento, filtroFavoritosEventos, favoritos]);
+    return ordenarPorData(
+      items,
+      ordemEventos,
+      (item) => item.dataInicio
+    );
+  }, [eventosAoVivo, buscaEvento, filtroOrigemEvento, filtroStatusEvento, filtroFavoritosEventos, favoritos, filtroPrecoEvento, ordemEventos,]);
 
   function getMetodologiaEventoHref(aula: AulaAoVivoResumo) {
     if (aula.metodologiaAvulsa?.id) {
@@ -1412,6 +1688,34 @@ export default function LearningPage() {
                     <option value="AVULSA">Só Avulsas</option>
                   </select>
 
+                  <select
+                    value={filtroPreco}
+                    onChange={(e) =>
+                      setFiltroPreco(e.target.value as FiltroPreco)
+                    }
+                    aria-label="Filtrar metodologias por preço"
+                    className="min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs sm:text-sm"
+                  >
+                    <option value="TODOS">Todos os preços</option>
+                    <option value="GRATUITO">Gratuitas</option>
+                    <option value="1_15">Até R$ 15</option>
+                    <option value="15_30">R$ 15 a R$ 30</option>
+                    <option value="30_45">R$ 30 a R$ 45</option>
+                    <option value="45_MAIS">Acima de R$ 45</option>
+                  </select>
+
+                  <select
+                    value={ordemMetodologias}
+                    onChange={(e) =>
+                      setOrdemMetodologias(e.target.value as OrdemData)
+                    }
+                    aria-label="Ordenar metodologias"
+                    className="min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs sm:text-sm"
+                  >
+                    <option value="RECENTES">Mais recentes</option>
+                    <option value="ANTIGOS">Mais antigas</option>
+                  </select>
+
                   <div className="col-span-3 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -1509,6 +1813,34 @@ export default function LearningPage() {
                     <option value="AGENDADA">Agendados</option>
                     <option value="AO_VIVO">Ao vivo agora</option>
                     <option value="FINALIZADA">Finalizados / replay</option>
+                  </select>
+
+                  <select
+                    value={filtroPrecoEvento}
+                    onChange={(e) =>
+                      setFiltroPrecoEvento(e.target.value as FiltroPreco)
+                    }
+                    aria-label="Filtrar eventos por preço"
+                    className="min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs sm:text-sm"
+                  >
+                    <option value="TODOS">Todos os preços</option>
+                    <option value="GRATUITO">Gratuitos</option>
+                    <option value="1_15">Até R$ 15</option>
+                    <option value="15_30">R$ 15 a R$ 30</option>
+                    <option value="30_45">R$ 30 a R$ 45</option>
+                    <option value="45_MAIS">Acima de R$ 45</option>
+                  </select>
+
+                  <select
+                    value={ordemEventos}
+                    onChange={(e) =>
+                      setOrdemEventos(e.target.value as OrdemData)
+                    }
+                    aria-label="Ordenar eventos por data"
+                    className="min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs sm:text-sm"
+                  >
+                    <option value="RECENTES">Eventos mais recentes</option>
+                    <option value="ANTIGOS">Eventos mais antigos</option>
                   </select>
 
                   <div className="col-span-2 flex flex-wrap gap-2">
@@ -1763,7 +2095,197 @@ export default function LearningPage() {
 
         {!loading && tab === "minhas" ? (
           <div className="space-y-5">
+            {/* ETAPA 22 — Continue sua evolução */}
+            {metodologiasEmAndamento.length > 0 && (
+              <section className="rounded-2xl border border-green-200 bg-green-50 p-4 sm:p-5">
+                <h2 className="text-lg font-extrabold text-green-900">
+                  Continue sua evolução
+                </h2>
+
+                <p className="mt-1 text-sm text-green-800">
+                  Retome suas metodologias de onde parou.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {metodologiasEmAndamento.map((item: any) => {
+                    const total = Number(item.totalItens ?? 0);
+                    const concluidos = Number(
+                      item.totalConcluidos ?? 0
+                    );
+
+                    const percentual = total > 0
+                      ? Math.round((concluidos / total) * 100)
+                      : 0;
+
+                    const avulsa =
+                      item.origemRegistro === "AVULSA";
+
+                    const treinoEmAndamento =
+                      execucoesEmAndamento.find((execucao) => {
+                        const origemExecucao = String(
+                          execucao.metodologiaOrigemTipo ?? ""
+                        ).toUpperCase();
+
+                        const origemMetodologia =
+                          item.origemRegistro === "AVULSA"
+                            ? "AVULSA"
+                            : "LEARNING";
+
+                        return (
+                          execucao.metodologiaOrigemId === item.id &&
+                          execucao.execucaoStatus === "IN_PROGRESS" &&
+                          Boolean(execucao.treinoProgramadoId) &&
+                          Boolean(execucao.metodologiaEstruturaId) &&
+                          Boolean(execucao.metodologiaItemId) &&
+                          (
+                            origemExecucao === origemMetodologia ||
+                            origemExecucao === ""
+                          )
+                        );
+                      });
+
+                    return (
+                      <div
+                        key={`${item.origemRegistro}:${item.id}`}
+                        className="rounded-xl border border-green-100 bg-white p-4"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <h3 className="font-bold text-green-950">
+                            {item.titulo}
+                          </h3>
+
+                          <span className="text-sm font-semibold text-green-800">
+                            {percentual}%
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-sm text-slate-600">
+                          {concluidos} de {total} itens concluídos
+                        </p>
+
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full rounded-full bg-green-700"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, percentual))}%`,
+                            }}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              avulsa
+                                ? `/learning/${item.id}?origem=avulsa`
+                                : `/learning/${item.id}`
+                            )
+                          }
+                          className="mt-4 w-full rounded-xl bg-green-800 px-4 py-3 text-sm font-bold text-white hover:bg-green-900"
+                        >
+                          Continuar metodologia
+                        </button>
+                        {treinoEmAndamento && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigate(
+                                  `/treinos?openAgendadoId=${encodeURIComponent(
+                                    treinoEmAndamento.id
+                                  )}`
+                                );
+                              }}
+                              className="mt-2 w-full rounded-xl border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-800 hover:bg-green-100"
+                            >
+                              Continuar treino
+                            </button>
+                          )}
+                          {livesAtivas.length > 0 && (
+                            <section className="space-y-3">
+                              <h2 className="text-lg font-extrabold text-green-950">
+                                Aulas ao vivo acontecendo agora
+                              </h2>
+
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                {livesAtivas.map((aula) => (
+                                  <div
+                                    key={aula.id}
+                                    className="rounded-xl border border-green-100 bg-white p-4"
+                                  >
+                                    <h3 className="font-bold text-green-950">
+                                      {aula.titulo}
+                                    </h3>
+
+                                    <p className="mt-1 text-sm text-red-600">
+                                      ● Ao vivo agora
+                                    </p>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        navigate(getEventoPublicoUrl(aula))
+                                      }
+                                      className="mt-3 w-full rounded-xl bg-green-800 px-4 py-3 font-bold text-white"
+                                    >
+                                      Acessar transmissão
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </section>
+                          )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
               <div className="rounded-2xl border bg-white p-5 shadow-sm">
+              {replaysEmAndamento.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-lg font-extrabold text-green-950">
+                    Continue assistindo
+                  </h2>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {replaysEmAndamento.map((replay) => (
+                      <div
+                        key={replay.aulaAoVivoId}
+                        className="rounded-xl border border-green-100 bg-white p-4"
+                      >
+                        <h3 className="mb-2 text-base font-extrabold text-green-950">
+                          {replay.titulo || "Aula ao vivo"}
+                        </h3>
+
+                        <p className="text-sm text-slate-600">
+                          Você parou em{" "}
+                            {String(
+                              Math.floor(replay.posicaoSegundos / 60)
+                            ).padStart(2, "0")}
+                            :
+                            {String(
+                              Math.floor(replay.posicaoSegundos % 60)
+                            ).padStart(2, "0")}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigate(
+                              `/learning/live?aulaId=${encodeURIComponent(
+                                replay.aulaAoVivoId
+                              )}`
+                            );
+                          }}
+                          className="mt-3 w-full rounded-xl bg-green-800 px-4 py-3 font-bold text-white"
+                        >
+                          Continuar assistindo replay
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
               <div className="text-lg font-extrabold text-[#193b2e]">Minhas metodologias</div>
               <div className="text-sm text-slate-500 mt-1">
                   {minhasCount} metodologias relacionadas à sua conta.
@@ -1804,8 +2326,8 @@ export default function LearningPage() {
                   >
                     <Star className="w-4 h-4" fill="currentColor" />
                     {filtroFavoritosMetodologias === "FAVORITOS"
-                      ? "Mostrando favoritos"
-                      : "Mostrar favoritos"}
+                      ? "Mostrando favoritas"
+                      : "Mostrar favoritas"}
                   </button>
 
                   <button

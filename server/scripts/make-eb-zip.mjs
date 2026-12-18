@@ -1,20 +1,20 @@
-
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 
 const serverRoot = process.cwd();
 const projectRoot = path.resolve(serverRoot, "..");
 
-const zipPath = path.join(
-  projectRoot,
-  "footera-server-release.zip"
+const zipPath = path.resolve(
+  process.env.FOOTERA_RELEASE_ZIP_PATH?.trim() ||
+    path.join(
+      projectRoot,
+      "footera-server-release.zip"
+    )
 );
 
-const stagingDir = path.join(
-  projectRoot,
-  ".eb-release-staging"
-);
+let stagingDir;
 
 function falhar(mensagem) {
   throw new Error(mensagem);
@@ -70,6 +70,49 @@ function validarStaging() {
     "dist/services/chatAudioDuracaoService.js",
     "dist/services/chatAudioExclusaoService.js",
     "dist/services/chatAudioWorkerService.js",
+    "dist/controllers/aulasAoVivoController.js",
+    "dist/controllers/learningEventosController.js",
+    "dist/controllers/eventosController.js",
+    "dist/controllers/eventosContextoController.js",
+    "dist/services/transacaoAutorizacaoService.js",
+    "dist/controllers/eventoConvocacaoController.js",
+    "dist/controllers/eventoDesinscricaoController.js",
+
+    "dist/controllers/billingController.js",
+    "dist/controllers/billingCancelamentoInscricaoController.js",
+    "dist/controllers/adminBillingPendenciasController.js",
+
+    "dist/routes/adminBilling.js",
+    "dist/routes/billing.js",
+
+    "dist/services/billingCancelamentoInscricaoBaseService.js",
+    "dist/services/billingCancelamentoInscricaoService.js",
+    "dist/services/billingCancelamentoInscricaoExecucaoService.js",
+    "dist/services/billingCancelamentoInscricaoFinalizacaoQaService.js",
+
+    "dist/services/billingCreatorVendaRecursoService.js",
+    "dist/services/billingEstornoAdministrativoService.js",
+    "dist/services/billingEstornoOperacionalService.js",
+
+    "dist/services/eventoNotificacaoAlteracaoService.js",
+    "dist/services/liveConvidadosService.js",
+    "dist/services/notificationScheduler.js",
+    "dist/services/liveTransmissaoSessaoService.js",
+    "dist/services/liveTransmissaoScheduler.js",
+    "dist/services/liveIvsProvisionamentoService.js",
+    "dist/services/liveIvsProvisionamentoWorker.js",
+    "dist/services/liveIvsReconciliacaoService.js",
+    "dist/services/ivsRevogacaoService.js",
+    "dist/services/livePlaybackTokenService.js",
+    "dist/services/livePlaybackSessaoService.js",
+    "dist/services/livePlaybackRevogacaoService.js",
+    "dist/services/livePlaybackWorker.js",
+    "dist/services/livePlaybackScheduler.js",
+    "dist/services/liveReplayPartesService.js",
+    "dist/services/liveReplayHlsService.js",
+    "dist/services/liveReplayStorageService.js",
+    "dist/services/liveReplayDescobertaService.js",
+    "dist/services/liveReplayHistoricoService.js",
     "prisma/schema.prisma",
     "prisma/migrations",
     "package.json",
@@ -93,6 +136,43 @@ function validarStaging() {
 
   if (migrations.length === 0) {
     falhar("Nenhuma migration no staging.");
+  }
+
+  const migrationsGrupo3 = [
+    "20261124190000_evento_aula_ao_vivo_clube_escolinha",
+    "20261126_add_arquivamento_eventos_lives",
+    "20261130121144_add_vagas_link_live_avulsa",
+
+    "20261204211500_add_billing_cancelamento_recurso",
+    "20261207143500_add_billing_cancelamento_tentativa",
+    "20261207180000_generalizar_billing_pendencia_recurso",
+
+    "20261214170000_grupo3_live_transmissao",
+    "20261214170100_grupo3_ivs_provisionamento",
+    "20261214170200_grupo3_playback_replay",
+
+    "20261215180000_add_billing_cancelamento_inscricao",
+    "20261216100000_grupo3_creator_vendas_eventos_lives",
+    "20261216110000_grupo3_resposta_convites_live",
+    "20261217094814_add_cancelamento_inscricao_tentativa",
+  ];
+
+  for (const nome of migrationsGrupo3) {
+    const arquivo = path.join(
+      stagingDir,
+      "prisma",
+      "migrations",
+      nome,
+      "migration.sql"
+    );
+
+    if (!fs.existsSync(arquivo)) {
+      falhar(
+        `Migration do Grupo 3 ausente: ${nome}`
+      );
+    }
+
+    log(`OK: Migration Grupo 3: ${nome}`);
   }
 
   log(`OK: ${migrations.length} diretórios de migrations`);
@@ -240,6 +320,12 @@ finally {
 function main() {
   log("\nPreparando ZIP para Elastic Beanstalk...");
 
+  fs.mkdirSync(path.dirname(zipPath), {
+    recursive: true,
+  });
+
+  log(`Destino do ZIP: ${zipPath}`);
+
   const obrigatoriosOrigem = [
     "dist",
     "prisma/schema.prisma",
@@ -256,19 +342,34 @@ function main() {
     }
   }
 
-  if (fs.existsSync(stagingDir)) {
-    fs.rmSync(stagingDir, {
-      recursive: true,
-      force: true,
-    });
-  }
+  stagingDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "footera-eb-release-")
+  );
 
-  fs.mkdirSync(stagingDir, {
-    recursive: true,
-  });
+  log(`Staging temporário: ${stagingDir}`);
 
   try {
     copiar("dist");
+
+    // Não empacotar scripts administrativos,
+    // testes e homologações locais.
+    const scriptsCompilados = path.join(
+      stagingDir,
+      "dist",
+      "scripts"
+    );
+
+    if (fs.existsSync(scriptsCompilados)) {
+      fs.rmSync(scriptsCompilados, {
+        recursive: true,
+        force: true,
+      });
+
+      log(
+        "OK: Scripts locais removidos do staging."
+      );
+    }
+
     copiar("prisma/schema.prisma");
     copiar("prisma/migrations");
     copiar("package.json");
@@ -281,7 +382,37 @@ function main() {
     }
 
     if (origemExiste("public")) {
-      copiar("public");
+      const publicOrigem = path.join(
+        serverRoot,
+        "public"
+      );
+
+      const publicDestino = path.join(
+        stagingDir,
+        "public"
+      );
+
+      fs.cpSync(publicOrigem, publicDestino, {
+        recursive: true,
+        force: true,
+
+        filter: (origem) => {
+          const relativo = path.relative(
+            publicOrigem,
+            origem
+          );
+
+          const partes = relativo
+            .split(path.sep)
+            .map((parte) => parte.toLowerCase());
+
+          return !partes.includes("uploads");
+        },
+      });
+
+      log(
+        "OK: public copiado sem uploads locais."
+      );
     }
 
     validarStaging();
@@ -292,13 +423,27 @@ function main() {
 
     log(`ZIP gerado: ${zipPath}`);
     log(`Tamanho: ${tamanhoMB.toFixed(2)} MB`);
-    log("CHAT_AUDIO_ZIP_GERADO_OK");
+    log("FOOTERA_RELEASE_ZIP_GERADO_OK");
   } finally {
-    if (fs.existsSync(stagingDir)) {
-      fs.rmSync(stagingDir, {
-        recursive: true,
-        force: true,
-      });
+    if (stagingDir && fs.existsSync(stagingDir)) {
+      try {
+        fs.rmSync(stagingDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 300,
+        });
+
+        log("OK: Staging temporário removido.");
+      } catch (erroLimpeza) {
+        console.warn(
+          "AVISO: Não foi possível remover o staging temporário:",
+          stagingDir,
+          erroLimpeza instanceof Error
+            ? erroLimpeza.message
+            : String(erroLimpeza)
+        );
+      }
     }
   }
 }

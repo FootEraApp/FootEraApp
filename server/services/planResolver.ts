@@ -1,10 +1,14 @@
-import { PrismaClient, TipoUsuario } from "@prisma/client";
+import {
+  type Prisma,
+  TipoUsuario,
+} from "@prisma/client";
+import { prisma } from "../prisma.js";
 import {
   getActiveContext,
   type ActiveContext,
 } from "./activeContext.js";
 
-const prisma = new PrismaClient();
+type DbClient = typeof prisma | Prisma.TransactionClient;
 
 export type PlanoName = string;
 
@@ -95,11 +99,12 @@ function getContextoKey(
 }
 
 export async function getPlano(
-  usuarioId: string
+  usuarioId: string,
+  db: DbClient = prisma
 ): Promise<PlanoName> {
   const activeContext =
     await getActiveContext(
-      usuarioId
+      usuarioId, db
     );
 
   const contextoKey =
@@ -112,7 +117,7 @@ export async function getPlano(
   }
 
   const assinatura =
-    await prisma.assinatura
+    await db.assinatura
       .findFirst({
         where: {
           usuarioId,
@@ -147,7 +152,7 @@ export async function getPlano(
   }
 
   const pg =
-    await prisma.pagamento
+    await db.pagamento
       .findFirst({
         where: {
           usuarioId,
@@ -262,10 +267,11 @@ export async function getPlano(
 }
 
 export async function resolveUserContext(
-  userId: string
+  userId: string,
+  db: DbClient = prisma
 ): Promise<UserPayload> {
   const usuario =
-    await prisma.usuario
+    await db.usuario
       .findUnique({
         where: {
           id:
@@ -286,7 +292,7 @@ export async function resolveUserContext(
 
   const activeContext =
     await getActiveContext(
-      usuario.id
+      usuario.id, db,
     );
 
   if (!activeContext) {
@@ -300,7 +306,7 @@ export async function resolveUserContext(
 
   const assinaturaAtual =
     contextoKey
-      ? await prisma.assinatura
+      ? await db.assinatura
           .findFirst({
             where: {
               usuarioId:

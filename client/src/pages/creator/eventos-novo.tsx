@@ -1,3 +1,4 @@
+import DataHoraQuatroDigitos from "../../components/DataHoraQuatroDigitos.js";
 import { toast } from "@/lib/toast";
 import { useEffect, useMemo, useState, useRef, useContext } from "react";
 import axios from "axios";
@@ -8,6 +9,7 @@ import { EVENTO_TIPOS, EventoTipo } from "@/utils/eventos.js";
 import {
   UserContext,
 } from "../../context/UserContext.js";
+import AvisoCreatorMonetizacao from "../../components/creator/AvisoCreatorMonetizacao.js";
 
 type EventoForm = {
   titulo: string;
@@ -139,7 +141,23 @@ export default function CreatorNovoEventoPage() {
   const aulaId = params.get("aulaId") || "";
   const isEditandoAulaAvulsa = !!aulaId;
   const isEditandoEventoNormal = !!eventoId;
+  useEffect(() => {
+    if (eventoId && !aulaId) {
+      setLocation(
+        `/eventos/novo?editar=${encodeURIComponent(
+          eventoId
+        )}`,
+        { replace: true }
+      );
 
+      return;
+    }
+  }, [
+    eventoId,
+    aulaId,
+    setLocation,
+  ]);
+  const [eventoVinculadoAAula, setEventoVinculadoAAula] = useState(false);
   const [form, setForm] = useState<EventoForm>({
     titulo: "",
     tipo: "AULA_AO_VIVO",
@@ -165,8 +183,19 @@ export default function CreatorNovoEventoPage() {
   });
 
   const [salvando, setSalvando] = useState(false);
+  const [
+    inscricaoInicioOriginal,
+    setInscricaoInicioOriginal,
+  ] = useState("");
+
+  const [
+    inscricaoFimOriginal,
+    setInscricaoFimOriginal,
+  ] = useState("");
+  const [mostrarInformacoesAdicionais, setMostrarInformacoesAdicionais] = useState(false);
   const submitEmAndamentoRef = useRef(false);
   const [erro, setErro] = useState("");
+  const [erroCreator, setErroCreator] = useState(false);
   const [buscaConvidado, setBuscaConvidado] = useState("");
   const [resultadosConvidado, setResultadosConvidado] = useState<any[]>([]);
   const [buscandoConvidado, setBuscandoConvidado] = useState(false);
@@ -191,13 +220,23 @@ export default function CreatorNovoEventoPage() {
           { headers }
         );
 
+        setEventoVinculadoAAula(Boolean(data.aulaAoVivoId));
+        setInscricaoInicioOriginal(
+          toDatetimeLocalValue(data.inscricaoInicio)
+        );
+
+        setInscricaoFimOriginal(
+          toDatetimeLocalValue(data.inscricaoFim)
+        );
         setForm((f) => ({
           ...f,
           titulo: data.titulo || "",
           tipo: data.tipo || "EVENTO",
           descricao: data.descricao || "",
           dataEvento: toDatetimeLocalValue(data.dataEvento),
-          dataFimEvento: "",
+          dataFimEvento: toDatetimeLocalValue(
+            data.aulaAoVivo?.dataFim ?? data.dataFim
+          ),
           inscricaoInicio: toDatetimeLocalValue(data.inscricaoInicio),
           inscricaoFim: toDatetimeLocalValue(data.inscricaoFim),
           local: data.local || "",
@@ -269,48 +308,36 @@ export default function CreatorNovoEventoPage() {
           return;
         }
 
-        setForm((f) => ({
-          ...f,
-          titulo: aula.titulo || "",
-          tipo: "AULA_AO_VIVO",
-          descricao: aula.descricao || "",
-          dataEvento: toDatetimeLocalValue(aula.dataInicio),
-          dataFimEvento: toDatetimeLocalValue(aula.dataFim),
-          inscricaoInicio: toDatetimeLocalValue(aula.inscricaoInicio),
-          inscricaoFim: toDatetimeLocalValue(aula.inscricaoFim),
-          local: "",
-          cidade: "",
-          estado: "",
-          pais: "Brasil",
-          endereco: "",
-          vagas: "",
-          valorInscricao: aula.precoAcesso != null ? String(aula.precoAcesso) : "",
-          linkInscricao: "",
-          requisitos: "",
-          status:
-            aula.status === "CANCELADA"
-              ? "CANCELADO"
-              : aula.status === "FINALIZADA"
-                ? "ENCERRADO"
-                : "ABERTO",
-          convidados: Array.isArray(aula.convidados)
-            ? aula.convidados.map((c: any) => ({
-                localId: c.id || uid("convidado"),
-                usuarioId: c.usuarioId || "",
-                nome: c.nome || c.usuario?.nome || "",
-                descricao: c.descricao || "",
-              }))
-            : aula.convidadoNome
-              ? [
-                  {
-                    localId: uid("convidado"),
-                    usuarioId: aula.convidadoUsuarioId || "",
-                    nome: aula.convidadoNome || "",
-                    descricao: aula.convidadoDescricao || "",
-                  },
-                ]
-              : [],
-        }));
+        if (
+          aula?.estruturaId ||
+          aula?.estruturaAvulsaId ||
+          aula?.itemId ||
+          aula?.itemAvulsaId
+        ) {
+          throw new Error(
+            "Edite esta live pela metodologia vinculada."
+          );
+        }
+
+        if (aula?.eventoId) {
+          setLocation(
+            `/eventos/novo?editar=${encodeURIComponent(
+              aula.eventoId
+            )}`,
+            { replace: true }
+          );
+
+          return;
+        }
+
+        setLocation(
+          `/eventos/novo?aulaId=${encodeURIComponent(
+            aulaId
+          )}`,
+          { replace: true }
+        );
+
+        return;
       } catch (e: any) {
         toast.error(
           e?.response?.data?.message ||
@@ -364,7 +391,7 @@ export default function CreatorNovoEventoPage() {
       const token = getToken();
 
       const res = await fetch(
-        `${API.BASE_URL}/api/usuarios/buscar?q=${encodeURIComponent(busca)}`,
+        `${API.BASE_URL}/api/usuarios/buscar?q=${encodeURIComponent(busca)}&finalidade=convidados`,
         {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         }
@@ -549,11 +576,31 @@ export default function CreatorNovoEventoPage() {
     const inicio = inicioParsed.date;
     const fim = fimParsed.date;
 
-    if (inicio && inicio.getTime() <= agora.getTime()) {
+    const editando =
+      isEditandoEventoNormal ||
+      isEditandoAulaAvulsa;
+
+    const preservarInicio =
+      editando &&
+      form.inscricaoInicio === inscricaoInicioOriginal;
+
+    const preservarFim =
+      editando &&
+      form.inscricaoFim === inscricaoFimOriginal;
+
+    if (
+      inicio &&
+      inicio.getTime() <= agora.getTime() &&
+      !preservarInicio
+    ) {
       return "O início das inscrições não pode estar no passado.";
     }
 
-    if (fim && fim.getTime() <= agora.getTime()) {
+    if (
+      fim &&
+      fim.getTime() <= agora.getTime() &&
+      !preservarFim
+    ) {
       return "O fim das inscrições não pode estar no passado.";
     }
 
@@ -581,7 +628,19 @@ export default function CreatorNovoEventoPage() {
       return;
     }
 
+    if (
+      isEditandoAulaAvulsa ||
+      isEditandoEventoNormal
+    ) {
+      toast.error(
+        "Aguarde o carregamento da página de edição."
+      );
+
+      return;
+    }
+
     setErro("");
+    setErroCreator(false);
 
     if (!contextoCreatorAtivo) {
       const mensagem =
@@ -647,6 +706,23 @@ export default function CreatorNovoEventoPage() {
       return;
     }
 
+    if (
+      form.vagas.trim() !== "" &&
+      (
+        !Number.isSafeInteger(Number(form.vagas)) ||
+        Number(form.vagas) <= 0 ||
+        Number(form.vagas) > 1000
+      )
+    ) {
+      const mensagem =
+        "Informe uma quantidade inteira entre 1 e 1000 vagas.";
+
+      setErro(mensagem);
+      toast.error(mensagem);
+
+      return;
+    }
+
     const erroDatas = validarDatasEventoForm();
 
     if (erroDatas) {
@@ -689,12 +765,38 @@ export default function CreatorNovoEventoPage() {
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
       if (isEditandoEventoNormal) {
-        await axios.put(`${API.BASE_URL}/api/eventos/creator/${eventoId}`, body, {
-          headers,
-        });
+        const {
+          valorInscricao: _precoImutavel,
+          tipo: _tipoImutavel,
+          status: _statusImutavel,
+          dataFimEvento: _dataFimOriginal,
+          ...dadosEditaveis
+        } = body;
+
+        const endpoint =
+          `${API.BASE_URL}/api/eventos/contexto/${eventoId}`;
+
+        const payload = {
+          ...dadosEditaveis,
+
+          dataFim:
+            toSaoPauloIso(form.dataFimEvento),
+
+          inscricaoInicio:
+            form.inscricaoInicio === inscricaoInicioOriginal
+              ? undefined
+              : toSaoPauloIso(form.inscricaoInicio),
+
+          inscricaoFim:
+            form.inscricaoFim === inscricaoFimOriginal
+              ? undefined
+              : toSaoPauloIso(form.inscricaoFim),
+        };
+
+        await axios.put(endpoint, payload, { headers });
 
         toast.success("Evento atualizado com sucesso!");
-        setLocation("/creator/eventos");
+        setLocation("/eventos/minhas-lives");
         return;
       }
 
@@ -702,17 +804,26 @@ export default function CreatorNovoEventoPage() {
         await axios.put(
           `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}`,
           {
+            vagas: form.vagas.trim()
+              ? Number(form.vagas)
+              : null,
+
+            linkInscricao:
+              form.linkInscricao.trim() || null,
+
             titulo: form.titulo.trim(),
             descricao: form.descricao.trim() || null,
             dataInicio: toSaoPauloIso(form.dataEvento),
             dataFim: toSaoPauloIso(form.dataFimEvento) || null,
-            inscricaoInicio: toSaoPauloIso(form.inscricaoInicio) || null,
-            inscricaoFim: toSaoPauloIso(form.inscricaoFim) || null,
-            acessoPago: Number(form.valorInscricao || 0) > 0,
-            precoAcesso: form.valorInscricao ? Number(form.valorInscricao) : null,
-            chatAtivo: true,
-            gravacaoAtiva: true,
-            replayDisponivel: false,
+            inscricaoInicio:
+              form.inscricaoInicio === inscricaoInicioOriginal
+                ? undefined
+                : toSaoPauloIso(form.inscricaoInicio),
+
+            inscricaoFim:
+              form.inscricaoFim === inscricaoFimOriginal
+                ? undefined
+                : toSaoPauloIso(form.inscricaoFim),
             convidados: form.convidados
               .map((c, index) => ({
                 usuarioId: c.usuarioId || null,
@@ -726,7 +837,7 @@ export default function CreatorNovoEventoPage() {
         );
 
         toast.success("Aula ao vivo atualizada com sucesso!");
-        setLocation("/creator/eventos");
+        setLocation("/eventos/minhas-lives");
         return;
       }
 
@@ -734,6 +845,13 @@ export default function CreatorNovoEventoPage() {
         await axios.post(
           `${API.BASE_URL}/api/aulas-ao-vivo`,
           {
+            vagas: form.vagas
+              ? Number(form.vagas)
+              : null,
+
+            linkInscricao:
+              form.linkInscricao.trim() || null,
+
             titulo: form.titulo.trim(),
             descricao: form.descricao.trim() || null,
             dataInicio: toSaoPauloIso(form.dataEvento),
@@ -758,7 +876,7 @@ export default function CreatorNovoEventoPage() {
         );
 
         toast.success("Aula ao vivo criada como evento avulso!");
-        setLocation("/creator/eventos");
+        setLocation("/eventos/minhas-lives");
         return;
       }
 
@@ -767,8 +885,13 @@ export default function CreatorNovoEventoPage() {
       });
 
       toast.success("Evento criado com sucesso!");
-      setLocation("/creator/eventos");
+      setLocation("/eventos/minhas-lives");
     } catch (e: any) {
+      setErroCreator(
+        e?.response?.data?.code ===
+          "CREATOR_ATIVO_REQUIRED"
+      );
+
       console.error(
         "[CreatorNovoEventoPage.submit]",
         e?.response?.status,
@@ -776,8 +899,8 @@ export default function CreatorNovoEventoPage() {
       );
 
       const msg =
-        e?.response?.data?.error ||
         e?.response?.data?.message ||
+        e?.response?.data?.error ||
         e?.message ||
         "Erro ao salvar evento.";
 
@@ -966,54 +1089,12 @@ export default function CreatorNovoEventoPage() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold">Início inscrições (opcional)</label>
-              <input
-                type="datetime-local"
-                className="w-full border rounded px-3 py-2"
-                value={form.inscricaoInicio}
-                min={minDateTime}
-                max={maxDateTime}
-                onChange={(e) => {
-                  set("inscricaoInicio", e.target.value);
-                  setErro("");
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold">Fim inscrições (opcional)</label>
-              <input
-                type="datetime-local"
-                className="w-full border rounded px-3 py-2"
-                value={form.inscricaoFim}
-                min={minDateTime}
-                max={maxDateTime}
-                onChange={(e) => {
-                  set("inscricaoFim", e.target.value);
-                  setErro("");
-                }}
-              />
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-sm font-semibold">
                 Data e hora de início do evento*
               </label>
-              <input
-                type="datetime-local"
-                className="w-full border rounded px-3 py-2"
-                value={form.dataEvento}
-                min={form.inscricaoFim || minDateTime}
-                max={maxDateTime}
-                onChange={(e) => {
-                  set("dataEvento", e.target.value);
-                  setErro("");
-                }}
-              />
+              <DataHoraQuatroDigitos label="Data do evento" value={form.dataEvento} min={form.inscricaoFim || minDateTime} max={maxDateTime} required onChange={v => { set("dataEvento", v); setErro(""); }} />
             </div>
 
             {isOnline ? (
@@ -1021,20 +1102,63 @@ export default function CreatorNovoEventoPage() {
                 <label className="block text-sm font-semibold">
                   Data e hora de término da live (opcional)
                 </label>
-                <input
-                  type="datetime-local"
-                  className="w-full border rounded px-3 py-2"
-                  value={form.dataFimEvento}
-                  min={form.dataEvento || minDateTime}
-                  max={maxDateTime}
-                  onChange={(e) => {
-                    set("dataFimEvento", e.target.value);
-                    setErro("");
-                  }}
-                />
+                <DataHoraQuatroDigitos label="Data final da live" value={form.dataFimEvento} min={form.dataEvento || minDateTime} max={maxDateTime} onChange={v => { set("dataFimEvento", v); setErro(""); }} />
               </div>
             ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMostrarInformacoesAdicionais((valor) => !valor)}
+            aria-expanded={mostrarInformacoesAdicionais}
+            aria-controls="informacoes-adicionais-evento"
+            className="flex w-full items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-left font-semibold text-green-900"
+          >
+            <span>Informações adicionais (opcionais)</span>
+            <span aria-hidden="true">{mostrarInformacoesAdicionais ? "−" : "+"}</span>
+          </button>
+
+          {mostrarInformacoesAdicionais && (
+          <div id="informacoes-adicionais-evento" className="space-y-4 rounded-xl border border-green-100 bg-green-50/30 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <DataHoraQuatroDigitos
+                label="Início das inscrições (opcional)"
+                value={form.inscricaoInicio}
+                min={
+                  (isEditandoEventoNormal || isEditandoAulaAvulsa) &&
+                  form.inscricaoInicio === inscricaoInicioOriginal &&
+                  Boolean(inscricaoInicioOriginal)
+                    ? inscricaoInicioOriginal
+                    : minDateTime
+                }
+                max={maxDateTime}
+                onChange={v => {
+                  set("inscricaoInicio", v);
+                  setErro("");
+                }}
+              />
+            </div>
+            <div>
+              <DataHoraQuatroDigitos
+                label="Fim das inscrições (opcional)"
+                value={form.inscricaoFim}
+                min={
+                  (isEditandoEventoNormal || isEditandoAulaAvulsa) &&
+                  form.inscricaoFim === inscricaoFimOriginal &&
+                  Boolean(inscricaoFimOriginal)
+                    ? inscricaoFimOriginal
+                    : minDateTime
+                }
+                max={maxDateTime}
+                onChange={v => {
+                  set("inscricaoFim", v);
+                  setErro("");
+                }}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-slate-500">Se definir um período de inscrições, informe as duas datas.</p>
 
           <div>
             <label className="block text-sm font-semibold">Descrição (opcional)</label>
@@ -1049,7 +1173,7 @@ export default function CreatorNovoEventoPage() {
           {!isOnline && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-semibold">Cidade</label>
+                <label className="block text-sm font-semibold">Cidade (opcional)</label>
                 <input
                   className="w-full border rounded px-3 py-2"
                   value={form.cidade}
@@ -1058,7 +1182,7 @@ export default function CreatorNovoEventoPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold">Estado</label>
+                <label className="block text-sm font-semibold">Estado (opcional)</label>
                 <input
                   className="w-full border rounded px-3 py-2"
                   value={form.estado}
@@ -1082,7 +1206,7 @@ export default function CreatorNovoEventoPage() {
 
           {!isOnline && (
             <div>
-              <label className="block text-sm font-semibold">Endereço/Local</label>
+              <label className="block text-sm font-semibold">Endereço/Local (opcional)</label>
               <input
                 className="w-full border rounded px-3 py-2"
                 value={form.endereco}
@@ -1096,6 +1220,9 @@ export default function CreatorNovoEventoPage() {
               <label className="block text-sm font-semibold">Vagas (opcional)</label>
               <input
                 type="number"
+                min="1"
+                step="1"
+                max="1000"
                 className="w-full border rounded px-3 py-2"
                 value={form.vagas}
                 onChange={(e) => set("vagas", e.target.value)}
@@ -1105,11 +1232,56 @@ export default function CreatorNovoEventoPage() {
             <div>
               <label className="block text-sm font-semibold">Valor (R$) (opcional)</label>
               <input
-                type="number"
-                className="w-full border rounded px-3 py-2"
-                value={form.valorInscricao}
-                onChange={(e) => set("valorInscricao", e.target.value)}
+                type={
+                  isEditandoEventoNormal ||
+                  isEditandoAulaAvulsa
+                    ? "text"
+                    : "number"
+                }
+
+                disabled={
+                  isEditandoEventoNormal ||
+                  isEditandoAulaAvulsa
+                }
+
+                min="0"
+                step="0.01"
+
+                className="
+                  w-full rounded border px-3 py-2
+                  disabled:cursor-not-allowed
+                  disabled:bg-gray-100
+                  disabled:text-gray-500
+                "
+
+                value={
+                  isEditandoEventoNormal ||
+                  isEditandoAulaAvulsa
+
+                    ? Number(form.valorInscricao || 0) === 0
+
+                      ? "Gratuito — R$ 0,00"
+
+                      : Number(form.valorInscricao).toLocaleString(
+                          "pt-BR",
+                          {
+                            style: "currency",
+                            currency: "BRL",
+                          }
+                        )
+
+                    : form.valorInscricao
+                }
+
+                onChange={e =>
+                  set("valorInscricao", e.target.value)
+                }
               />
+              {(isEditandoEventoNormal || isEditandoAulaAvulsa) && (
+                <p className="mt-1 text-xs text-gray-500">
+                  O preço definido na criação não pode ser alterado.
+                </p>
+              )}
             </div>
           </div>
 
@@ -1122,8 +1294,22 @@ export default function CreatorNovoEventoPage() {
               placeholder="Separe por vírgulas"
             />
           </div>
+          </div>
+          )}
 
-          {erro && <p className="text-sm text-red-600">{erro}</p>}
+          {erroCreator &&
+            Number(form.valorInscricao || 0) > 0 && (
+              <AvisoCreatorMonetizacao />
+          )}
+
+          {erro && !erroCreator && (
+            <p
+              role="alert"
+              className="text-sm text-red-600"
+            >
+              {erro}
+            </p>
+          )}
 
           <div className="flex gap-2 justify-end">
             <button
@@ -1136,13 +1322,23 @@ export default function CreatorNovoEventoPage() {
 
             <button
               onClick={submit}
-              disabled={salvando}
-              className="px-4 py-2 rounded bg-green-700 text-white"
+              disabled={
+                salvando ||
+                isEditandoAulaAvulsa ||
+                isEditandoEventoNormal
+              }
+              className="
+                px-4 py-2 rounded
+                bg-green-700 text-white
+                disabled:opacity-60
+                disabled:cursor-not-allowed
+              "
             >
               {salvando
                 ? "Salvando..."
-                : isEditandoAulaAvulsa || isEditandoEventoNormal
-                  ? "Salvar alterações"
+                : isEditandoAulaAvulsa ||
+                    isEditandoEventoNormal
+                  ? "Carregando edição..."
                   : "Salvar"}
             </button>
           </div>

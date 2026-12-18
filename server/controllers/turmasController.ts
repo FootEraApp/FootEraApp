@@ -215,14 +215,24 @@ async function podeAcessarTurma(
 
   const autorizado =
     contexto.isAdmin ||
-    turma.clubeId ===
-      contexto.clubeId ||
-    turma.escolinhaId ===
-      contexto.escolinhaId ||
-    turma.professores.some(
-      (item) =>
-        item.professorId ===
-        contexto.professorId,
+
+    (
+      Boolean(contexto.clubeId) &&
+      turma.clubeId === contexto.clubeId
+    ) ||
+
+    (
+      Boolean(contexto.escolinhaId) &&
+      turma.escolinhaId === contexto.escolinhaId
+    ) ||
+
+    (
+      Boolean(contexto.professorId) &&
+      turma.professores.some(
+        item =>
+          item.professorId ===
+          contexto.professorId
+      )
     );
 
   return {

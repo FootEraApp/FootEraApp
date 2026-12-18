@@ -61,6 +61,7 @@ interface ProfileHeaderProps {
   isPro?: boolean;
   hasCreator?: boolean;
   creatorUsuarioId?: string | null;
+  creatorOrganizacaoId?: string | null;
 }
 
 function pickAtletaId(payload: any, perfilId: string): string | null {
@@ -148,6 +149,7 @@ export default function ProfileHeader({
   isVerified = false,
   hasCreator = false,
   creatorUsuarioId = null,
+  creatorOrganizacaoId = null,
 }: ProfileHeaderProps) {
   const [modalAberto, setModalAberto] = useState(false);
   const [pontosTotal, setPontosTotal] = useState<number>(pontuacao ?? 0);
@@ -222,16 +224,98 @@ export default function ProfileHeader({
     "";
 
   const viewerTipoNorm = normalizeTipo(viewerTipo);
-  const tiposComCreator = new Set([
-    "marca",
-    "federacao",
-    "olheiro",
-    "professor",
+  const contextoCreator =
+    userContext?.activeContext ?? null;
+
+  const viewerTemAcessoCreator =
+    (
+      contextoCreator?.kind === "PERSONAL" &&
+      String(
+        contextoCreator.role ??
+          activeTipoUsuario ??
+          ""
+      ).toLowerCase() === "creator"
+    ) ||
+    (
+      contextoCreator?.kind === "ORGANIZATION" &&
+      Boolean(contextoCreator.organizationId) &&
+      contextoCreator.organizationId === creatorOrganizacaoId &&
+      ["PROPRIETARIO", "ADMINISTRADOR"].includes(
+        String(
+          contextoCreator.organizationRole ?? ""
+        ).toUpperCase()
+      )
+    );
+
+  const viewerPodeGerenciarCreatorPessoal =
+    contextoCreator?.kind === "PERSONAL" &&
+    ["professor", "olheiro"].includes(viewerTipoNorm);
+
+  const tiposInstitucionaisCreator = new Set([
     "clube",
     "escolinha",
+    "marca",
+    "federacao",
   ]);
 
-  const viewerTemAcessoCreator = tiposComCreator.has(viewerTipoNorm);
+  const perfilInstitucionalCreator =
+    tiposInstitucionaisCreator.has(
+      normalizeTipo(perfilTipo || perfilTipoProp)
+    );
+
+  const [creatorOrganizacaoConfirmado, setCreatorOrganizacaoConfirmado] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    setCreatorOrganizacaoConfirmado(null);
+
+    if (!perfilInstitucionalCreator || !creatorOrganizacaoId) {
+      return;
+    }
+
+    const id = creatorOrganizacaoId;
+
+    void fetch(
+      `${API.BASE_URL}/api/creator/organization/${encodeURIComponent(id)}`
+    )
+      .then(resposta => {
+        if (!cancelado && resposta.ok) {
+          setCreatorOrganizacaoConfirmado(id);
+        }
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setCreatorOrganizacaoConfirmado(null);
+        }
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [
+    creatorOrganizacaoId,
+    perfilInstitucionalCreator,
+  ]);
+
+  const creatorPublicoDestino =
+    perfilInstitucionalCreator
+      ? (
+          creatorOrganizacaoId &&
+          creatorOrganizacaoConfirmado === creatorOrganizacaoId
+            ? `/creator/profile?organizacaoId=${encodeURIComponent(
+                creatorOrganizacaoId
+              )}`
+            : null
+        )
+      : (
+          hasCreator && creatorUsuarioId
+            ? `/creator/profile?id=${encodeURIComponent(
+                creatorUsuarioId
+              )}`
+            : null
+        );
   const alvoTipoNormGlobal = normalizeTipo(perfilTipo || perfilTipoProp);
   const tiposComVinculo = new Set(["atleta", "professor", "clube", "escolinha"]);
   const viewerPodeVinculo = tiposComVinculo.has(viewerTipoNorm);
@@ -2203,42 +2287,25 @@ export default function ProfileHeader({
               <span className="truncate">Enviar mensagem</span>
             </button>
 
-            {hasCreator && creatorUsuarioId && (
+            {creatorPublicoDestino && (
               <button
                 type="button"
                 onClick={() => {
-                  const creatorId = String(
-                    creatorUsuarioId ?? ""
-                  ).trim();
-
-                  const ehInstitucional = creatorId.startsWith(
-                    "organization:"
-                  );
-
-                  const destino = ehInstitucional
-                    ? `/creator/profile?organizacaoId=${encodeURIComponent(
-                        creatorId.slice("organization:".length)
-                      )}`
-                    : `/creator/profile?id=${encodeURIComponent(
-                        creatorId
-                      )}`;
-
                   if (
                     requireAuth({
                       message:
                         "Entre na FootEra para acessar a página Creator.",
-                      returnTo:
-                        destino,
+                      returnTo: creatorPublicoDestino,
                     })
                   ) {
-                    window.location.href =
-                      destino;
+                    window.location.href = creatorPublicoDestino;
                   }
                 }}
                 className={`${btnBase} bg-white/10 text-white border border-white/40 px-3 py-1.5 text-xs md:px-4 md:py-2 md:text-sm`}
                 title="Ver página Creator"
               >
                 <Crown size={16} />
+
                 <span className="truncate">
                   Creator
                 </span>
@@ -2335,6 +2402,18 @@ export default function ProfileHeader({
                 >
                   <Crown size={18} className="mr-2" />
                   Creator
+                </Button>
+              </Link>
+            )}
+
+            {viewerPodeGerenciarCreatorPessoal && (
+              <Link href="/perfil/editar?returnTo=/perfil">
+                <Button
+                  className="h-12 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/30 px-4"
+                  title="Gerenciar perfil Creator pessoal"
+                >
+                  <Crown size={18} className="mr-2" />
+                  Gerenciar Creator
                 </Button>
               </Link>
             )}

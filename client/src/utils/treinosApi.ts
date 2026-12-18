@@ -92,6 +92,96 @@ export const TreinosApi = {
     });
   },
 
+  listarExecucoesEmAndamento() {
+    return axios.get(
+      `${API.BASE_URL}/api/treinos/agendados/em-andamento`,
+      {
+        headers: auth(),
+      }
+    );
+  },
+
+  consultarExecucaoMetodologia(
+    treinoProgramadoId: string,
+    params: {
+      metodologiaId: string;
+      estruturaId: string;
+      metodologiaItemId: string;
+      origemTipo?: string;
+    }
+  ) {
+    return axios.get(
+      `${API.BASE_URL}/api/treinos/programados/${encodeURIComponent(
+        treinoProgramadoId
+      )}/execucao-metodologia`,
+      {
+        headers: auth(),
+        params,
+      }
+    );
+  },
+
+  consultarProgressoExercicios(
+    treinoAgendadoId: string
+  ) {
+    return axios.get(
+      `${API.BASE_URL}/api/treinos/${encodeURIComponent(
+        treinoAgendadoId
+      )}/exercicios/progresso`,
+      {
+        headers: auth(),
+      }
+    );
+  },
+
+  atualizarProgressoExercicio(
+    treinoAgendadoId: string,
+    exercicioChave: string,
+    concluido: boolean
+  ) {
+    return axios.patch(
+      `${API.BASE_URL}/api/treinos/${encodeURIComponent(
+        treinoAgendadoId
+      )}/exercicios/progresso`,
+      {
+        exercicioChave,
+        concluido,
+      },
+      {
+        headers: auth(),
+      }
+    );
+  },
+
+  consultarTempo(treinoAgendadoId: string) {
+    return axios.get(
+      `${API.BASE_URL}/api/treinos/${encodeURIComponent(treinoAgendadoId)}/tempo`,
+      {
+        headers: auth(),
+      }
+    );
+  },
+
+  pausarTempo(treinoAgendadoId: string) {
+    return axios.post(
+      `${API.BASE_URL}/api/treinos/${encodeURIComponent(treinoAgendadoId)}/pausar`,
+      {},
+      {
+        headers: auth(),
+      }
+    );
+  },
+
+  retomarTempo(treinoAgendadoId: string) {
+    return axios.post(
+      `${API.BASE_URL}/api/treinos/${encodeURIComponent(treinoAgendadoId)}/retomar`,
+      {},
+      {
+        headers: auth(),
+      }
+    );
+  },
+
   async getCalendario(start: Date, end: Date) {
     const res = await axios.get(`${API.BASE_URL}/api/treinos/calendario`, {
       params: { start: start.toISOString(), end: end.toISOString() },

@@ -7,7 +7,8 @@ import {
   getMeuCreator,
   getPerfilPublicoCreator,
   getCreatorPublicoOrganizacao,
-  registrarViewCreator
+  registrarViewCreator,
+  ativarCreatorInstitucional,
 } from "../controllers/creatorController.js";
 
 const router = Router();
@@ -23,6 +24,11 @@ router.get(
 );
 router.get("/me", authenticateToken, getMeuCreator);
 router.post("/ativar", authenticateToken, ativarCreator);
+router.post(
+  "/organization/:organizacaoId/ativar",
+  authenticateToken,
+  ativarCreatorInstitucional
+);
 router.put("/me", authenticateToken, atualizarCreator);
 router.get("/dashboard", authenticateToken, getDashboardCreator);
 

@@ -6,6 +6,9 @@ import { fileURLToPath } from "url";
 import path, { dirname } from "path";
 import { Prisma, StatusDesafioGrupo, TipoMensagem } from "@prisma/client";
 import { getDesafioById } from "../controllers/desafiosController.js";
+import {
+  submeterDesafioGrupo,
+} from "../controllers/desafioGrupoController.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -136,7 +139,9 @@ router.post("/em-grupo", authenticateToken, async (req, res) => {
         desafioEmGrupo.pontosSnapshot ??
         desafioEmGrupo.desafioOficial.pontuacao ??
         0,
-      linkSubmissao: `/desafios/grupo/${grupoId}/${desafioOficialId}`,
+      linkSubmissao:
+        `/submissao/grupo/${grupoId}/${desafioOficialId}` +
+        `?deg=${encodeURIComponent(desafioEmGrupo.id)}`,
     };
 
     await prisma.mensagemGrupo.create({
@@ -162,37 +167,11 @@ router.post("/em-grupo", authenticateToken, async (req, res) => {
   }
 });
 
-router.post("/submissoes-grupo", authenticateToken, async (req, res) => {
-  const { desafioId, videoUrl, observacao, desafioEmGrupoId } = req.body;
-
-  const userId = (req as any).userId;
-  const tipoUsuarioId = (req as any).tipoUsuarioId;
-
-  if (!desafioId || !videoUrl || !desafioEmGrupoId) {
-    return res.status(400).json({
-      error: "Campos obrigatórios: desafioId, videoUrl, desafioEmGrupoId",
-    });
-  }
-
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      const submissao = await tx.submissaoDesafio.create({
-        data: { atletaId: tipoUsuarioId, usuarioId: userId, desafioId, videoUrl, observacao, aprovado: false },
-      });
-
-      const submissaoEmGrupo = await tx.submissaoDesafioEmGrupo.create({
-        data: { submissaoDesafioId: submissao.id, desafioEmGrupoId, usuarioId: userId },
-      });
-
-      return { submissao, submissaoEmGrupo };
-    });
-
-    return res.status(201).json({ message: "Submissão em grupo criada com sucesso", ...result });
-  } catch (err) {
-    console.error("Erro ao criar submissão em grupo:", err);
-    return res.status(500).json({ error: "Erro interno ao criar submissão em grupo" });
-  }
-});
+router.post(
+  "/submissoes-grupo",
+  authenticateToken,
+  submeterDesafioGrupo
+);
 
 router.post("/upload/file", authenticateToken, (req, res) => {
   upload.single("arquivo")(req, res, (err: any) => {

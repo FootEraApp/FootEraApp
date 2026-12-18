@@ -496,6 +496,166 @@ export async function listarAtletasExplorar(req: Request, res: Response) {
   }
 }
 
+async function listarCreatorsParaExplorar(
+  viewerId: string | null,
+  termo = "",
+  excludeUsuarioId = ""
+) {
+  const creators = await prisma.creator.findMany({
+    where: {
+      ativo: true,
+    },
+
+    select: {
+      id: true,
+      usuarioId: true,
+      organizacaoId: true,
+      nomePublico: true,
+      avatarUrl: true,
+      headline: true,
+      tipo: true,
+      verificado: true,
+
+      usuario: {
+        select: {
+          id: true,
+          nome: true,
+          nomeDeUsuario: true,
+          foto: true,
+          cidade: true,
+          estado: true,
+          destaque: true,
+        },
+      },
+
+      organizacao: {
+        select: {
+          id: true,
+          nome: true,
+          ativo: true,
+        },
+      },
+    },
+
+    orderBy: {
+      createdAt: "desc",
+    },
+
+    take: 200,
+  });
+
+  // Creators pessoais precisam ter o papel ativo.
+  const pessoais = creators.filter(
+    (creator) =>
+      creator.tipo === "PESSOA_FISICA" &&
+      !creator.organizacaoId &&
+      Boolean(creator.usuarioId)
+  );
+
+  const pessoaisComPapel = await filtrarPorPapelAtivo(
+    pessoais,
+    TipoUsuario.Creator,
+    (creator) => creator.usuarioId
+  );
+
+  // Respeitar a privacidade do perfil pessoal.
+  const pessoaisVisiveis = await filtrarPerfisVisiveis(
+    viewerId,
+    pessoaisComPapel,
+    (creator) => creator.usuarioId
+  );
+
+  const idsPessoaisVisiveis = new Set(
+    pessoaisVisiveis.map((creator) => creator.id)
+  );
+
+  const termoNormalizado = termo.trim().toLocaleLowerCase("pt-BR");
+
+  return creators
+    .filter((creator) => {
+      if (creator.tipo === "PESSOA_FISICA") {
+        if (!idsPessoaisVisiveis.has(creator.id)) {
+          return false;
+        }
+
+        if (
+          excludeUsuarioId &&
+          creator.usuarioId === excludeUsuarioId
+        ) {
+          return false;
+        }
+      } else if (creator.tipo === "INSTITUCIONAL") {
+        if (
+          !creator.organizacaoId ||
+          !creator.organizacao?.ativo
+        ) {
+          return false;
+        }
+      } else {
+        return false;
+      }
+
+      if (!termoNormalizado) return true;
+
+      const nome = [
+        creator.nomePublico,
+        creator.usuario?.nome,
+        creator.organizacao?.nome,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("pt-BR");
+
+      return nome.includes(termoNormalizado);
+    })
+    .map((creator) => {
+      const institucional = creator.tipo === "INSTITUCIONAL";
+
+      return {
+        id: creator.id,
+        tipoOutro: "Creator" as const,
+
+        tipoCreator: creator.tipo,
+
+        usuarioId: institucional
+          ? null
+          : creator.usuarioId,
+
+        organizacaoId: institucional
+          ? creator.organizacaoId
+          : null,
+
+        nome:
+          creator.nomePublico ||
+          (institucional
+            ? creator.organizacao?.nome
+            : creator.usuario?.nome) ||
+          "Creator",
+
+        logo:
+          creator.avatarUrl ||
+          creator.usuario?.foto ||
+          null,
+
+        descricao: creator.headline,
+
+        cidade: institucional
+          ? null
+          : creator.usuario?.cidade ?? null,
+
+        estado: institucional
+          ? null
+          : creator.usuario?.estado ?? null,
+
+        perfilVerificado: creator.verificado,
+
+        usuario: institucional
+          ? null
+          : creator.usuario,
+      };
+    });
+}
+
 export async function explorar(req: Request, res: Response) {
   try {
     const { q } = req.query;
@@ -506,6 +666,12 @@ export async function explorar(req: Request, res: Response) {
       (req.query.excludeUsuarioId as string) ||
       ((req as any).userId as string) ||
       "";
+
+    const creators = await listarCreatorsParaExplorar(
+      userIdLogado,
+      termo,
+      excludeUsuarioId
+    );
 
     const atletasRaw = await prisma.atleta.findMany({
       where: excludeUsuarioId ? { usuarioId: { not: excludeUsuarioId } } : undefined,
@@ -1266,6 +1432,7 @@ export async function explorar(req: Request, res: Response) {
 
     const agora = new Date();
     const whereEvento: any = {
+      arquivadoEm: null,
       status: "ABERTO",
       dataEvento: { gte: agora },
     };
@@ -1507,7 +1674,7 @@ export async function explorar(req: Request, res: Response) {
           m?.usuario?.nome ??
           ""
       ).map(sanitizarItemExplorar),
-
+      creators,
       learning: ordenarDestaquesProNome(
         learningVisiveis,
         (l: any) =>
@@ -1540,6 +1707,11 @@ export const buscarExplorar = async (req: Request, res: Response) => {
   try {
     const termo = q ? String(q).trim() : "";
     const userIdLogado = (req as any).userId || null;
+
+    const creators = await listarCreatorsParaExplorar(
+      userIdLogado,
+      termo
+    );
 
     const [atletas, clubes, escolas, professores, olheiros, federacoes, marcas, learning, responsaveis] = await Promise.all([
       prisma.atleta.findMany({
@@ -2129,6 +2301,7 @@ export const buscarExplorar = async (req: Request, res: Response) => {
           ""
       ).map(sanitizarItemExplorar),
 
+      creators,
       learning: ordenarDestaquesProNome(
         learningVisiveis,
         (l: any) =>

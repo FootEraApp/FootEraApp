@@ -2,20 +2,22 @@ import {
   FuncaoMembroOrganizacao,
   TipoOrganizacao,
   TipoUsuario,
+  StatusUsuarioPapel,
+  type Prisma,
 } from "@prisma/client";
-
 import {
   prisma,
 } from "../prisma.js";
-
 import {
   hasRole,
   papelCanonico,
 } from "./roles.js";
-
 import {
   getActiveContext,
 } from "./activeContext.js";
+
+type DbClient =
+  typeof prisma | Prisma.TransactionClient;
 
 export type AppPermission =
   | "CRIAR_TREINO"
@@ -53,12 +55,14 @@ function permissoesDoPapel(
       return [
         "CRIAR_TREINO",
         "GERENCIAR_TURMA",
+        "CRIAR_EVENTO",
         "CRIAR_AULA_AO_VIVO",
         "PUBLICAR_METODOLOGIA",
       ];
 
     case TipoUsuario.Olheiro:
       return [
+        "CRIAR_EVENTO",
         "CRIAR_AULA_AO_VIVO",
       ];
 
@@ -80,89 +84,63 @@ function permissoesDoPapel(
   }
 }
 
-
 function permissoesOrganizacao(
-  tipo:
-    TipoOrganizacao,
-
-  funcao:
-    FuncaoMembroOrganizacao,
+  tipo: TipoOrganizacao,
+  funcao: FuncaoMembroOrganizacao,
 ): readonly AppPermission[] {
-  if (
-    funcao ===
-      FuncaoMembroOrganizacao.MEMBRO
-  ) {
-    return [];
-  }
-
-  const podeGerenciarCreator =
-    funcao === FuncaoMembroOrganizacao.PROPRIETARIO ||
-    funcao === FuncaoMembroOrganizacao.ADMINISTRADOR;
-
   const clubeOuEscola =
-    tipo ===
-      TipoOrganizacao.CLUBE ||
-    tipo ===
-      TipoOrganizacao.ESCOLA;
+    tipo === TipoOrganizacao.CLUBE ||
+    tipo === TipoOrganizacao.ESCOLA;
 
-  if (
-    funcao ===
-      FuncaoMembroOrganizacao.PROFESSOR
-  ) {
-    return clubeOuEscola
-      ? [
-          "CRIAR_TREINO",
-          "GERENCIAR_TURMA",
-          "GERENCIAR_ORGANIZACAO",
-          ...(podeGerenciarCreator
-            ? (["GERENCIAR_CREATOR_INSTITUCIONAL"] as const)
-            : []),
-          "CRIAR_EVENTO",
-          "CRIAR_AULA_AO_VIVO",
-          "PUBLICAR_METODOLOGIA",
-        ]
-      : [
-          "GERENCIAR_ORGANIZACAO",
-          ...(podeGerenciarCreator
-            ? (["GERENCIAR_CREATOR_INSTITUCIONAL"] as const)
-            : []),
-          "CRIAR_AULA_AO_VIVO",
-          "PUBLICAR_METODOLOGIA",
-        ];
-  }
+  switch (funcao) {
+    case FuncaoMembroOrganizacao.PROPRIETARIO:
+    case FuncaoMembroOrganizacao.ADMINISTRADOR:
+      return [
+        ...(clubeOuEscola
+          ? ([
+              "CRIAR_TREINO",
+              "GERENCIAR_TURMA",
+            ] as const)
+          : []),
 
-  return clubeOuEscola
-    ? [
-        "CRIAR_TREINO",
-        "GERENCIAR_TURMA",
         "GERENCIAR_ORGANIZACAO",
+        "GERENCIAR_CREATOR_INSTITUCIONAL",
         "CRIAR_EVENTO",
         "CRIAR_AULA_AO_VIVO",
         "PUBLICAR_METODOLOGIA",
-      ]
-    : [
-        "GERENCIAR_ORGANIZACAO",
-        "CRIAR_AULA_AO_VIVO",
-        "PUBLICAR_METODOLOGIA",
       ];
+
+    case FuncaoMembroOrganizacao.PROFESSOR:
+      return clubeOuEscola
+        ? [
+            "CRIAR_TREINO",
+            "GERENCIAR_TURMA",
+            "GERENCIAR_ORGANIZACAO",
+          ]
+        : [];
+
+    case FuncaoMembroOrganizacao.MEMBRO:
+    default:
+      return [];
+  }
 }
 
-
 async function permissoesAtivas(
-  usuarioId:
-    string,
-): Promise<
-  readonly AppPermission[]
-> {
+  usuarioId: string,
+  db: DbClient = prisma,
+): Promise<readonly AppPermission[]> {
   const usuario =
-    await prisma.usuario.findUnique({
+    await db.usuario.findUnique({
       where: {
-        id:
-          usuarioId,
+        id: usuarioId,
       },
 
       select: {
         deletedAt: true,
+        blockedAt: true,
+        status: true,
+        verified: true,
+
         administrador: {
           select: {
             id: true,
@@ -171,19 +149,25 @@ async function permissoesAtivas(
       },
     });
 
-  if (!usuario || usuario.deletedAt) {
+  if (
+    !usuario ||
+    usuario.deletedAt ||
+    usuario.blockedAt ||
+    !usuario.verified ||
+    String(usuario.status ?? "")
+      .toUpperCase() === "BLOQUEADO"
+  ) {
     return [];
   }
 
-  if (
-    usuario.administrador
-  ) {
+  if (usuario.administrador) {
     return APP_PERMISSIONS;
   }
 
   const contexto =
     await getActiveContext(
-      usuarioId
+      usuarioId,
+      db,
     );
 
   if (!contexto) {
@@ -211,10 +195,13 @@ async function permissoesAtivas(
     contexto.role ??
     contexto.tipoUsuario;
 
-  const possuiPapel = await hasRole(
-    usuarioId,
-    papel,
-  );
+  const possuiPapel =
+    await hasRole(
+      usuarioId,
+      papel,
+      [StatusUsuarioPapel.ATIVO],
+      db,
+    );
 
   if (!possuiPapel) {
     return [];
@@ -229,8 +216,8 @@ async function permissoesAtivas(
 
 export async function canPermission(
   usuarioId: string,
-  permission:
-    AppPermission,
+  permission: AppPermission,
+  db: DbClient = prisma,
 ): Promise<boolean> {
   if (!usuarioId) {
     return false;
@@ -238,7 +225,8 @@ export async function canPermission(
 
   const permissoes =
     await permissoesAtivas(
-      usuarioId
+      usuarioId,
+      db,
     );
 
   return permissoes.includes(
@@ -246,25 +234,20 @@ export async function canPermission(
   );
 }
 
-
 export async function getPermissionSnapshot(
-  usuarioId:
-    string,
+  usuarioId: string,
+  db: DbClient = prisma,
 ): Promise<
-  Record<
-    AppPermission,
-    boolean
-  >
+  Record<AppPermission, boolean>
 > {
   const ativas =
     await permissoesAtivas(
-      usuarioId
+      usuarioId,
+      db,
     );
 
   const set =
-    new Set(
-      ativas
-    );
+    new Set(ativas);
 
   return Object.fromEntries(
     APP_PERMISSIONS.map(

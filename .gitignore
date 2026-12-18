@@ -118,6 +118,9 @@ client/.env.*
 server/.env
 server/.env.*
 
+# Backups locais do banco de dados
+/backups/
+*.dump
 # dumps de banco — não versionar (migrations/*.sql continuam versionadas)
 server/footera_backup.sql
 server/*backup*.sql

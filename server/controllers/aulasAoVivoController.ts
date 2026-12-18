@@ -19,6 +19,74 @@ import {
 import {
   canPermission,
 } from "../services/permissions.js";
+import {
+  verificarAcessoPresencaLive,
+} from "./learningEventosController.js";
+import {
+  arquivarEventoOuLive,
+  EventoArquivamentoError,
+} from "../services/eventoArquivamentoService.js";
+import { getIO } from "../socket.js";
+import {
+  normalizarConvidadosEvento,
+  validarUsuariosConvidados,
+} from "../services/liveConvidadosService.js";
+import {
+  LiveInscricaoError,
+  normalizarVagasLive,
+  normalizarLinkInscricaoLive,
+  validarLinkLivePaga,
+  listarUsuariosComVagaLive,
+} from "../services/liveInscricoesService.js";
+import {
+  executarTransacaoAutorizacao,
+} from "../services/transacaoAutorizacaoService.js";
+import {
+  prepararCancelamentoEventoOuLiveTx,
+  erroCancelamentoFinanceiro,
+} from "../services/eventoCancelamentoFinanceiroService.js";
+import {
+  exigirOperacaoIvsRealPermitida,
+} from "../services/ivsAmbienteService.js";
+import {
+  solicitarRevogacaoTransmissaoTx,
+  reservarSessaoTransmissao,
+  encerrarSessaoTransmissao,
+  exigirSessaoAtivaTransmissaoTx,
+  LiveTransmissaoError,
+} from "../services/liveTransmissaoSessaoService.js";
+import {
+  provisionarTransmissaoIvs,
+} from "../services/liveIvsProvisionamentoService.js";
+import {
+  criarGatewayProvisionamentoIvsReal,
+  exigirConfiguracaoPlaybackPrivado,
+  listarHistoricoTransmissoesIvs,
+} from "../services/ivsService.js";
+import {
+  descobrirGravacoesReplay,
+  type CanalReplay,
+} from "../services/liveReplayDescobertaService.js";
+import {
+  criarGatewayDescobertaReplayReal,
+} from "../services/liveReplayStorageService.js";
+import {
+  persistirPartesReplay,
+} from "../services/liveReplayPartesService.js";
+import {
+  classificarHistoricoReplay,
+  verificarCoberturaTemporalReplay,
+  provisionamentoSemEntregaConfirmada,
+} from "../services/liveReplayHistoricoService.js";
+import {
+  registrarNotificacoesAlteracaoTx,
+  distribuirNotificacoesAlteracao,
+  listarDestinatariosNotificacaoEventoTx,
+} from "../services/eventoNotificacaoAlteracaoService.js";
+import {
+  CreatorMonetizacaoError,
+  exigirCreatorParaConteudoPagoTx,
+} from "../services/creatorMonetizacaoService.js";
 
 type AuthRequest = Request & {
   user?: {
@@ -139,11 +207,13 @@ function getContextoAulaWhere(
 
 async function getContextoCriacaoAula(
   userId: string,
+  db: Prisma.TransactionClient = prisma,
 ) {
   const podeCriar =
     await canPermission(
       userId,
-      "CRIAR_AULA_AO_VIVO"
+      "CRIAR_AULA_AO_VIVO",
+      db,
     );
 
   if (!podeCriar) {
@@ -161,7 +231,8 @@ async function getContextoCriacaoAula(
 
   const contexto =
     await getActiveContext(
-      userId
+      userId,
+      db,
     );
 
   if (!contexto) {
@@ -204,18 +275,62 @@ function validarDatasAulaAoVivo(params: {
   dataFim?: Date | null;
   inscricaoInicio?: Date | null;
   inscricaoFim?: Date | null;
+  inscricaoInicioOriginal?: Date | null;
+  inscricaoFimOriginal?: Date | null;
 }) {
   const { dataInicio, dataFim, inscricaoInicio, inscricaoFim } = params;
+
+  const agora = new Date();
+
+  const preservarInicio =
+    inscricaoInicio != null &&
+    params.inscricaoInicioOriginal != null &&
+    inscricaoInicio.getTime() ===
+      params.inscricaoInicioOriginal.getTime();
+
+  const preservarFim =
+    inscricaoFim != null &&
+    params.inscricaoFimOriginal != null &&
+    inscricaoFim.getTime() ===
+      params.inscricaoFimOriginal.getTime();
+
+  const datas = [
+    dataInicio,
+    dataFim,
+    inscricaoInicio,
+    inscricaoFim,
+  ];
+
+  if (
+    datas.some(
+      data =>
+        data != null &&
+        (
+          !Number.isFinite(data.getTime()) ||
+          data.getFullYear() > 2050
+        )
+    )
+  ) {
+    return "Informe datas válidas até o ano de 2050.";
+  }
 
   if (dataFim && dataFim <= dataInicio) {
     return "Data final precisa ser maior que a data de início.";
   }
 
-  if (inscricaoInicio && inscricaoInicio <= new Date()) {
+  if (
+    inscricaoInicio &&
+    inscricaoInicio <= agora &&
+    !preservarInicio
+  ) {
     return "Início das inscrições não pode estar no passado.";
   }
 
-  if (inscricaoFim && inscricaoFim <= new Date()) {
+  if (
+    inscricaoFim &&
+    inscricaoFim <= agora &&
+    !preservarFim
+  ) {
     return "Fim das inscrições não pode estar no passado.";
   }
 
@@ -233,6 +348,18 @@ function validarDatasAulaAoVivo(params: {
 
   if (!inscricaoInicio && inscricaoFim) {
     return "Informe também o início das inscrições.";
+  }
+
+  if (!Number.isFinite(dataInicio.getTime())) {
+    return "Data de início inválida.";
+  }
+
+  if (dataFim && !Number.isFinite(dataFim.getTime())) {
+    return "Data final inválida.";
+  }
+
+  if (dataInicio <= new Date()) {
+    return "A data da aula precisa estar no futuro.";
   }
 
   return "";
@@ -284,9 +411,15 @@ async function listarTodosObjetosS3(
   return objetos;
 }
 
-async function getAulaComOwner(aulaId: string) {
-  return prisma.aulaAoVivo.findUnique({
-    where: { id: aulaId },
+async function getAulaComOwner(
+  aulaId: string,
+  db: Prisma.TransactionClient = prisma,
+) {
+  return db.aulaAoVivo.findUnique({
+    where: {
+      id: aulaId,
+      arquivadoEm: null,
+    },
     include: {
       convidados: {
         orderBy: { ordem: "asc" },
@@ -361,7 +494,8 @@ async function getAulaComOwner(aulaId: string) {
 
 async function isDonoDaAula(
   aula: any,
-  userId: string
+  userId: string,
+  db: Prisma.TransactionClient = prisma,
 ) {
   if (!aula || !userId) {
     return false;
@@ -369,7 +503,8 @@ async function isDonoDaAula(
 
   const contexto =
     await getActiveContext(
-      userId
+      userId,
+      db,
     );
 
   if (!contexto) {
@@ -379,7 +514,8 @@ async function isDonoDaAula(
   const podeGerenciar =
     await canPermission(
       userId,
-      "CRIAR_AULA_AO_VIVO"
+      "CRIAR_AULA_AO_VIVO",
+      db,
     );
 
   if (!podeGerenciar) {
@@ -399,31 +535,23 @@ async function isDonoDaAula(
     return false;
   }
 
-  if (
-    contexto.kind ===
-    "PERSONAL"
-  ) {
+  if (contexto.kind === "PERSONAL") {
     const perfilId =
       contexto.profileId ??
       contexto.tipoUsuarioId ??
       null;
 
+    if (!perfilId || !aula.contextoPerfilId) {
+      return false;
+    }
+
     return (
-      aula.contextoKind ===
-        "PERSONAL" &&
-      String(
-        aula.contextoTipo ||
-          ""
-      ) ===
-        String(
-          contexto.tipoUsuario ||
-            ""
-        ) &&
-      String(
-        aula.contextoPerfilId ||
-          ""
-      ) ===
-        String(perfilId || "")
+      aula.criadorUsuarioId === userId &&
+      aula.contextoKind === "PERSONAL" &&
+      String(aula.contextoTipo || "").toLowerCase() ===
+        String(contexto.tipoUsuario || "").toLowerCase() &&
+      String(aula.contextoPerfilId) ===
+        String(perfilId)
     );
   }
 
@@ -462,77 +590,161 @@ async function isDonoDaAula(
     );
 
   return (
-    aula.contextoKind ===
-      "ORGANIZATION" &&
+    aula.contextoKind === "ORGANIZATION" &&
     mesmoTipo &&
-    (
-      mesmoOrganizationId ||
-      mesmoLegacyId
-    )
+    mesmoOrganizationId &&
+    mesmoLegacyId
   );
 }
 
-async function getDestinatariosPushAulaAoVivo(aula: any) {
-  const ids = new Set<string>();
+async function exigirAutorizacaoLive(
+  tx: Prisma.TransactionClient,
+  aulaId: string,
+  userId: string,
+) {
+  const aulaAtual =
+    await getAulaComOwner(
+      aulaId,
+      tx,
+    );
 
-  if (aula.criadorUsuarioId) {
-    ids.add(String(aula.criadorUsuarioId));
+  if (
+    !aulaAtual ||
+    !(await isDonoDaAula(
+      aulaAtual,
+      userId,
+      tx,
+    ))
+  ) {
+    throw new Error(
+      "LIVE_AUTORIZACAO_ALTERADA"
+    );
   }
 
-  if (aula.convidadoUsuarioId) {
-    ids.add(String(aula.convidadoUsuarioId));
-  }
-
-  if (Array.isArray(aula.convidados)) {
-    for (const convidado of aula.convidados) {
-      if (convidado?.usuarioId) ids.add(String(convidado.usuarioId));
-      if (convidado?.usuario?.id) ids.add(String(convidado.usuario.id));
-    }
-  }
-
-  if (aula.metodologiaId) {
-    const assinantes = await prisma.metodologiaAssinante.findMany({
-      where: {
-        metodologiaId: aula.metodologiaId,
-        status: "ATIVA",
-      },
-      select: { usuarioId: true },
-    });
-
-    for (const a of assinantes) {
-      if (a.usuarioId) ids.add(String(a.usuarioId));
-    }
-  }
-
-  if (aula.metodologiaAvulsaId) {
-    const assinantes = await prisma.metodologiaAssinante.findMany({
-      where: {
-        metodologiaAvulsaId: aula.metodologiaAvulsaId,
-        status: "ATIVA",
-      },
-      select: { usuarioId: true },
-    });
-
-    for (const a of assinantes) {
-      if (a.usuarioId) ids.add(String(a.usuarioId));
-    }
-  }
-
-  return Array.from(ids);
+  return aulaAtual;
 }
 
-function sanitizeAulaForResponse(aula: any, isOwner: boolean) {
+function tratarErroAutorizacaoLive(
+  error: unknown,
+  res: Response,
+): boolean {
+  if (
+    error instanceof Error &&
+    error.message === "LIVE_AUTORIZACAO_ALTERADA"
+  ) {
+    res.status(403).json({
+      code: "LIVE_AUTORIZACAO_ALTERADA",
+      message:
+        "Seu perfil não possui mais autorização para gerenciar esta live.",
+    });
+
+    return true;
+  }
+
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2034"
+  ) {
+    res.status(409).json({
+      code: "AUTHORIZATION_CONFLICT",
+      message:
+        "Outra operação alterou este conteúdo. Atualize a página e tente novamente.",
+    });
+
+    return true;
+  }
+
+  return false;
+}
+
+async function getDestinatariosPushAulaAoVivo(
+  aula: any
+): Promise<string[]> {
+  const { usuariosValidos } =
+    await listarDestinatariosNotificacaoEventoTx(
+      prisma,
+      {
+        aulaId: aula.id,
+
+        incluirOrganizadores: true,
+      }
+    );
+
+  return usuariosValidos.map(
+    usuario => usuario.id
+  );
+}
+
+function sanitizeAulaForResponse(
+  aula: any,
+  isOwner: boolean
+) {
   if (!aula) return null;
 
   return {
     ...aula,
-    metodologiaId: aula.metodologiaId || aula.metodologia?.id || null,
-    metodologiaAvulsaId: aula.metodologiaAvulsaId || aula.metodologiaAvulsa?.id || null,
-    estruturaId: aula.estruturaId || aula.estrutura?.id || null,
-    estruturaAvulsaId: aula.estruturaAvulsaId || aula.estruturaAvulsa?.id || null,
-    itemId: aula.itemId || aula.item?.id || null,
-    itemAvulsaId: aula.itemAvulsaId || aula.itemAvulsa?.id || null,
-    streamKey: isOwner ? aula.streamKey : undefined,
+
+    metodologiaId:
+      aula.metodologiaId ||
+      aula.metodologia?.id ||
+      null,
+
+    metodologiaAvulsaId:
+      aula.metodologiaAvulsaId ||
+      aula.metodologiaAvulsa?.id ||
+      null,
+
+    estruturaId:
+      aula.estruturaId ||
+      aula.estrutura?.id ||
+      null,
+
+    estruturaAvulsaId:
+      aula.estruturaAvulsaId ||
+      aula.estruturaAvulsa?.id ||
+      null,
+
+    itemId:
+      aula.itemId ||
+      aula.item?.id ||
+      null,
+
+    itemAvulsaId:
+      aula.itemAvulsaId ||
+      aula.itemAvulsa?.id ||
+      null,
+
+    streamKey: undefined,
+
+    videoGravadoUrl:
+      process.env.ENABLE_REPLAY_PRIVADO ===
+        "true"
+          ? null
+          : aula.videoGravadoUrl ?? null,
+
+    ivsIngestEndpoint: isOwner
+      ? aula.ivsIngestEndpoint
+      : undefined,
+
+    ivsStreamKeyArn: undefined,
+
+    ivsChannelArn: isOwner
+      ? aula.ivsChannelArn
+      : undefined,
+
+    ivsRecordingConfigurationArn: isOwner
+      ? aula.ivsRecordingConfigurationArn
+      : undefined,
+
+    ivsRecordingS3Prefix: isOwner
+      ? aula.ivsRecordingS3Prefix
+      : undefined,
+
+    ivsRecordingId: isOwner
+      ? aula.ivsRecordingId
+      : undefined,
   };
 }
 
@@ -543,160 +755,179 @@ async function calcularMetricasPresencaAula(
   status?: string | null
 ) {
   const desde = new Date(
-    Date.now() -
-      LIVE_ONLINE_WINDOW_SECONDS *
-        1000
+    Date.now() - LIVE_ONLINE_WINDOW_SECONDS * 1000
   );
 
   const totalOnline =
     status === "AO_VIVO"
-      ? await prisma
-          .aulaAoVivoPresenca
-          .count({
-            where: {
-              aulaAoVivoId:
-                aulaId,
-
-              entrouAoVivo:
-                true,
-
-              ultimoPingEm: {
-                gte: desde,
-              },
+      ? await prisma.aulaAoVivoPresenca.count({
+          where: {
+            aulaAoVivoId: aulaId,
+            entrouAoVivo: true,
+            saiuEm: null,
+            ultimoPingEm: {
+              gte: desde,
             },
-          })
+          },
+        })
       : 0;
 
   const totalAcessosUnicos =
-    await prisma
-      .aulaAoVivoPresenca
-      .count({
-        where: {
-          aulaAoVivoId:
-            aulaId,
-        },
-      });
+    await prisma.aulaAoVivoPresenca.count({
+      where: {
+        aulaAoVivoId: aulaId,
+      },
+    });
 
   return {
     totalOnline,
-    totalParticipantes:
-      totalAcessosUnicos,
+    totalParticipantes: totalAcessosUnicos,
     totalAcessosUnicos,
   };
 }
 
 async function registrarPresencaInterna(
   aulaId: string,
-  usuarioId: string
+  usuarioId: string,
+  reproduzindo = false
 ) {
-  const aula =
-    await prisma.aulaAoVivo
-      .findUnique({
-        where: {
-          id: aulaId,
-        },
-
-        select: {
-          id: true,
-          status: true,
-        },
-      });
-
-  if (!aula) {
-    throw new Error(
-      "Aula ao vivo não encontrada."
-    );
-  }
-
-  const agora =
-    new Date();
-
-  const estaAoVivo =
-    aula.status ===
-    "AO_VIVO";
-
-  const estaEmReplay =
-    aula.status ===
-    "FINALIZADA";
-
-  if (
-    estaAoVivo ||
-    estaEmReplay
-  ) {
-    const dadosAtualizacao: {
-      ultimoPingEm: Date;
-      saiuEm: null;
-      entrouAoVivo?: boolean;
-    } = {
-      ultimoPingEm:
-        agora,
-
-      saiuEm:
-        null,
-    };
-
-    if (estaAoVivo) {
-      dadosAtualizacao
-        .entrouAoVivo =
-        true;
-    }
-
-    await prisma
-      .aulaAoVivoPresenca
-      .upsert({
-        where: {
-          aulaAoVivoId_usuarioId:
-            {
-              aulaAoVivoId:
-                aulaId,
-
-              usuarioId,
-            },
-        },
-
-        create: {
-          aulaAoVivoId:
-            aulaId,
-
-          usuarioId,
-
-          entrouEm:
-            agora,
-
-          ultimoPingEm:
-            agora,
-
-          saiuEm:
-            null,
-
-          entrouAoVivo:
-            estaAoVivo,
-        },
-
-        update:
-          dadosAtualizacao,
-      });
-  }
-
-  const metricas =
-    await calcularMetricasPresencaAula(
-      aulaId,
-      aula.status
-    );
-
-  await prisma.aulaAoVivo.update({
-    where: {
-      id: aulaId,
-    },
-
-    data: {
-      totalParticipantes:
-        metricas
-          .totalAcessosUnicos,
+  const aula = await prisma.aulaAoVivo.findUnique({
+    where: { id: aulaId, arquivadoEm: null, },
+    select: {
+      id: true,
+      status: true,
     },
   });
 
-  return metricas;
+  if (!aula) {
+    throw new Error("Aula ao vivo não encontrada.");
+  }
+
+  const estaAoVivo = aula.status === "AO_VIVO";
+  const estaEmReplay = aula.status === "FINALIZADA";
+
+  let segundosAcumulados = 0;
+
+  if (estaAoVivo || estaEmReplay) {
+    segundosAcumulados = await prisma.$transaction(
+      async (tx) => {
+        const agoraInicial = new Date();
+
+        // Garante que a linha exista antes de bloqueá-la.
+        await tx.aulaAoVivoPresenca.upsert({
+          where: {
+            aulaAoVivoId_usuarioId: {
+              aulaAoVivoId: aulaId,
+              usuarioId,
+            },
+          },
+          create: {
+            aulaAoVivoId: aulaId,
+            usuarioId,
+            entrouEm: agoraInicial,
+            ultimoPingEm: agoraInicial,
+            saiuEm: null,
+            entrouAoVivo: estaAoVivo,
+            segundosAoVivoAcumulados: 0,
+            ultimoPingReproduzindo: false,
+          },
+          update: {},
+        });
+
+        // Serializa as atualizações deste usuário/aula.
+        const linhas = await tx.$queryRaw<
+          Array<{
+            ultimoPingEm: Date;
+            saiuEm: Date | null;
+            ultimoPingReproduzindo: boolean;
+            segundosAoVivoAcumulados: number;
+          }>
+        >`
+          SELECT
+            "ultimoPingEm",
+            "saiuEm",
+            "ultimoPingReproduzindo",
+            "segundosAoVivoAcumulados"
+          FROM "AulaAoVivoPresenca"
+          WHERE "aulaAoVivoId" = ${aulaId}
+            AND "usuarioId" = ${usuarioId}
+          FOR UPDATE
+        `;
+
+        const anterior = linhas[0];
+        const agora = new Date();
+
+        const intervaloSegundos = anterior
+          ? (agora.getTime() -
+              new Date(anterior.ultimoPingEm).getTime()) /
+            1000
+          : 0;
+
+        // Só contabiliza quando dois pings consecutivos
+        // indicam reprodução durante uma live.
+        const intervaloValido =
+          estaAoVivo &&
+          reproduzindo &&
+          anterior?.ultimoPingReproduzindo === true &&
+          anterior?.saiuEm == null &&
+          intervaloSegundos > 0 &&
+          intervaloSegundos <= 20;
+
+        const incremento = intervaloValido
+          ? intervaloSegundos
+          : 0;
+
+        const registro = await tx.aulaAoVivoPresenca.update({
+          where: {
+            aulaAoVivoId_usuarioId: {
+              aulaAoVivoId: aulaId,
+              usuarioId,
+            },
+          },
+          data: {
+            ultimoPingEm: agora,
+            saiuEm: null,
+            entrouAoVivo: estaAoVivo
+              ? true
+              : undefined,
+            ultimoPingReproduzindo:
+              estaAoVivo && reproduzindo,
+            ...(incremento > 0
+              ? {
+                  segundosAoVivoAcumulados: {
+                    increment: incremento,
+                  },
+                }
+              : {}),
+          },
+          select: {
+            segundosAoVivoAcumulados: true,
+          },
+        });
+
+        return registro.segundosAoVivoAcumulados;
+      }
+    );
+  }
+
+  const metricas = await calcularMetricasPresencaAula(
+    aulaId,
+    aula.status
+  );
+
+  await prisma.aulaAoVivo.update({
+    where: { id: aulaId },
+    data: {
+      totalParticipantes: metricas.totalAcessosUnicos,
+    },
+  });
+
+  return {
+    ...metricas,
+    segundosAoVivoAcumulados: segundosAcumulados,
+    elegivelConclusao:
+      estaAoVivo && segundosAcumulados >= 300,
+  };
 }
 
 export async function getAulaAoVivo(req: AuthRequest, res: Response) {
@@ -724,11 +955,28 @@ export async function getAulaAoVivo(req: AuthRequest, res: Response) {
       });
     }
 
+    const eventoVinculado =
+      await prisma.evento.findUnique({
+        where: {
+          aulaAoVivoId: aula.id,
+        },
+        select: {
+          id: true,
+        },
+      });
+
     const metricas = await calcularMetricasPresencaAula(aula.id, aula.status);
+
+    res.setHeader(
+      "Cache-Control",
+      "private, no-store"
+    );
 
     return res.json({
       item: {
         ...sanitizeAulaForResponse(aula, owner),
+        eventoId:
+          eventoVinculado?.id ?? null,
         totalOnline: metricas.totalOnline,
         totalParticipantes: metricas.totalParticipantes,
       },
@@ -742,7 +990,226 @@ export async function getAulaAoVivo(req: AuthRequest, res: Response) {
   }
 }
 
+export async function getBroadcastConfigSessao(
+  req: AuthRequest,
+  res: Response,
+) {
+  res.setHeader(
+    "Cache-Control",
+    "no-store",
+  );
+
+  const usuarioId =
+    getAuthUserId(req);
+
+  const aulaId =
+    String(req.params.id ?? "").trim();
+
+  const tokenVersionAutenticada =
+    res.locals.tokenVersionAutenticada;
+
+  const dispositivoId =
+    req.body?.dispositivoId;
+
+  if (!usuarioId) {
+    return res.status(401).json({
+      code: "AUTH_REQUIRED",
+
+      message:
+        "Usuário não autenticado.",
+    });
+  }
+
+  if (
+    !aulaId ||
+    typeof dispositivoId !== "string" ||
+    !dispositivoId.trim() ||
+    dispositivoId.length > 128
+  ) {
+    return res.status(400).json({
+      code: "LIVE_DISPOSITIVO_INVALIDO",
+
+      message:
+        "Identificação da transmissão inválida.",
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(
+      tokenVersionAutenticada
+    ) ||
+    tokenVersionAutenticada < 0
+  ) {
+    return res.status(401).json({
+      code:
+        "LIVE_TOKEN_VERSION_ALTERADA",
+
+      message:
+        "Faça login novamente.",
+    });
+  }
+
+  let credenciais:
+    | {
+        aulaId: string;
+        usuarioId: string;
+        sessaoId: string;
+        token: string;
+        tokenVersionAutenticada: number;
+      }
+    | undefined;
+
+  try {
+    if (
+      process.env.ENABLE_LIVE_TRANSMISSAO_V2
+        !== "true" ||
+      process.env.ENABLE_LIVE_TRANSMISSAO_SCHEDULER
+        !== "true" ||
+      process.env.ENABLE_LIVE_IVS_REVOGACAO_REAL
+        !== "true" ||
+      process.env.ENABLE_LIVE_IVS_RECONCILIACAO_REAL
+        !== "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "LIVE_TRANSMISSAO_V2_DESABILITADA",
+        message:
+          "O novo serviço de transmissão ainda não está habilitado.",
+      });
+    }
+
+    await exigirOperacaoIvsRealPermitida();
+
+    const sessao =
+      await reservarSessaoTransmissao({
+        aulaId,
+        usuarioId,
+        dispositivoId,
+        tokenVersionAutenticada,
+      });
+
+    credenciais = {
+      aulaId,
+      usuarioId,
+
+      sessaoId:
+        sessao.sessaoId,
+
+      token:
+        sessao.token,
+
+      tokenVersionAutenticada,
+    };
+
+    const config =
+      await provisionarTransmissaoIvs(
+        credenciais,
+        criarGatewayProvisionamentoIvsReal(),
+      );
+
+    return res.json({
+      item: {
+        ingestEndpoint:
+          config.ingestEndpoint,
+
+        streamKey:
+          config.streamKey,
+
+        playbackUrl:
+          config.playbackUrl,
+
+        sessaoId:
+          sessao.sessaoId,
+
+        tokenSessao:
+          sessao.token,
+
+        expiraEm:
+          config.expiraEm,
+      },
+    });
+
+  } catch (error) {
+
+    if (credenciais) {
+      try {
+        await encerrarSessaoTransmissao(
+          credenciais,
+        );
+
+      } catch {
+        // O monitor persistido deve recuperar
+        // sessoes cujo encerramento falhou.
+
+        console.error(
+          "[LIVE-IVS] Encerramento pendente.",
+          {
+            sessaoId:
+              credenciais.sessaoId,
+          },
+        );
+      }
+    }
+
+    if (
+      error instanceof LiveTransmissaoError
+    ) {
+      return res.status(
+        error.statusCode,
+      ).json({
+        code:
+          error.code,
+
+        message:
+          error.message,
+      });
+    }
+
+    if (
+      error instanceof Error &&
+      [
+        "IVS_OPERACAO_REAL_BLOQUEADA_QA",
+        "IVS_OPERACAO_REAL_DESABILITADA",
+        "IVS_OPERACAO_REAL_BANCO_INVALIDO",
+      ].includes(error.message)
+    ) {
+      return res.status(503).json({
+        code: error.message,
+
+        message:
+          "A transmissão real está desativada neste ambiente.",
+      });
+    }
+
+    console.error(
+      "[LIVE-IVS] Falha ao configurar transmissao.",
+    );
+
+    return res.status(503).json({
+      code:
+        "LIVE_CONFIGURACAO_INDISPONIVEL",
+
+      message:
+        "Não foi possível configurar a transmissão.",
+    });
+  }
+}
+
 export async function getBroadcastConfig(req: AuthRequest, res: Response) {
+  res.setHeader(
+    "Cache-Control",
+    "no-store",
+  );
+
+  if (
+    process.env.ENABLE_LIVE_TRANSMISSAO_V2 === "true"
+  ) {
+    return getBroadcastConfigSessao(
+      req,
+      res,
+    );
+  }
+
   try {
     const userId = getAuthUserId(req);
     const { id } = req.params;
@@ -763,7 +1230,7 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
 
     if (! (await isDonoDaAula(aula, userId))) {
       return res.status(403).json({
-        message: "Apenas o dono da metodologia pode acessar a configuração da transmissão.",
+        message: "Somente um responsável autorizado pela organização ou pela aula pode configurar esta transmissão.",
       });
     }
 
@@ -773,17 +1240,94 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
       });
     }
 
-    if (aula.ivsIngestEndpoint && aula.streamKey && aula.urlStream) {
-      return res.json({
-        item: {
-          ingestEndpoint: aula.ivsIngestEndpoint,
-          streamKey: aula.streamKey,
-          playbackUrl: aula.urlStream,
-          channelArn: aula.ivsChannelArn,
-          streamKeyArn: aula.ivsStreamKeyArn,
+    const provisionamentoV2 =
+      await prisma.liveIvsProvisionamento.findFirst({
+        where: {
+          aulaAoVivoId: aula.id,
+        },
+
+        select: {
+          id: true,
         },
       });
+
+    if (provisionamentoV2) {
+      return res.status(409).json({
+        code:
+          "LIVE_TRANSMISSAO_V2_REQUIRED",
+
+        message:
+          "Esta live exige o novo serviço de transmissão.",
+      });
     }
+
+    await exigirOperacaoIvsRealPermitida();
+
+    if (
+      aula.ivsIngestEndpoint &&
+      aula.streamKey &&
+      aula.urlStream
+    ) {
+      const config =
+        await executarTransacaoAutorizacao(
+          async (tx) => {
+            const atual =
+              await exigirAutorizacaoLive(
+                tx,
+                id,
+                userId,
+              );
+
+            if (
+              atual.status !== "AGENDADA" &&
+              atual.status !== "AO_VIVO"
+            ) {
+              throw new Error(
+                "LIVE_ESTADO_ALTERADO"
+              );
+            }
+
+            if (
+              !atual.ivsChannelArn ||
+              !atual.ivsIngestEndpoint ||
+              !atual.streamKey ||
+              !atual.urlStream
+            ) {
+              throw new Error(
+                "LIVE_TRANSMISSAO_NAO_CONFIGURADA"
+              );
+            }
+
+            return {
+              ingestEndpoint:
+                atual.ivsIngestEndpoint,
+
+              streamKey:
+                atual.streamKey,
+
+              playbackUrl:
+                atual.urlStream,
+
+              channelArn:
+                atual.ivsChannelArn,
+
+              streamKeyArn:
+                atual.ivsStreamKeyArn,
+            };
+          },
+        );
+
+      res.setHeader(
+        "Cache-Control",
+        "no-store"
+      );
+
+      return res.json({
+        item: config,
+      });
+    }
+
+    await exigirOperacaoIvsRealPermitida();
 
     const ivs = getIvsClient();
 
@@ -939,15 +1483,54 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
         });
       }
 
+      const bucketPrincipal =
+        String(
+          process.env.AWS_S3_BUCKET ?? ""
+        ).trim();
+
+      const bucketEsperado =
+        String(
+          process.env.IVS_RECORDING_S3_BUCKET ||
+          bucketPrincipal
+        ).trim();
+
+      const bucketConfigurado =
+        String(
+          configuracao
+            .destinationConfiguration
+            ?.s3
+            ?.bucketName ?? ""
+        ).trim();
+
+      if (
+        !bucketPrincipal ||
+
+        bucketEsperado !==
+          bucketPrincipal ||
+
+        bucketConfigurado !==
+          bucketPrincipal
+      ) {
+        return res.status(503).json({
+          code:
+            "IVS_BUCKET_GRAVACAO_INCONSISTENTE",
+
+          message:
+            "A configuração de gravação deve utilizar o bucket de conteúdo do aplicativo.",
+        });
+      }
+
       recordingConfigurationArn =
         arnConfiguracaoGravacao;
     }
+
+    exigirConfiguracaoPlaybackPrivado();
 
     const command = new CreateChannelCommand({
       name: channelName,
       type: "STANDARD",
       latencyMode: "LOW",
-      authorized: false,
+      authorized: process.env.ENABLE_IVS_PLAYBACK_PRIVADO === "true",
       recordingConfigurationArn,
       tags: {
         app: "footera",
@@ -957,7 +1540,6 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
     });
 
     const result = await ivs.send(command);
-
     const channel = result.channel;
 
     if (!channel?.arn || !channel?.ingestEndpoint || !channel?.playbackUrl) {
@@ -990,8 +1572,47 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
       process.env.AWS_ACCOUNT_ID ||
       null;
 
-    const updated = await prisma.aulaAoVivo.update({
-      where: { id: aula.id },
+    const updated =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          const atual =
+            await exigirAutorizacaoLive(
+              tx,
+              id,
+              userId,
+            );
+
+          if (
+            atual.status !== "AGENDADA" &&
+            atual.status !== "AO_VIVO"
+          ) {
+            throw new Error(
+              "LIVE_ESTADO_ALTERADO"
+            );
+          }
+
+          if (
+            atual.ivsChannelArn ||
+            atual.ivsIngestEndpoint ||
+            atual.streamKey
+          ) {
+            throw new Error(
+              "LIVE_CONFIGURACAO_CONCORRENTE"
+            );
+          }
+
+          return tx.aulaAoVivo.update({
+            where: {
+              id: aula.id,
+              arquivadoEm: null,
+              status: {
+                in: [
+                  "AGENDADA",
+                  "AO_VIVO",
+                ],
+              },
+            },
+
       data: {
         provedorStream: "AWS_IVS",
         ivsChannelArn: channel.arn || null,
@@ -1008,7 +1629,14 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
             : null,
         ivsRecordingStatus: recordingConfigurationArn ? "CONFIGURADA" : null,
       },
-    });
+      });
+    },
+  );
+
+    res.setHeader(
+      "Cache-Control",
+      "no-store"
+    );
 
     return res.json({
       item: {
@@ -1022,6 +1650,51 @@ export async function getBroadcastConfig(req: AuthRequest, res: Response) {
       },
     });
   } catch (error: any) {
+
+    if (
+      [
+        "IVS_OPERACAO_REAL_BLOQUEADA_QA",
+        "IVS_OPERACAO_REAL_DESABILITADA",
+        "IVS_OPERACAO_REAL_BANCO_INVALIDO",
+      ].includes(error?.message)
+    ) {
+      return res.status(503).json({
+        code: error.message,
+        message:
+          "As operações reais de transmissão estão desativadas neste ambiente.",
+      });
+    }
+
+    if (
+      tratarErroAutorizacaoLive(
+        error,
+        res,
+      )
+    ) {
+      return;
+    }
+
+    if (
+      error?.message ===
+        "LIVE_ESTADO_ALTERADO" ||
+      error?.message ===
+        "LIVE_CONFIGURACAO_CONCORRENTE" ||
+      error?.message ===
+        "LIVE_TRANSMISSAO_NAO_CONFIGURADA" ||
+      error?.code === "P2025"
+    ) {
+      return res.status(409).json({
+        code:
+          error?.message ===
+          "LIVE_CONFIGURACAO_CONCORRENTE"
+            ? "LIVE_CONFIGURACAO_CONCORRENTE"
+            : "LIVE_ESTADO_ALTERADO",
+
+        message:
+          "A configuração da transmissão foi alterada. Atualize o estúdio e tente novamente.",
+      });
+    }
+
     console.error(
       "Erro em getBroadcastConfig:",
       error
@@ -1105,10 +1778,36 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
         contexto
       );
 
-    if (aula.metodologiaId || aula.metodologiaAvulsaId || aula.itemId || aula.itemAvulsaId) {
+    if (
+      aula.metodologiaId ||
+      aula.metodologiaAvulsaId ||
+      aula.estruturaId ||
+      aula.estruturaAvulsaId ||
+      aula.itemId ||
+      aula.itemAvulsaId
+    ) {
       return res.status(400).json({
         message:
           "Esta aula pertence a uma metodologia. Edite pelo editor do Learning.",
+      });
+    }
+
+    const eventoVinculado =
+      await prisma.evento.findUnique({
+        where: {
+          aulaAoVivoId: id,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (eventoVinculado) {
+      return res.status(409).json({
+        code: "LIVE_VINCULADA_A_EVENTO",
+        eventoId: eventoVinculado.id,
+        message:
+          "Edite esta live pelo gerenciamento do evento vinculado.",
       });
     }
 
@@ -1119,14 +1818,15 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
       dataFim,
       inscricaoInicio,
       inscricaoFim,
-      chatAtivo,
-      gravacaoAtiva,
       convidados,
-      precoAcesso,
-      acessoPago,
     } = req.body || {};
 
-    const inicio = dataInicio ? new Date(dataInicio) : null;
+    const inicio =
+      dataInicio === undefined
+        ? aula.dataInicio
+        : dataInicio
+          ? new Date(dataInicio)
+          : null;
 
     if (!inicio || Number.isNaN(inicio.getTime())) {
       return res.status(400).json({ message: "Data de início inválida." });
@@ -1136,9 +1836,22 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
       return res.status(400).json({ message: "Data de início não pode estar no passado." });
     }
 
-    const fim = dataFim ? new Date(dataFim) : null;
-    const inicioInscricao = parseOptionalDate(inscricaoInicio);
-    const fimInscricao = parseOptionalDate(inscricaoFim);
+    const fim =
+      dataFim === undefined
+        ? aula.dataFim
+        : dataFim === null || dataFim === ""
+          ? null
+          : new Date(dataFim);
+
+    const inicioInscricao =
+      inscricaoInicio === undefined
+        ? aula.inscricaoInicio
+        : parseOptionalDate(inscricaoInicio);
+
+    const fimInscricao =
+      inscricaoFim === undefined
+        ? aula.inscricaoFim
+        : parseOptionalDate(inscricaoFim);
 
     if (inicioInscricao === "INVALID_DATE") {
       return res.status(400).json({ message: "Início das inscrições inválido." });
@@ -1153,6 +1866,8 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
       dataFim: fim,
       inscricaoInicio: inicioInscricao,
       inscricaoFim: fimInscricao,
+      inscricaoInicioOriginal: aula.inscricaoInicio,
+      inscricaoFimOriginal: aula.inscricaoFim,
     });
 
     if (erroDatas) {
@@ -1180,6 +1895,7 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
           equals: tituloFinal,
           mode: "insensitive",
         },
+        arquivadoEm: null,
         dataInicio: inicio,
         metodologiaId: null,
         metodologiaAvulsaId: null,
@@ -1207,10 +1923,198 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
       });
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const aulaAtualizada = await tx.aulaAoVivo.update({
-        where: { id },
+    const camposImutaveis = [
+      "precoAcesso",
+      "valorInscricao",
+      "acessoPago",
+      "status",
+      "tipo",
+      "chatAtivo",
+      "gravacaoAtiva",
+      "replayDisponivel",
+      "local",
+      "endereco",
+      "cidade",
+      "estado",
+      "pais",
+      "requisitos",
+    ];
+
+    if (
+      camposImutaveis.some(
+        campo =>
+          req.body?.[campo] !== undefined
+      )
+    ) {
+      return res.status(400).json({
+        code: "CAMPO_IMUTAVEL",
+        message:
+          "Um ou mais campos enviados não podem ser alterados.",
+      });
+    }
+
+    if (aula.status !== "AGENDADA" || aula.iniciouEm) {
+      return res.status(409).json({
+        code: "LIVE_NAO_EDITAVEL",
+        message: "Somente lives agendadas e não iniciadas podem ser editadas.",
+      });
+    }
+
+    const convidadosValidados = normalizarConvidadosEvento(convidados);
+    const vagasSolicitadas =
+      req.body?.vagas === undefined
+        ? undefined
+        : normalizarVagasLive(req.body.vagas);
+
+    const linkSolicitado =
+      req.body?.linkInscricao === undefined
+        ? undefined
+        : normalizarLinkInscricaoLive(
+            req.body.linkInscricao
+          );
+
+    const {
+      updated,
+      notificacoesIds,
+    } = await executarTransacaoAutorizacao(async (tx) => {
+        await exigirAutorizacaoLive(
+          tx,
+          id,
+          userId,
+        );
+
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "AulaAoVivo"
+        WHERE "id" = ${id}
+        FOR UPDATE
+      `;
+
+      const aulaBloqueada =
+        await tx.aulaAoVivo.findUnique({
+          where: { id },
+        });
+
+      if (
+        !aulaBloqueada ||
+        aulaBloqueada.arquivadoEm ||
+        aulaBloqueada.status !== "AGENDADA" ||
+        aulaBloqueada.iniciouEm
+      ) {
+        throw new Error("LIVE_ESTADO_ALTERADO");
+      }
+
+      const vagasFinais =
+        vagasSolicitadas === undefined
+          ? aulaBloqueada.vagas
+          : vagasSolicitadas;
+
+      const linkFinal =
+        linkSolicitado === undefined
+          ? aulaBloqueada.linkInscricao
+          : linkSolicitado;
+
+      validarLinkLivePaga(
+        linkFinal,
+        aulaBloqueada.acessoPago,
+        aulaBloqueada.precoAcesso
+      );
+
+      const usuariosInscritos =
+        await listarUsuariosComVagaLive(
+          tx,
+          id
+        );
+
+      if (
+        vagasFinais !== null &&
+        vagasFinais < usuariosInscritos.size
+      ) {
+        throw new LiveInscricaoError(
+          "VAGAS_MENORES_QUE_INSCRITOS",
+          "A quantidade de vagas não pode ser menor que a quantidade de inscrições existentes.",
+          409
+        );
+      }
+
+      if (
+        linkFinal !== aulaBloqueada.linkInscricao &&
+        usuariosInscritos.size > 0 &&
+        Boolean(linkFinal) !==
+          Boolean(aulaBloqueada.linkInscricao)
+      ) {
+        throw new LiveInscricaoError(
+          "MODO_INSCRICAO_ALTERADO",
+          "Não é possível trocar o modo de inscrição após existirem inscrições.",
+          409
+        );
+      }
+
+      if (convidadosValidados !== undefined) {
+        const convidadosAnteriores =
+          await tx.aulaAoVivoConvidado.findMany({
+            where: {
+              aulaAoVivoId: id,
+            },
+            select: {
+              usuarioId: true,
+            },
+          });
+
+        const idsAnteriores = new Set(
+          convidadosAnteriores
+            .map(c => c.usuarioId)
+            .filter(
+              (id): id is string => Boolean(id)
+            )
+        );
+
+        const aulaAtual =
+          await tx.aulaAoVivo.findUniqueOrThrow({
+            where: { id },
+            select: {
+              convidadoUsuarioId: true,
+            },
+          });
+
+        if (aulaAtual.convidadoUsuarioId) {
+          idsAnteriores.add(
+            aulaAtual.convidadoUsuarioId
+          );
+        }
+
+        await validarUsuariosConvidados(
+          tx,
+          convidadosValidados,
+          idsAnteriores
+        );
+      }
+      const alterada = await tx.aulaAoVivo.updateMany({
+        where: {
+          ...contextoWhere,
+
+          id,
+          status: "AGENDADA",
+          iniciouEm: null,
+          arquivadoEm: null,
+
+          metodologiaId: null,
+          metodologiaAvulsaId: null,
+          estruturaId: null,
+          estruturaAvulsaId: null,
+          itemId: null,
+          itemAvulsaId: null,
+
+          ...(contexto.kind === "PERSONAL"
+            ? {
+                criadorUsuarioId: userId,
+              }
+            : {}),
+        },
         data: {
+          vagas: vagasFinais,
+          linkInscricao: linkFinal,
+
           titulo: tituloFinal,
           descricao:
             descricao === undefined
@@ -1220,23 +2124,30 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
           dataFim: fim,
           inscricaoInicio: inicioInscricao,
           inscricaoFim: fimInscricao,
-          chatAtivo: chatAtivo !== false,
-          gravacaoAtiva: gravacaoAtiva !== false,
-          convidadoUsuarioId: convidados?.[0]?.usuarioId || null,
-          convidadoNome: convidados?.[0]?.nome || null,
-          convidadoDescricao: convidados?.[0]?.descricao || null,
-          precoAcesso:
-            precoAcesso !== undefined && precoAcesso !== null && precoAcesso !== ""
-              ? Number(precoAcesso)
-              : null,
-          acessoPago:
-            acessoPago === true ||
-            acessoPago === "true" ||
-            Number(precoAcesso || 0) > 0,
+          ...(convidadosValidados !== undefined
+            ? {
+                convidadoUsuarioId:
+                  convidadosValidados[0]?.usuarioId ?? null,
+
+                convidadoNome:
+                  convidadosValidados[0]?.nome ?? null,
+
+                convidadoDescricao:
+                  convidadosValidados[0]?.descricao ?? null,
+              }
+            : {}),
         },
       });
 
-            if (aula.itemId) {
+      if (alterada.count !== 1) {
+        throw new Error("LIVE_ESTADO_ALTERADO");
+      }
+
+      const aulaAtualizada = await tx.aulaAoVivo.findUniqueOrThrow({
+        where: { id },
+      });
+
+      if (aula.itemId) {
         await tx.metodologiaEstruturaItem.update({
           where: { id: aula.itemId },
           data: {
@@ -1266,83 +2177,267 @@ export async function atualizarAulaAoVivoAvulsa(req: AuthRequest, res: Response)
         });
       }
 
-      await tx.aulaAoVivoConvidado.deleteMany({
-        where: { aulaAoVivoId: id },
-      });
-
-      const convidadosNormalizados = Array.isArray(convidados)
-        ? convidados
-            .map((c: any, index: number) => ({
-              aulaAoVivoId: id,
-              usuarioId: c.usuarioId ? String(c.usuarioId) : null,
-              nome: c.nome ? String(c.nome).trim() : null,
-              descricao: c.descricao ? String(c.descricao).trim() : null,
-              ordem: index + 1,
-            }))
-            .filter((c: any) => c.usuarioId || c.nome)
-        : [];
-
-      if (convidadosNormalizados.length) {
-        await tx.aulaAoVivoConvidado.createMany({
-          data: convidadosNormalizados,
+      if (convidadosValidados !== undefined) {
+        await tx.aulaAoVivoConvidado.deleteMany({
+          where: {
+            aulaAoVivoId: id,
+          },
         });
+
+        if (convidadosValidados.length > 0) {
+          await tx.aulaAoVivoConvidado.createMany({
+            data: convidadosValidados.map(c => ({
+              ...c,
+              aulaAoVivoId: id,
+            })),
+          });
+        }
       }
 
-      return aulaAtualizada;
+      const organizador =
+        await tx.usuario.findUnique({
+          where: {
+            id: userId,
+          },
+
+          select: {
+            nome: true,
+          },
+        });
+
+      const notificacoesIds =
+        await registrarNotificacoesAlteracaoTx(
+          tx,
+          {
+            aulaId: aulaAtualizada.id,
+
+            actorId: userId,
+
+            titulo: aulaAtualizada.titulo,
+
+            organizador:
+              organizador?.nome ||
+              "organizador da live",
+
+            anterior: aulaBloqueada,
+
+            atual: aulaAtualizada,
+          }
+        );
+
+      return {
+        updated: aulaAtualizada,
+        notificacoesIds,
+      };
     });
 
-    return res.json({ item: updated });
+    await distribuirNotificacoesAlteracao(
+      notificacoesIds
+    );
+
+    res.setHeader(
+      "Cache-Control",
+      "private, no-store"
+    );
+
+    return res.json({
+      item: sanitizeAulaForResponse(
+        updated,
+        true
+      ),
+    });
   } catch (error: any) {
+    if (
+      tratarErroAutorizacaoLive(
+        error,
+        res,
+      )
+    ) {
+      return;
+    }
+
+    if (error instanceof LiveInscricaoError) {
+      return res.status(error.status).json({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    if (error?.message === "LIVE_ESTADO_ALTERADO") {
+      return res.status(409).json({
+        code: "LIVE_ESTADO_ALTERADO",
+        message:
+          "A live foi iniciada ou alterada durante a edição. Atualize a página.",
+      });
+    }
+
+    if (error?.message === "CONVIDADOS_INVALIDOS") {
+      return res.status(400).json({
+        code: "CONVIDADOS_INVALIDOS",
+        message: "Informe uma lista válida de convidados.",
+      });
+    }
+
     console.error("Erro em atualizarAulaAoVivoAvulsa:", error);
+
     return res.status(500).json({
-      message: error?.message || "Erro ao atualizar aula ao vivo.",
+      message: "Erro ao atualizar aula ao vivo.",
     });
   }
 }
 
-export async function deletarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
+export async function deletarAulaAoVivoAvulsa(
+  req: AuthRequest,
+  res: Response
+) {
   try {
     const userId = getAuthUserId(req);
     const { id } = req.params;
 
     if (!userId) {
-      return res.status(401).json({ message: "Usuário não autenticado." });
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
     }
 
     const aula = await getAulaComOwner(id);
 
     if (!aula) {
-      return res.status(404).json({ message: "Aula ao vivo não encontrada." });
-    }
-
-    if (! (await isDonoDaAula(aula, userId))) {
-      return res.status(403).json({ message: "Sem permissão para apagar esta aula." });
-    }
-
-    if (aula.status === "AO_VIVO") {
-      return res.status(400).json({
-        message: "Finalize a transmissão antes de apagar esta aula.",
+      return res.status(404).json({
+        message: "Aula ao vivo não encontrada.",
       });
     }
 
-    await prisma.aulaAoVivo.delete({
-      where: { id },
-    });
+    if (!(await isDonoDaAula(aula, userId))) {
+      return res.status(403).json({
+        message:
+          "Sem permissão para apagar esta aula.",
+      });
+    }
 
-    return res.json({ ok: true });
-  } catch (error: any) {
-    console.error("Erro em deletarAulaAoVivoAvulsa:", error);
+    // Uma live vinculada a evento precisa ser
+    // gerenciada pelo controller de eventos.
+    const eventoVinculado =
+      await prisma.evento.findUnique({
+        where: {
+          aulaAoVivoId: id,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (eventoVinculado) {
+      return res.status(409).json({
+        code: "LIVE_VINCULADA_A_EVENTO",
+        eventoId: eventoVinculado.id,
+        message:
+          "Apague esta live pelo gerenciamento do evento vinculado.",
+      });
+    }
+
+    const resultado =
+      await arquivarEventoOuLive({
+        usuarioId: userId,
+        aulaAoVivoId: id,
+      });
+
+    return res.json({
+      ...resultado,
+      message: "Live apagada com sucesso.",
+    });
+  } catch (erro) {
+    if (erro instanceof EventoArquivamentoError) {
+      return res.status(erro.statusCode).json({
+        code: erro.code,
+        message: erro.message,
+      });
+    }
+
+    console.error(
+      "Erro em deletarAulaAoVivoAvulsa:",
+      erro
+    );
+
     return res.status(500).json({
-      message: error?.message || "Erro ao apagar aula ao vivo.",
+      message: "Erro ao apagar aula ao vivo.",
     });
   }
+}
+
+function obterCredenciaisInicioTransmissao(
+  req: AuthRequest,
+  res: Response,
+) {
+  const usuarioId =
+    getAuthUserId(req);
+
+  const aulaId =
+    String(req.params.id ?? "").trim();
+
+  const sessaoId =
+    req.body?.sessaoId;
+
+  const token =
+    req.body?.tokenSessao;
+
+  const tokenVersionAutenticada =
+    res.locals.tokenVersionAutenticada;
+
+  if (!usuarioId) {
+    throw new LiveTransmissaoError(
+      "AUTH_REQUIRED",
+      401,
+      "Usuário não autenticado.",
+    );
+  }
+
+  if (
+    !aulaId ||
+
+    typeof sessaoId !== "string" ||
+
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+      .test(sessaoId) ||
+
+    typeof token !== "string" ||
+
+    !/^[a-f0-9]{64}$/.test(token)
+  ) {
+    throw new LiveTransmissaoError(
+      "LIVE_CREDENCIAIS_INVALIDAS",
+      400,
+      "Credenciais de transmissão inválidas.",
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(
+      tokenVersionAutenticada
+    ) ||
+
+    tokenVersionAutenticada < 0
+  ) {
+    throw new LiveTransmissaoError(
+      "LIVE_TOKEN_VERSION_ALTERADA",
+      401,
+      "Faça login novamente.",
+    );
+  }
+
+  return {
+    aulaId,
+    usuarioId,
+    sessaoId,
+    token,
+    tokenVersionAutenticada,
+  };
 }
 
 export async function iniciarAulaAoVivo(req: AuthRequest, res: Response) {
   try {
     const userId = getAuthUserId(req);
     const { id } = req.params;
-    const { playbackUrl, urlStream } = req.body || {};
 
     if (!userId) {
       return res.status(401).json({
@@ -1360,7 +2455,7 @@ export async function iniciarAulaAoVivo(req: AuthRequest, res: Response) {
 
     if (! (await isDonoDaAula(aula, userId))) {
       return res.status(403).json({
-        message: "Apenas o dono da metodologia pode iniciar essa live.",
+        message: "Você não possui permissão para iniciar esta transmissão.",
       });
     }
 
@@ -1370,85 +2465,325 @@ export async function iniciarAulaAoVivo(req: AuthRequest, res: Response) {
       });
     }
 
-    const updated = await prisma.aulaAoVivo.update({
-      where: { id },
-      data: {
-        status: "AO_VIVO",
-        iniciouEm: aula.iniciouEm || new Date(),
-        chatAtivo: aula.chatAtivo,
-        provedorStream: "AWS_IVS",
-        urlStream: playbackUrl || urlStream || aula.urlStream || null,
-      },
-      include: {
-        metodologia: {
-          select: {
-            id: true,
-            titulo: true,
-            capaUrl: true,
-            criadorUsuarioId: true,
-          },
-        },
-        metodologiaAvulsa: {
-          select: {
-            id: true,
-            titulo: true,
-            capaUrl: true,
-            criadorUsuarioId: true,
-          },
-        },
-      },
-    });
+    const usarSessaoTransmissao =
+      process.env.ENABLE_LIVE_TRANSMISSAO_V2
+        === "true";
 
-    await prisma.aulaAoVivoMensagem.create({
-      data: {
-        aulaAoVivoId: id,
-        usuarioId: userId,
-        tipo: "SISTEMA",
-        mensagem: "A transmissão foi iniciada.",
-      },
-    });
+    if (
+      aula.status === "AO_VIVO" &&
+      !usarSessaoTransmissao
+    ) {
+      return res.status(409).json({
+        code: "LIVE_JA_INICIADA",
 
-    try {
-      const tituloAula =
-        updated.titulo ||
-        updated.metodologia?.titulo ||
-        updated.metodologiaAvulsa?.titulo ||
-        "Aula ao vivo";
+        message:
+          "Esta transmissão já foi iniciada.",
+      });
+    }
 
-      const aulaCompleta = await getAulaComOwner(id);
-      const destinatarios = await getDestinatariosPushAulaAoVivo(
-        aulaCompleta || updated
-      );
-
-      await Promise.allSettled(
-        destinatarios
-          .filter((uid) => uid && uid !== userId)
-          .map((uid) =>
-            criarNotificacaoEEnviarPush({
-              usuarioId: uid,
-              actorId: userId,
-              tipo: NotificacaoTipo.EVENTO,
-              titulo: "Aula ao vivo começou",
-              mensagem: `${tituloAula} está ao vivo agora.`,
-              link: `/learning/live?aulaId=${id}`,
-            })
+    const credenciaisTransmissao =
+      usarSessaoTransmissao
+        ? obterCredenciaisInicioTransmissao(
+            req,
+            res,
           )
-      );
-    } catch (e) {
-      console.warn("[iniciarAulaAoVivo] falha ao enviar push:", e);
+        : null;
+
+    const resultadoInicio =
+      await executarTransacaoAutorizacao(async (tx) => {
+        const aulaAtual =
+          await exigirAutorizacaoLive(
+            tx,
+            id,
+            userId,
+          );
+
+        if (credenciaisTransmissao) {
+          const autorizacao =
+            await exigirSessaoAtivaTransmissaoTx(
+              tx,
+              credenciaisTransmissao,
+            );
+
+          const provisionamento =
+            await tx.liveIvsProvisionamento.findUnique({
+              where: {
+                sessaoId:
+                  autorizacao.sessao.id,
+              },
+            });
+
+          if (
+            !provisionamento ||
+
+            provisionamento.aulaAoVivoId !== id ||
+
+            provisionamento.status !==
+              "CONFIGURADO" ||
+
+            provisionamento.ivsChannelArn !==
+              aulaAtual.ivsChannelArn ||
+
+            provisionamento.ivsStreamKeyArn !==
+              aulaAtual.ivsStreamKeyArn ||
+
+            !aulaAtual.ivsChannelArn ||
+
+            !aulaAtual.ivsStreamKeyArn ||
+
+            !aulaAtual.ivsIngestEndpoint ||
+
+            !aulaAtual.urlStream ||
+
+            aulaAtual.streamKey !== null
+          ) {
+            throw new LiveTransmissaoError(
+              "LIVE_TRANSMISSAO_NAO_CONFIGURADA",
+              409,
+              "A sessão de transmissão não está configurada corretamente.",
+            );
+          }
+
+        } else {
+          // Compatibilidade temporaria com o fluxo antigo.
+          // Nunca permitir que uma sessao V2 utilize
+          // o caminho antigo para iniciar a transmissao.
+
+          const provisionamentoV2 =
+            await tx.liveIvsProvisionamento.findFirst({
+              where: {
+                aulaAoVivoId: id,
+              },
+
+              select: {
+                id: true,
+              },
+            });
+
+          if (provisionamentoV2) {
+            throw new LiveTransmissaoError(
+              "LIVE_TRANSMISSAO_V2_REQUIRED",
+              409,
+              "Esta live exige o novo serviço de transmissão.",
+            );
+          }
+
+          if (
+            !aulaAtual.ivsChannelArn ||
+            !aulaAtual.ivsIngestEndpoint ||
+            !aulaAtual.streamKey ||
+            !aulaAtual.urlStream
+          ) {
+            throw new Error(
+              "LIVE_TRANSMISSAO_NAO_CONFIGURADA"
+            );
+          }
+        }
+
+        if (
+          credenciaisTransmissao &&
+          aulaAtual.status === "AO_VIVO"
+        ) {
+          return {
+            aula: aulaAtual,
+            iniciouAgora: false,
+          };
+        }
+
+        const aulaIniciada =
+          await tx.aulaAoVivo.update({
+          where: {
+            id,
+            arquivadoEm: null,
+            status: "AGENDADA",
+            iniciouEm: null,
+          },
+
+          data: {
+            status: "AO_VIVO",
+            iniciouEm: new Date(),
+            chatAtivo: aulaAtual.chatAtivo,
+            provedorStream: "AWS_IVS",
+            urlStream: aulaAtual.urlStream,
+          },
+
+          include: {
+            metodologia: {
+              select: {
+                id: true,
+                titulo: true,
+                capaUrl: true,
+                criadorUsuarioId: true,
+              },
+            },
+
+            metodologiaAvulsa: {
+              select: {
+                id: true,
+                titulo: true,
+                capaUrl: true,
+                criadorUsuarioId: true,
+              },
+            },
+          },
+        });
+
+        await tx.aulaAoVivoMensagem.create({
+          data: {
+            aulaAoVivoId: id,
+            usuarioId: userId,
+            tipo: "SISTEMA",
+            mensagem:
+              "A transmissão foi iniciada.",
+          },
+        });
+
+        return {
+          aula: aulaIniciada,
+          iniciouAgora: true,
+        };
+      });
+
+    const updated =
+      resultadoInicio.aula;
+
+    if (resultadoInicio.iniciouAgora) {
+      try {
+        const tituloAula =
+          updated.titulo ||
+          updated.metodologia?.titulo ||
+          updated.metodologiaAvulsa?.titulo ||
+          "Aula ao vivo";
+
+        const aulaCompleta =
+          await getAulaComOwner(id);
+
+        const destinatarios =
+          await getDestinatariosPushAulaAoVivo(
+            aulaCompleta || updated
+          );
+
+        await Promise.allSettled(
+          destinatarios
+            .filter(
+              uid => uid && uid !== userId
+            )
+            .map(uid =>
+              criarNotificacaoEEnviarPush({
+                usuarioId: uid,
+                actorId: userId,
+
+                tipo:
+                  NotificacaoTipo.EVENTO,
+
+                titulo:
+                  "Aula ao vivo começou",
+
+                mensagem:
+                  `${tituloAula} está ao vivo agora.`,
+
+                link:
+                  `/learning/live?aulaId=${id}`,
+              })
+            )
+        );
+
+      } catch (e) {
+        console.warn(
+          "[iniciarAulaAoVivo] falha ao enviar push:",
+          e
+        );
+      }
     }
 
     const metricas = await registrarPresencaInterna(id, userId);
 
     return res.json({
-      message: "Live iniciada com sucesso.",
+      message:
+        resultadoInicio.iniciouAgora
+          ? "Live iniciada com sucesso."
+          : "Transmissão retomada com sucesso.",
+
+      iniciouAgora:
+        resultadoInicio.iniciouAgora,
+
       item: {
-        ...sanitizeAulaForResponse(updated, true),
-        totalOnline: metricas.totalOnline,
-        totalParticipantes: metricas.totalParticipantes,
+        ...sanitizeAulaForResponse(
+          updated,
+          true,
+        ),
+
+        totalOnline:
+          metricas.totalOnline,
+
+        totalParticipantes:
+          metricas.totalParticipantes,
       },
     });
   } catch (error) {
+    if (
+      error instanceof LiveTransmissaoError
+    ) {
+      return res.status(
+        error.statusCode,
+      ).json({
+        code:
+          error.code,
+
+        message:
+          error.message,
+      });
+    }
+
+    if (
+      error instanceof Error &&
+      error.message ===
+        "LIVE_TRANSMISSAO_NAO_CONFIGURADA"
+    ) {
+      return res.status(409).json({
+        code: "LIVE_TRANSMISSAO_NAO_CONFIGURADA",
+        message:
+          "Configure a transmissão no estúdio antes de iniciar a live.",
+      });
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "LIVE_AUTORIZACAO_ALTERADA"
+    ) {
+      return res.status(403).json({
+        code: "LIVE_AUTORIZACAO_ALTERADA",
+        message:
+          "Seu perfil não possui mais autorização para gerenciar esta live.",
+      });
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2034"
+    ) {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        message:
+          "Outra operação alterou este conteúdo. Atualize a página.",
+      });
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2025"
+    ) {
+      return res.status(409).json({
+        code: "LIVE_ESTADO_ALTERADO",
+        message:
+          "A live mudou de estado. Atualize a página.",
+      });
+    }
+
     console.error("Erro em iniciarAulaAoVivo:", error);
 
     return res.status(500).json({
@@ -1478,7 +2813,18 @@ export async function finalizarAulaAoVivo(req: AuthRequest, res: Response) {
 
     if (! (await isDonoDaAula(aula, userId))) {
       return res.status(403).json({
-        message: "Apenas o dono da metodologia pode finalizar essa live.",
+        message: "Você não possui permissão para finalizar esta transmissão.",
+      });
+    }
+
+    if (
+      aula.status !== "AO_VIVO" ||
+      !aula.iniciouEm
+    ) {
+      return res.status(409).json({
+        code: "LIVE_NAO_FINALIZAVEL",
+        message:
+          "Somente uma live em andamento pode ser finalizada.",
       });
     }
 
@@ -1506,8 +2852,30 @@ export async function finalizarAulaAoVivo(req: AuthRequest, res: Response) {
           )
         : null;
 
-    const updated = await prisma.aulaAoVivo.update({
-      where: { id },
+    const updated =
+     await executarTransacaoAutorizacao(async (tx) => {
+        await exigirAutorizacaoLive(
+          tx,
+          id,
+          userId,
+        );
+
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "Evento"
+        WHERE "aulaAoVivoId" = ${id}
+        FOR UPDATE
+      `;
+
+      const aulaAtualizada = await tx.aulaAoVivo.update({
+      where: {
+        id,
+        arquivadoEm: null,
+        status: "AO_VIVO",
+        iniciouEm: {
+          not: null,
+        },
+      },
       data: {
         status: "FINALIZADA",
         finalizouEm: agora,
@@ -1541,36 +2909,125 @@ export async function finalizarAulaAoVivo(req: AuthRequest, res: Response) {
       },
     });
 
-    await prisma.aulaAoVivoMensagem.create({
-      data: {
-        aulaAoVivoId: id,
-        usuarioId: userId,
-        tipo: "SISTEMA",
-        mensagem: "A transmissão foi finalizada.",
-      },
+      await tx.evento.updateMany({
+        where: {
+          aulaAoVivoId: id,
+          arquivadoEm: null,
+          status: "ABERTO",
+        },
+        data: {
+          status: "ENCERRADO",
+        },
+      });
+
+      await solicitarRevogacaoTransmissaoTx(
+        tx,
+        id,
+        "LIVE_FINALIZADA",
+      );
+
+      return aulaAtualizada;
     });
 
-    await prisma.aulaAoVivoPresenca.updateMany({
-      where: {
-        aulaAoVivoId: id,
-        saiuEm: null,
-      },
-      data: {
-        saiuEm: new Date(),
-      },
-    });
+    getIO()?.to("public:eventos").emit(
+      "eventos:sync",
+      {
+        scope: "public",
+      }
+    );
 
-    const metricas = await calcularMetricasPresencaAula(id, "FINALIZADA");
+    let totalParticipantes =
+      updated.totalParticipantes ?? 0;
+
+    try {
+      await prisma.aulaAoVivoMensagem.create({
+        data: {
+          aulaAoVivoId: id,
+          usuarioId: userId,
+          tipo: "SISTEMA",
+          mensagem:
+            "A transmissão foi finalizada.",
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Falha ao registrar mensagem de finalização:",
+        error
+      );
+    }
+
+    try {
+      await prisma.aulaAoVivoPresenca.updateMany({
+        where: {
+          aulaAoVivoId: id,
+          saiuEm: null,
+        },
+        data: {
+          saiuEm: agora,
+        },
+      });
+
+      const metricas =
+        await calcularMetricasPresencaAula(
+          id,
+          "FINALIZADA"
+        );
+
+      totalParticipantes =
+        metricas.totalParticipantes;
+    } catch (error) {
+      console.error(
+        "Falha ao atualizar métricas da live finalizada:",
+        error
+      );
+    }
 
     return res.json({
       message: "Live finalizada com sucesso.",
       item: {
         ...sanitizeAulaForResponse(updated, true),
         totalOnline: 0,
-        totalParticipantes: metricas.totalParticipantes,
+        totalParticipantes,
       },
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "LIVE_AUTORIZACAO_ALTERADA"
+    ) {
+      return res.status(403).json({
+        code: "LIVE_AUTORIZACAO_ALTERADA",
+        message:
+          "Seu perfil não possui mais autorização para gerenciar esta live.",
+      });
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2034"
+    ) {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        message:
+          "Outra operação alterou este conteúdo. Atualize a página.",
+      });
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2025"
+    ) {
+      return res.status(409).json({
+        code: "LIVE_ESTADO_ALTERADO",
+        message:
+          "A live mudou de estado. Atualize a página.",
+      });
+    }
+
     console.error("Erro em finalizarAulaAoVivo:", error);
 
     return res.status(500).json({
@@ -1610,20 +3067,197 @@ export async function cancelarAulaAoVivo(req: AuthRequest, res: Response) {
       });
     }
 
-    const updated = await prisma.aulaAoVivo.update({
-      where: { id },
-      data: {
-        status: "CANCELADA",
-        cancelouEm: new Date(),
-        chatAtivo: false,
+    const eventoVinculado = await prisma.evento.findFirst({
+      where: {
+        aulaAoVivoId: id,
+      },
+      select: {
+        id: true,
       },
     });
 
+    if (eventoVinculado) {
+      return res.status(409).json({
+        code: "LIVE_VINCULADA_A_EVENTO",
+        message:
+          "Cancele esta live pelo gerenciamento do evento vinculado.",
+      });
+    }
+
+    if (aula.status !== "AGENDADA" || aula.iniciouEm) {
+      return res.status(409).json({
+        code: "LIVE_NAO_CANCELAVEL",
+        message: "Somente lives agendadas e não iniciadas podem ser canceladas.",
+      });
+    }
+
+    const alterada =
+      await executarTransacaoAutorizacao(
+        async tx => {
+          await exigirAutorizacaoLive(
+            tx,
+            id,
+            userId,
+          );
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "AulaAoVivo"
+          WHERE "id" = ${id}
+          FOR UPDATE
+        `;
+
+        const aulaAtual =
+          await tx.aulaAoVivo.findUnique({
+            where: {
+              id,
+            },
+          });
+
+        if (
+          !aulaAtual ||
+          aulaAtual.arquivadoEm ||
+          aulaAtual.status !== "AGENDADA" ||
+          aulaAtual.iniciouEm
+        ) {
+          throw new Error("LIVE_ESTADO_ALTERADO");
+        }
+
+        const vinculoAtual =
+          await tx.evento.findUnique({
+            where: {
+              aulaAoVivoId: id,
+            },
+            select: {
+              id: true,
+            },
+          });
+
+        if (vinculoAtual) {
+          throw new Error(
+            "LIVE_VINCULADA_A_EVENTO"
+          );
+        }
+
+        const preparacaoFinanceira =
+        await prepararCancelamentoEventoOuLiveTx(
+          tx,
+          {
+            aulaAoVivoId: id,
+
+            canceladoPorUsuarioId:
+              userId,
+          },
+        );
+
+        const resultado =
+          await tx.aulaAoVivo.updateMany({
+            where: {
+              id,
+              status: "AGENDADA",
+              iniciouEm: null,
+              arquivadoEm: null,
+            },
+
+            data: {
+              status: "CANCELADA",
+              cancelouEm: new Date(),
+              chatAtivo: false,
+            },
+          });
+
+        if (resultado.count !== 1) {
+          throw new Error(
+            "LIVE_ESTADO_ALTERADO"
+          );
+        }
+
+        await solicitarRevogacaoTransmissaoTx(
+          tx,
+          id,
+          "LIVE_CANCELADA",
+        );
+
+        return {
+          ...resultado,
+          financeiro:
+            preparacaoFinanceira,
+        };
+      }
+    );
+
+    if (alterada.count !== 1) {
+      return res.status(409).json({
+        code: "LIVE_ESTADO_ALTERADO",
+        message: "A live mudou de estado. Atualize a página.",
+      });
+    }
+
+    const updated = await prisma.aulaAoVivo.findUniqueOrThrow({
+      where: { id },
+    });
+
     return res.json({
-      message: "Live cancelada com sucesso.",
-      item: sanitizeAulaForResponse(updated, true),
+      message: alterada.financeiro.exigeEstorno
+        ? "Live cancelada. As devoluções financeiras aguardam processamento."
+        : "Live cancelada com sucesso.",
+      item:
+        sanitizeAulaForResponse(updated, true),
+      financeiro: {
+        exigeEstorno:
+          alterada.financeiro.exigeEstorno,
+        obrigacoesCriadas:
+          alterada.financeiro.obrigacoesCriadas,
+        pagamentosAprovados:
+          alterada.financeiro.pagamentosAprovados,
+        estornoExecutado:
+          false,
+      },
     });
   } catch (error) {
+    if (
+      tratarErroAutorizacaoLive(
+        error,
+        res,
+      )
+    ) {
+      return;
+    }
+
+    const codigoFinanceiro =
+      erroCancelamentoFinanceiro(error);
+
+    if (codigoFinanceiro) {
+      return res.status(409).json({
+        code: codigoFinanceiro,
+
+        message:
+          "Esta live possui pagamentos ou acessos que precisam ser regularizados antes do cancelamento.",
+      });
+    }
+
+    if (error instanceof Error) {
+      const mensagens: Record<string, string> = {
+        LIVE_ESTADO_ALTERADO:
+          "A live mudou de estado. Atualize a página.",
+
+        LIVE_COM_ACESSOS:
+          "Esta live possui acessos que precisam ser tratados antes do cancelamento.",
+
+        LIVE_VINCULADA_A_EVENTO:
+          "Cancele esta live pelo gerenciamento do evento vinculado.",
+
+        RECURSO_COM_HISTORICO_FINANCEIRO:
+          "Esta live possui registros financeiros que precisam ser tratados antes do cancelamento.",
+      };
+
+      if (mensagens[error.message]) {
+        return res.status(409).json({
+          code: error.message,
+          message: mensagens[error.message],
+        });
+      }
+    }
+
     console.error("Erro em cancelarAulaAoVivo:", error);
 
     return res.status(500).json({
@@ -1644,7 +3278,7 @@ export async function registrarPresencaAulaAoVivo(req: AuthRequest, res: Respons
     }
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id },
+      where: { id, arquivadoEm: null, },
       select: {
         id: true,
         status: true,
@@ -1657,7 +3291,25 @@ export async function registrarPresencaAulaAoVivo(req: AuthRequest, res: Respons
       });
     }
 
-    const metricas = await registrarPresencaInterna(id, userId);
+    if (aula.status === "AO_VIVO") {
+      const autorizado = await verificarAcessoPresencaLive(
+        id,
+        userId
+      );
+
+      if (!autorizado) {
+        return res.status(403).json({
+          code: "ACESSO_AULA_NEGADO",
+          message: "Você não possui acesso a esta aula.",
+        });
+      }
+    }
+
+    const metricas = await registrarPresencaInterna(
+      id,
+      userId,
+      req.body?.reproduzindo === true
+    );
 
     return res.json({
       ok: true,
@@ -1669,6 +3321,10 @@ export async function registrarPresencaAulaAoVivo(req: AuthRequest, res: Respons
       totalAcessosUnicos:
         metricas
           .totalAcessosUnicos,
+      segundosAoVivoAcumulados:
+        metricas.segundosAoVivoAcumulados,
+      elegivelConclusao:
+        metricas.elegivelConclusao,
     });
   } catch (error: any) {
     console.error("Erro em registrarPresencaAulaAoVivo:", error);
@@ -1697,6 +3353,7 @@ export async function sairPresencaAulaAoVivo(req: AuthRequest, res: Response) {
       },
       data: {
         saiuEm: new Date(),
+        ultimoPingReproduzindo: false,
       },
     });
 
@@ -1735,13 +3392,35 @@ export async function listarMensagensAulaAoVivo(req: AuthRequest, res: Response)
     const { id } = req.params;
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id },
+      where: { id, arquivadoEm: null, },
       select: { id: true },
     });
 
     if (!aula) {
       return res.status(404).json({
         message: "Aula ao vivo não encontrada.",
+      });
+    }
+
+    const userId = getAuthUserId(req);
+
+    if (!userId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    const autorizado =
+      await verificarAcessoPresencaLive(
+        id,
+        userId
+      );
+
+    if (!autorizado) {
+      return res.status(403).json({
+        code: "LIVE_ACESSO_NEGADO",
+        message:
+          "Você não possui acesso ao chat desta live.",
       });
     }
 
@@ -1806,7 +3485,7 @@ export async function enviarMensagemAulaAoVivo(req: AuthRequest, res: Response) 
     }
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id },
+      where: { id, arquivadoEm: null, },
       select: {
         id: true,
         chatAtivo: true,
@@ -1817,6 +3496,20 @@ export async function enviarMensagemAulaAoVivo(req: AuthRequest, res: Response) 
     if (!aula) {
       return res.status(404).json({
         message: "Aula ao vivo não encontrada.",
+      });
+    }
+
+    const autorizado =
+      await verificarAcessoPresencaLive(
+        id,
+        userId
+      );
+
+    if (!autorizado) {
+      return res.status(403).json({
+        code: "LIVE_ACESSO_NEGADO",
+        message:
+          "Você não possui acesso ao chat desta live.",
       });
     }
 
@@ -2151,9 +3844,9 @@ export async function listarAulasPublicasPorContexto(
     const aulas =
       await prisma.aulaAoVivo.findMany({
         where: {
+          arquivadoEm: null,
           AND: [
             contextoWhere,
-
             {
               status: {
                 in: [
@@ -2205,6 +3898,9 @@ export async function listarAulasPublicasPorContexto(
           acessoPago: true,
           precoAcesso: true,
 
+          vagas: true,
+          linkInscricao: true,
+
           totalParticipantes:
             true,
 
@@ -2241,9 +3937,92 @@ export async function listarAulasPublicasPorContexto(
         },
       });
 
+    const idsAulas = aulas.map(
+      aula => aula.id
+    );
+
+    const eventosVinculados =
+      idsAulas.length > 0
+
+        ? await prisma.evento.findMany({
+            where: {
+              aulaAoVivoId: {
+                in: idsAulas,
+              },
+            },
+            select: {
+              id: true,
+              aulaAoVivoId: true,
+              vagas: true,
+              linkInscricao: true,
+              valorInscricao: true,
+              arquivadoEm: true,
+              status: true,
+            },
+          })
+
+        : [];
+
+    const eventosPorAula = new Map(
+      eventosVinculados
+        .filter(evento =>
+          Boolean(evento.aulaAoVivoId)
+        )
+        .map(evento => [
+          evento.aulaAoVivoId!,
+          evento,
+        ])
+    );
+
+    const aulasVisiveis = aulas.filter(aula => {
+      const evento =
+        eventosPorAula.get(aula.id);
+
+      return (
+        !evento?.arquivadoEm &&
+        evento?.status !== "CANCELADO"
+      );
+    });
+
+    const items = await Promise.all(
+      aulasVisiveis.map(async aula => {
+        const evento =
+          eventosPorAula.get(aula.id);
+
+        const usuariosInscritos =
+          await listarUsuariosComVagaLive(
+            prisma,
+            aula.id,
+            evento?.id
+          );
+
+        return {
+          ...aula,
+
+          eventoId:
+            evento?.id ?? null,
+
+          aulaAoVivoId:
+            aula.id,
+
+          vagas:
+            evento
+              ? evento.vagas
+              : aula.vagas,
+
+          linkInscricao:
+            evento
+              ? evento.linkInscricao
+              : aula.linkInscricao,
+
+          totalInscritos:
+            usuariosInscritos.size,
+        };
+      })
+    );
+
     return res.json({
-      items:
-        aulas,
+      items,
     });
   } catch (error) {
     console.error(
@@ -2380,16 +4159,78 @@ export async function listarReplaysPublicosPorContexto(
         });
       }
 
+            // Preservar os replays cadastrados diretamente
+      // no contexto da organização.
+      const contextosPermitidos: Prisma.AulaAoVivoWhereInput[] = [
+        {
+          contextoKind: "ORGANIZATION",
+          contextoTipo,
+          OR: organizacoes,
+        },
+      ];
+
+      // Resolver a organização real, mesmo quando
+      // o perfil fornece apenas o ID antigo do clube/escola.
+      let organizacaoRealId = contextoOrganizacaoId;
+
+      if (!organizacaoRealId && contextoLegacyOrganizationId) {
+        if (contextoTipo.toUpperCase() === "CLUBE") {
+          const clube = await prisma.clube.findUnique({
+            where: {
+              id: contextoLegacyOrganizationId,
+            },
+            select: {
+              organizacaoId: true,
+            },
+          });
+
+          organizacaoRealId = clube?.organizacaoId ?? "";
+        }
+
+        if (
+          contextoTipo.toUpperCase() === "ESCOLA" ||
+          contextoTipo.toUpperCase() === "ESCOLINHA"
+        ) {
+          const escolinha = await prisma.escolinha.findUnique({
+            where: {
+              id: contextoLegacyOrganizationId,
+            },
+            select: {
+              organizacaoId: true,
+            },
+          });
+
+          organizacaoRealId = escolinha?.organizacaoId ?? "";
+        }
+      }
+
+      // Incluir somente replays explicitamente
+      // associados à organização.
+      if (organizacaoRealId) {
+        const organizacao = await prisma.organizacao.findUnique({
+          where: {
+            id: organizacaoRealId,
+          },
+          select: {
+            ativo: true,
+            tipo: true,
+          },
+        });
+
+        if (
+          organizacao?.ativo &&
+          organizacao.tipo === contextoTipo.toUpperCase()
+        ) {
+          contextosPermitidos.push({
+            replayOrganizacaoId: organizacaoRealId,
+          });
+        }
+      }
+
       contextoWhere = {
-        contextoKind:
-          "ORGANIZATION",
-
-        contextoTipo,
-
-        OR:
-          organizacoes,
+        OR: contextosPermitidos,
       };
-    }
+    } // Fecha o else do contexto ORGANIZATION
 
     const agora =
       new Date();
@@ -2404,15 +4245,26 @@ export async function listarReplaysPublicosPorContexto(
       await prisma.aulaAoVivo.findMany({
         where: {
           ...contextoWhere,
+          arquivadoEm: null,
           status:
             "FINALIZADA",
 
           replayDisponivel:
             true,
 
-          videoGravadoUrl: {
-            not: null,
-          },
+          ...(
+            process.env.ENABLE_REPLAY_PRIVADO === "true"
+              ? {
+                  partesReplay: {
+                    some: {},
+                  },
+                }
+              : {
+                  videoGravadoUrl: {
+                    not: null,
+                  },
+                }
+          ),
           AND: [
             {
               OR: [
@@ -2520,6 +4372,42 @@ export async function listarReplaysPublicosPorContexto(
         },
       });
 
+    const idsAulas =
+      aulas.map(aula => aula.id);
+
+    const eventosVinculados =
+      idsAulas.length > 0
+
+        ? await prisma.evento.findMany({
+            where: {
+              aulaAoVivoId: {
+                in: idsAulas,
+              },
+
+              arquivadoEm: null,
+            },
+
+            select: {
+              id: true,
+              aulaAoVivoId: true,
+            },
+          })
+
+        : [];
+
+    const eventosPorAula =
+      new Map(
+        eventosVinculados
+          .filter(
+            evento =>
+              Boolean(evento.aulaAoVivoId)
+          )
+          .map(evento => [
+            evento.aulaAoVivoId!,
+            evento.id,
+          ])
+      );
+
     const items =
       aulas
         .map((aula) => {
@@ -2584,6 +4472,10 @@ export async function listarReplaysPublicosPorContexto(
           return {
             id:
               aula.id,
+
+            eventoId:
+              eventosPorAula.get(aula.id) ??
+              null,
 
             titulo:
               aula.titulo,
@@ -2686,7 +4578,12 @@ export async function listarMinhasAulasAoVivo(req: AuthRequest, res: Response) {
       );
 
     const aulas = await prisma.aulaAoVivo.findMany({
-      where: contextoWhere,
+      where: {
+        AND: [
+          contextoWhere,
+          { arquivadoEm: null },
+        ],
+      },
       orderBy: [
         {
           status: "asc",
@@ -2743,8 +4640,54 @@ export async function listarMinhasAulasAoVivo(req: AuthRequest, res: Response) {
       },
     });
 
+    const eventosVinculados =
+      await prisma.evento.findMany({
+        where: {
+          arquivadoEm: null,
+
+          aulaAoVivoId: {
+            in: aulas.map(aula => aula.id),
+          },
+        },
+
+        select: {
+          id: true,
+          aulaAoVivoId: true,
+          vagas: true,
+        },
+      });
+
+    const eventoPorAula = new Map(
+      eventosVinculados
+        .filter(evento =>
+          Boolean(evento.aulaAoVivoId)
+        )
+        .map(evento => [
+          evento.aulaAoVivoId!,
+          evento,
+        ])
+    );
+
     return res.json({
-      items: aulas,
+      items: aulas.map(aula => {
+        const evento =
+          eventoPorAula.get(aula.id);
+
+        return {
+          ...sanitizeAulaForResponse(
+            aula,
+            false,
+          ),
+
+          eventoId:
+            evento?.id ?? null,
+
+          vagas:
+            evento
+              ? evento.vagas
+              : aula.vagas,
+        };
+      }),
     });
   } catch (error) {
     console.error("Erro em listarMinhasAulasAoVivo:", error);
@@ -2811,7 +4754,6 @@ export async function criarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
       inscricaoFim,
       chatAtivo,
       gravacaoAtiva,
-      replayDisponivel,
       convidados,
       precoAcesso,
       acessoPago,
@@ -2872,6 +4814,7 @@ export async function criarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
     const aulaDuplicada = await prisma.aulaAoVivo.findFirst({
       where: {
         ...contextoWhere,
+        arquivadoEm: null,
         titulo: {
           equals: tituloTrim,
           mode: "insensitive",
@@ -2901,7 +4844,101 @@ export async function criarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
       });
     }
 
-    const created = await prisma.$transaction(async (tx) => {
+    const vagas =
+      normalizarVagasLive(req.body?.vagas);
+
+    const linkInscricao =
+      normalizarLinkInscricaoLive(
+        req.body?.linkInscricao
+      );
+
+    const precoFinal =
+      precoAcesso == null || precoAcesso === ""
+        ? null
+        : Number(precoAcesso);
+
+    if (
+      precoFinal !== null &&
+      (
+        !Number.isFinite(precoFinal) ||
+        precoFinal < 0 ||
+        precoFinal > 99999999.99
+      )
+    ) {
+      throw new LiveInscricaoError(
+        "PRECO_INVALIDO",
+        "Informe um valor de acesso válido."
+      );
+    }
+
+    const acessoPagoFinal =
+      acessoPago === true ||
+      acessoPago === "true" ||
+      Number(precoFinal ?? 0) > 0;
+
+    if (
+      acessoPagoFinal &&
+      Number(precoFinal ?? 0) <= 0
+    ) {
+      throw new LiveInscricaoError(
+        "PRECO_INVALIDO",
+        "Uma live paga precisa possuir um valor positivo."
+      );
+    }
+
+    validarLinkLivePaga(
+      linkInscricao,
+      acessoPagoFinal,
+      precoFinal
+    );
+
+    const convidadosValidados =
+      normalizarConvidadosEvento(convidados) ?? [];
+
+    const created =
+      await executarTransacaoAutorizacao(async (tx) => {
+        const {
+          erro: erroContextoAtual,
+          contexto: contextoAtual,
+        } = await getContextoCriacaoAula(
+          userId,
+          tx,
+        );
+
+        if (
+          erroContextoAtual ||
+          !contextoAtual ||
+          contextoAtual.key !== contexto.key ||
+          contextoAtual.profileId !== contexto.profileId ||
+          contextoAtual.legacyOrganizationId !==
+            contexto.legacyOrganizationId ||
+          contextoAtual.organizationRole !==
+            contexto.organizationRole
+        ) {
+          throw new Error(
+            "LIVE_AUTORIZACAO_ALTERADA"
+          );
+        }
+
+      await exigirCreatorParaConteudoPagoTx(
+        tx,
+        contextoAtual.kind === "ORGANIZATION"
+          ? {
+              kind: "ORGANIZATION",
+              organizacaoId:
+                contextoData.contextoOrganizacaoId ?? null,
+            }
+          : {
+              kind: "PERSONAL",
+              usuarioId: userId,
+            },
+        Number(precoFinal ?? 0),
+      );
+
+      await validarUsuariosConvidados(
+        tx,
+        convidadosValidados
+      );
       const aula = await tx.aulaAoVivo.create({
         data: {
           titulo: tituloTrim,
@@ -2913,36 +4950,31 @@ export async function criarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
           status: "AGENDADA",
           chatAtivo: chatAtivo !== false,
           gravacaoAtiva: gravacaoAtiva !== false,
-          replayDisponivel: replayDisponivel === true,
+          replayDisponivel: false,
           criadorUsuarioId: userId,
           ...contextoData,
-          precoAcesso:
-            precoAcesso !== undefined && precoAcesso !== null && precoAcesso !== ""
-              ? Number(precoAcesso)
-              : null,
+          precoAcesso: precoFinal,
+          acessoPago: acessoPagoFinal,
 
-          acessoPago:
-            acessoPago === true ||
-            acessoPago === "true" ||
-            Number(precoAcesso || 0) > 0,
+          vagas,
+          linkInscricao,
 
-          convidadoUsuarioId: convidados?.[0]?.usuarioId || null,
-          convidadoNome: convidados?.[0]?.nome || null,
-          convidadoDescricao: convidados?.[0]?.descricao || null,
+          convidadoUsuarioId:
+            convidadosValidados[0]?.usuarioId ?? null,
+
+          convidadoNome:
+            convidadosValidados[0]?.nome ?? null,
+
+          convidadoDescricao:
+            convidadosValidados[0]?.descricao ?? null,
         },
       });
 
-      const convidadosNormalizados = Array.isArray(convidados)
-        ? convidados
-            .map((c: any, index: number) => ({
-              aulaAoVivoId: aula.id,
-              usuarioId: c.usuarioId ? String(c.usuarioId) : null,
-              nome: c.nome ? String(c.nome).trim() : null,
-              descricao: c.descricao ? String(c.descricao).trim() : null,
-              ordem: index + 1,
-            }))
-            .filter((c: any) => c.usuarioId || c.nome)
-        : [];
+      const convidadosNormalizados =
+        convidadosValidados.map(c => ({
+          ...c,
+          aulaAoVivoId: aula.id,
+        }));
 
       if (convidadosNormalizados.length) {
         await tx.aulaAoVivoConvidado.createMany({
@@ -2953,8 +4985,52 @@ export async function criarAulaAoVivoAvulsa(req: AuthRequest, res: Response) {
       return aula;
     });
 
-    return res.status(201).json({ item: created });
+    res.setHeader(
+      "Cache-Control",
+      "private, no-store"
+    );
+
+    return res.status(201).json({
+      item: sanitizeAulaForResponse(
+        created,
+        true
+      ),
+    });
   } catch (error: any) {
+    if (error instanceof CreatorMonetizacaoError) {
+      return res.status(error.statusCode).json({
+        code: error.code,
+        message: error.message,
+        error: error.message,
+      });
+    }
+
+    if (
+      tratarErroAutorizacaoLive(
+        error,
+        res,
+      )
+    ) {
+      return;
+    }
+
+    if (error instanceof LiveInscricaoError) {
+      return res.status(error.status).json({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CONVIDADOS_INVALIDOS"
+    ) {
+      return res.status(400).json({
+        code: "CONVIDADOS_INVALIDOS",
+        message:
+          "Verifique os convidados informados.",
+      });
+    }
     console.error("Erro em criarAulaAoVivoAvulsa:", error);
     return res.status(500).json({
       message: error?.message || "Erro ao criar aula ao vivo.",
@@ -3019,9 +5095,544 @@ type SincronizarReplayInternoResultado = {
   };
 };
 
+async function sincronizarReplayPartesInterno(
+  aulaId: string,
+): Promise<SincronizarReplayInternoResultado> {
+  const aula =
+    await prisma.aulaAoVivo.findUnique({
+      where: {
+        id: aulaId,
+      },
+
+      include: {
+        provisionamentosIvs: {
+          select: {
+            id: true,
+            status: true,
+            ivsChannelArn: true,
+            recordingConfigurationArn: true,
+            configuradoEm: true,
+            revogadoEm: true,
+          },
+        },
+      },
+    });
+
+  if (!aula) {
+    return {
+      httpStatus: 404,
+      processing: false,
+      replayDisponivel: false,
+
+      code:
+        "AULA_NAO_ENCONTRADA",
+
+      message:
+        "Aula não encontrada.",
+    };
+  }
+
+  if (
+    aula.status !== "FINALIZADA" ||
+
+    !aula.finalizouEm ||
+
+    !aula.gravacaoAtiva ||
+
+    !aula.ivsChannelArn ||
+
+    !aula.ivsRecordingConfigurationArn
+  ) {
+    return {
+      httpStatus: 409,
+      processing: false,
+      replayDisponivel: false,
+
+      code:
+        "REPLAY_NAO_CONFIGURADO",
+
+      message:
+        "A aula não possui uma gravação finalizada.",
+    };
+  }
+
+  if (
+    Date.now() >=
+      aula.finalizouEm.getTime() +
+      7 * 24 * 60 * 60 * 1000
+  ) {
+    return {
+      httpStatus: 410,
+      processing: false,
+      replayDisponivel: false,
+
+      code:
+        "REPLAY_EXPIRADO",
+
+      message:
+        "O prazo de disponibilidade do replay terminou.",
+    };
+  }
+
+  const bucket =
+    String(
+      process.env.AWS_S3_BUCKET ?? ""
+    ).trim();
+
+  const bucketGravacoes =
+    String(
+      process.env.IVS_RECORDING_S3_BUCKET ||
+      bucket
+    ).trim();
+
+  if (
+    !bucket ||
+    bucket !== bucketGravacoes
+  ) {
+    throw new Error(
+      "REPLAY_BUCKET_INCONSISTENTE"
+    );
+  }
+
+  await exigirOperacaoIvsRealPermitida();
+
+  const provisionamentoInconsistente =
+    aula.provisionamentosIvs.some(
+      item =>
+        item.ivsChannelArn !== null &&
+        item.configuradoEm !== null &&
+        item.recordingConfigurationArn === null
+    );
+
+  if (provisionamentoInconsistente) {
+    return {
+      httpStatus: 202,
+      processing: true,
+      replayDisponivel: false,
+      code:
+        "REPLAY_PROVISIONAMENTO_INCONSISTENTE",
+      message:
+        "As configurações das gravações anteriores precisam ser verificadas.",
+    };
+  }
+
+  const historicoGravado =
+    aula.provisionamentosIvs.filter(
+      item =>
+        item.ivsChannelArn !== null
+    );
+
+  const aindaPossuiTransmissao =
+    aula.provisionamentosIvs.some(
+      item =>
+        item.status !== "REVOGADO"
+    );
+
+  if (aindaPossuiTransmissao) {
+    return {
+      httpStatus: 202,
+      processing: true,
+      replayDisponivel: false,
+
+      code:
+        "REPLAY_AGUARDANDO_ENCERRAMENTO",
+
+      message:
+        "Aguardando o encerramento das transmissões.",
+    };
+  }
+
+  const canais: CanalReplay[] =
+    historicoGravado.map(
+      item => ({
+        channelArn:
+          item.ivsChannelArn!,
+
+        provisionamentoId:
+          item.id,
+      })
+    );
+
+  if (
+    !canais.some(
+      item =>
+        item.channelArn ===
+          aula.ivsChannelArn
+    )
+  ) {
+    canais.push({
+      channelArn:
+        aula.ivsChannelArn,
+
+      provisionamentoId:
+        null,
+    });
+  }
+
+  const configuracoes =
+    new Set<string>([
+      aula.ivsRecordingConfigurationArn,
+
+      ...historicoGravado
+        .map(
+          item =>
+            item.recordingConfigurationArn
+        )
+        .filter(
+          (arn): arn is string =>
+            Boolean(arn)
+        ),
+    ]);
+
+  const ivs =
+    getIvsClient();
+
+  for (const arn of configuracoes) {
+    const resposta =
+      await ivs.send(
+        new GetRecordingConfigurationCommand({
+          arn,
+        })
+      );
+
+    const destino =
+      resposta.recordingConfiguration
+        ?.destinationConfiguration
+        ?.s3
+        ?.bucketName;
+
+    if (destino !== bucket) {
+      throw new Error(
+        "REPLAY_DESTINO_INCONSISTENTE"
+      );
+    }
+  }
+
+  const historicosPorCanal =
+    new Map<
+      string,
+      Awaited<
+        ReturnType<
+          typeof listarHistoricoTransmissoesIvs
+        >
+      >
+    >();
+
+  for (const canal of canais) {
+    const historico =
+      await listarHistoricoTransmissoesIvs(
+        canal.channelArn
+      );
+
+    historicosPorCanal.set(
+      canal.channelArn,
+      historico,
+    );
+
+    if (
+      historico.some(
+        sessao =>
+          sessao.finalizouEm === null
+      )
+    ) {
+      return {
+        httpStatus: 202,
+
+        processing: true,
+
+        replayDisponivel: false,
+
+        code:
+          "REPLAY_TRANSMISSAO_AINDA_ATIVA",
+
+        message:
+          "Aguardando o encerramento das transmissões.",
+      };
+    }
+  }
+
+  for (const canal of canais) {
+    canal.semEntregaConfirmada = false;
+
+    // Nunca ignorar canais legados
+    // utilizando essa classificação.
+    if (canal.provisionamentoId === null) {
+      continue;
+    }
+
+    const provisionamento =
+      historicoGravado.find(
+        item =>
+          item.id ===
+          canal.provisionamentoId
+      );
+
+    const historico =
+      historicosPorCanal.get(
+        canal.channelArn
+      );
+
+    if (
+      !provisionamento ||
+      !historico
+    ) {
+      continue;
+    }
+
+    canal.semEntregaConfirmada =
+      process.env.ENABLE_REPLAY_IGNORAR_CANAL_NAO_ENTREGUE ===
+        "true" &&
+
+      provisionamentoSemEntregaConfirmada({
+        status:
+          provisionamento.status,
+
+        configuradoEm:
+          provisionamento.configuradoEm,
+
+        revogadoEm:
+          provisionamento.revogadoEm,
+
+        historico,
+      });
+  }
+
+  const descoberta =
+    await descobrirGravacoesReplay({
+      bucket,
+      canais,
+      accountId:
+        String(
+          process.env.AWS_ACCOUNT_ID ?? ""
+        ).trim(),
+      region:
+        getAwsRegion(),
+
+    }, criarGatewayDescobertaReplayReal());
+
+  if (!descoberta.completo) {
+    return {
+      httpStatus: 202,
+      processing: true,
+      replayDisponivel: false,
+
+      code:
+        "REPLAY_PARTES_PROCESSANDO",
+
+      message:
+        "As gravações ainda estão sendo preparadas.",
+    };
+  }
+
+  for (const canal of canais) {
+    if (
+      descoberta.canaisSemGravacaoConfirmados
+        .includes(canal.channelArn)
+    ) {
+      continue;
+    }
+
+    const historico =
+      historicosPorCanal.get(
+        canal.channelArn
+      );
+
+    if (!historico) {
+      throw new Error(
+        "REPLAY_HISTORICO_INDISPONIVEL"
+      );
+    }
+
+    const provisionamento =
+      historicoGravado.find(
+        item =>
+          item.id ===
+            canal.provisionamentoId
+      );
+
+    const gravacoesDoCanal =
+      descoberta.partes.filter(
+        parte =>
+          parte.channelArn ===
+            canal.channelArn
+      );
+
+    if (
+      canal.provisionamentoId !== null &&
+      (
+        !provisionamento ||
+        provisionamento.status !== "REVOGADO" ||
+        !provisionamento.revogadoEm
+      )
+    ) {
+      return {
+        httpStatus: 202,
+        processing: true,
+        replayDisponivel: false,
+
+        code:
+          "REPLAY_REVOGACAO_PENDENTE",
+
+        message:
+          "Aguardando a confirmação do encerramento da transmissão.",
+      };
+    }
+
+    const situacao =
+      classificarHistoricoReplay({
+        revogadoEm:
+          canal.provisionamentoId !== null
+            ? provisionamento?.revogadoEm ?? null
+            : aula.finalizouEm,
+
+        historico,
+
+        gravacoesConcluidas:
+          gravacoesDoCanal.length,
+      });
+
+    const coberturaCompleta =
+      verificarCoberturaTemporalReplay({
+        historico,
+
+        gravacoes:
+          gravacoesDoCanal.map(
+            parte => ({
+              iniciouEm:
+                parte.iniciouEm,
+
+              finalizouEm:
+                parte.finalizouEm,
+            })
+          ),
+      });
+
+    if (!coberturaCompleta) {
+      console.warn(
+        "[REPLAY] Divergência entre histórico e gravações.",
+        {
+          aulaId: aula.id,
+
+          totalSessoes:
+            historico.length,
+
+          totalGravacoes:
+            gravacoesDoCanal.length,
+        }
+      );
+
+      if (
+        process.env.ENABLE_REPLAY_COBERTURA_ESTRITA ===
+          "true" ||
+
+        canais.length > 1
+      ) {
+        return {
+          httpStatus: 202,
+
+          processing: true,
+
+          replayDisponivel: false,
+
+          code:
+            "REPLAY_COBERTURA_PENDENTE",
+
+          message:
+            "Aguardando a confirmação de todas as gravações.",
+        };
+      }
+    }
+
+    if (
+      situacao !==
+        "GRAVACAO_IDENTIFICADA"
+    ) {
+      return {
+        httpStatus: 202,
+
+        processing: true,
+
+        replayDisponivel: false,
+
+        code:
+          "REPLAY_HISTORICO_PENDENTE",
+
+        message:
+          "Aguardando a confirmação das gravações.",
+      };
+    }
+  }
+
+  const resultado =
+    await persistirPartesReplay({
+      aulaId: aula.id,
+
+      bucket,
+
+      channelArnEsperado:
+        aula.ivsChannelArn,
+
+      finalizouEmEsperado:
+        aula.finalizouEm,
+
+      gravacoes:
+        descoberta.partes,
+    });
+
+  return {
+    httpStatus: 200,
+
+    processing: false,
+
+    replayDisponivel: true,
+
+    message:
+      `Replay sincronizado com ${resultado.totalPartes} parte(s).`,
+
+    item:
+      sanitizeAulaForResponse(
+        resultado.aula,
+        true,
+      ),
+  };
+}
+
 export async function sincronizarReplayInterno(
   aulaId: string
 ): Promise<SincronizarReplayInternoResultado> {
+  if (
+    process.env.ENABLE_REPLAY_PRIVADO === "true"
+  ) {
+    return sincronizarReplayPartesInterno(
+      aulaId,
+    );
+  }
+
+  if (
+    process.env.ENABLE_REPLAY_PREPARACAO_PARTES === "true"
+  ) {
+    const aulaExistente =
+      await prisma.aulaAoVivo.findUnique({
+        where: {
+          id: aulaId,
+        },
+
+        select: {
+          replayDisponivel: true,
+          videoGravadoUrl: true,
+        },
+      });
+
+    if (
+      aulaExistente?.replayDisponivel === true &&
+      aulaExistente.videoGravadoUrl
+    ) {
+      return sincronizarReplayPartesInterno(
+        aulaId,
+      );
+    }
+  }
+
   const id = String(
     aulaId || ""
   ).trim();
@@ -3134,8 +5745,11 @@ export async function sincronizarReplayInterno(
   }
 
   const bucket =
-    process.env.AWS_S3_BUCKET ||
-    process.env.IVS_RECORDING_S3_BUCKET;
+    String(
+      process.env.IVS_RECORDING_S3_BUCKET ||
+      process.env.AWS_S3_BUCKET ||
+      ""
+    ).trim();
 
   if (!bucket) {
     return {
@@ -3145,6 +5759,65 @@ export async function sincronizarReplayInterno(
       code: "BUCKET_S3_NAO_CONFIGURADO",
       message:
         "Bucket S3 não configurado. Configure AWS_S3_BUCKET ou IVS_RECORDING_S3_BUCKET.",
+    };
+  }
+
+  const bucketPrincipal =
+    String(
+      process.env.AWS_S3_BUCKET ?? ""
+    ).trim();
+
+  if (
+    !bucketPrincipal ||
+    bucket !== bucketPrincipal
+  ) {
+    return {
+      httpStatus: 503,
+
+      processing: false,
+
+      replayDisponivel: false,
+
+      code:
+        "IVS_BUCKET_GRAVACAO_INCONSISTENTE",
+
+      message:
+        "O bucket de gravações deve corresponder ao bucket de conteúdo configurado.",
+    };
+  }
+
+  await exigirOperacaoIvsRealPermitida();
+
+  const clienteIvsGravacao =
+    getIvsClient();
+
+  const configuracaoGravacao =
+    await clienteIvsGravacao.send(
+      new GetRecordingConfigurationCommand({
+        arn: aula.ivsRecordingConfigurationArn,
+      }),
+    );
+
+  const bucketConfigurado =
+    configuracaoGravacao
+      .recordingConfiguration
+      ?.destinationConfiguration
+      ?.s3
+      ?.bucketName;
+
+  if (bucketConfigurado !== bucket) {
+    return {
+      httpStatus: 503,
+
+      processing: false,
+
+      replayDisponivel: false,
+
+      code:
+        "IVS_DESTINO_GRAVACAO_INCONSISTENTE",
+
+      message:
+        "A configuração de gravação do IVS não corresponde ao bucket configurado.",
     };
   }
 
@@ -3164,45 +5837,58 @@ export async function sincronizarReplayInterno(
     };
   }
 
-  const prefixBase =
+  const arnCanal =
     String(
-      aula.ivsRecordingS3Prefix ||
-        ""
-    )
-      .trim()
-      .replace(/\/+$/, "");
-
-  const accountIdArn =
-    String(
-      aula.ivsChannelArn || ""
-    ).split(":")[4] || "";
-
-  const accountId =
-    String(
-      process.env.AWS_ACCOUNT_ID ||
-        accountIdArn ||
-        ""
+      aula.ivsChannelArn ?? ""
     ).trim();
 
-  if (
-    !prefixBase &&
-    !accountId
-  ) {
+  const resultadoArn =
+    /^arn:aws:ivs:([a-z0-9-]+):(\d{12}):channel\/([a-zA-Z0-9-]+)$/
+      .exec(arnCanal);
+
+  if (!resultadoArn) {
     return {
-      httpStatus: 500,
+      httpStatus: 409,
       processing: false,
       replayDisponivel: false,
       code:
-        "AWS_ACCOUNT_ID_NAO_IDENTIFICADO",
+        "IVS_CHANNEL_ARN_INVALIDO",
       message:
-        "Não foi possível identificar a conta AWS usada pela gravação.",
+        "Não foi possível identificar o canal da gravação.",
+    };
+  }
+
+  const [
+    ,
+    regiaoArn,
+    accountId,
+    channelIdArn,
+  ] = resultadoArn;
+
+  const contaConfigurada =
+    String(
+      process.env.AWS_ACCOUNT_ID ?? ""
+    ).trim();
+
+  if (
+    regiaoArn !== getAwsRegion() ||
+    !contaConfigurada ||
+    accountId !== contaConfigurada ||
+    channelIdArn !== channelId
+  ) {
+    return {
+      httpStatus: 409,
+      processing: false,
+      replayDisponivel: false,
+      code:
+        "IVS_CANAL_PROPRIEDADE_INCONSISTENTE",
+      message:
+        "O canal da gravação não pertence à configuração esperada.",
     };
   }
 
   const prefix =
-    prefixBase
-      ? `${prefixBase}/${channelId}/`
-      : `ivs/v1/${accountId}/${channelId}/`;
+    `ivs/v1/${accountId}/${channelIdArn}/`;
 
   console.log(
     "[REPLAY] Procurando gravação:",
@@ -3219,14 +5905,51 @@ export async function sincronizarReplayInterno(
       prefix
     );
 
+  const chavesDisponiveis =
+    new Set(
+      objetos
+        .map(objeto => objeto.Key)
+        .filter(
+          (key): key is string =>
+            typeof key === "string"
+        )
+    );
+
   const masters =
     objetos
-      .filter(
-        (objeto) =>
-          objeto.Key?.endsWith(
+      .filter((objeto) => {
+        const key = objeto.Key;
+
+        if (
+          !key ||
+
+          !key.startsWith(prefix) ||
+
+          !key.endsWith(
             "/media/hls/master.m3u8"
           )
-      )
+        ) {
+          return false;
+        }
+
+        const prefixoGravacao =
+          key.replace(
+            /\/media\/hls\/master\.m3u8$/,
+            ""
+          );
+
+        const concluiu =
+          chavesDisponiveis.has(
+            `${prefixoGravacao}/events/recording-ended.json`
+          );
+
+        const falhou =
+          chavesDisponiveis.has(
+            `${prefixoGravacao}/events/recording-failed.json`
+          );
+
+        return concluiu && !falhou;
+      })
       .sort(
         (a, b) => {
           const timeA =
@@ -3240,6 +5963,22 @@ export async function sincronizarReplayInterno(
           return timeB - timeA;
         }
       );
+
+  if (masters.length > 1) {
+    return {
+      httpStatus: 202,
+
+      processing: true,
+
+      replayDisponivel: false,
+
+      code:
+        "REPLAY_MULTIPLAS_GRAVACOES_PENDENTE",
+
+      message:
+        "A live possui múltiplas gravações que precisam ser organizadas.",
+    };
+  }
 
   const master = masters[0];
 
@@ -3429,6 +6168,21 @@ export async function sincronizarReplayAulaAoVivo(
       httpStatus,
       ...payload
     } = resultado;
+
+    if (payload.item) {
+      payload.item =
+        sanitizeAulaForResponse(
+          payload.item,
+          true,
+        );
+    }
+
+    if (
+      process.env.ENABLE_REPLAY_PRIVADO ===
+        "true"
+    ) {
+      delete payload.replay;
+    }
 
     return res
       .status(httpStatus)

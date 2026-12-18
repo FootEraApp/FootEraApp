@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import { authenticateToken } from "../middlewares/auth.js";
 import { requireAdmin } from "../middlewares/guards.js";
@@ -17,6 +16,10 @@ import {
   executarEstornoOperacionalHttp,
   conciliarEstornoOperacionalHttp,
 } from "../services/billingEstornoOperacionalService.js";
+import {
+  listarCancelamentosRecursoAdmin,
+  listarCancelamentosInscricaoAdmin,
+} from "../controllers/adminBillingPendenciasController.js";
 
 const router = Router();
 
@@ -58,6 +61,24 @@ router.get(
         operadorFinanceiroId(req)
       );
 
+      const cancelamento = await prisma.billingCancelamentoRecurso.findUnique({
+        where: { pagamentoId }, select: { id: true },
+      });
+      const individual = await prisma.billingCancelamentoInscricao.findFirst({
+        where:{pagamentoId,OR:[{status:{notIn:["CONCLUIDO","RECUSADO"]}},{tentativa:{isNot:null}}]},
+        select:{id:true},
+      });
+      if (cancelamento || individual) {
+        const previa = await consultarPreviaEstornoOperacional(pagamentoId, operadorFinanceiroId(req));
+        await auditFinanceiroObrigatorio(req, {
+          acao: "BILLING_ESTORNO_CONSULTA_ADMIN",
+          entidadeId: pagamentoId,
+          descricao: "Consulta administrativa do estado do cancelamento.",
+          meta: { tipoFluxoFinanceiro: previa.tipoFluxoFinanceiro },
+        });
+        return res.json({ ok: true, ...previa, podeExecutarNovoEstorno: false, operacaoExecutada: false });
+      }
+
       const compensacao =
         await prisma.billingCompensacaoEvento.findUnique({
           where: { pagamentoId },
@@ -78,6 +99,8 @@ router.get(
               select: {
                 status: true,
                 motivo: true,
+                eventoId: true,
+                aulaAoVivoId: true,
                 resolvidoEm: true,
               },
             },
@@ -201,6 +224,8 @@ function statusErroOperacional(
     case "BILLING_CONFIRMACAO_EXPLICITA_INVALIDA":
       return 400;
 
+    case "BILLING_CANCELAMENTO_PAGAMENTO_AUSENTE":
+    case "BILLING_OPERACIONAL_FLUXO_AUSENTE":
     case "BILLING_OPERACIONAL_PAGAMENTO_AUSENTE":
       return 404;
 
@@ -212,6 +237,21 @@ function statusErroOperacional(
     case "BILLING_AUTORIZACAO_FINANCEIRA_AUSENTE":
     case "BILLING_AUTORIZACAO_FINANCEIRA_NAO_APROVADA":
     case "BILLING_AUTORIZACAO_DADOS_FINANCEIROS_DIVERGENTES":
+      return 403;
+
+    case "BILLING_ESTORNO_FLUXOS_CONFLITANTES":
+    case "BILLING_CANCELAMENTO_NAO_ELEGIVEL":
+    case "BILLING_CANCELAMENTO_AUTORIZACAO_EXPIRADA":
+    case "BILLING_CANCELAMENTO_TENTATIVA_INVALIDA":
+    case "BILLING_CANCELAMENTO_ESTORNO_ANTERIOR_REQUER_ANALISE":
+      return 409;
+
+    case "BILLING_CANCELAMENTO_INDIVIDUAL_TENTATIVA_EXISTENTE":
+    case "BILLING_CANCELAMENTO_INDIVIDUAL_CONCORRENTE":
+      return 409;
+
+    case "BILLING_CANCELAMENTO_INDIVIDUAL_AUTORIZACAO_INVALIDA":
+    case "BILLING_CANCELAMENTO_AUTORIZACAO_INVALIDA":
       return 403;
 
     case "BILLING_EXECUCAO_OPERACIONAL_DESABILITADA":
@@ -611,6 +651,20 @@ router.post(
         });
     }
   }
+);
+
+router.get(
+  "/billing/cancelamentos-recursos",
+  authenticateToken,
+  requireAdmin,
+  listarCancelamentosRecursoAdmin,
+);
+
+router.get(
+  "/billing/cancelamentos-inscricao",
+  authenticateToken,
+  requireAdmin,
+  listarCancelamentosInscricaoAdmin,
 );
 
 export default router;

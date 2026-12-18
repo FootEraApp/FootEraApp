@@ -1,5 +1,5 @@
 import { toast as notify } from "@/lib/toast";
-import React, { useEffect, useState, useMemo, useContext } from "react";
+import React, { useEffect, useState, useMemo, useContext, useRef } from "react";
 import { API, APP } from "../config.js";
 import ValidacaoVideo from "./validacaovideo.js";
 import { FLAGS } from "../config.js";
@@ -131,10 +131,106 @@ type StatusPendenciaFinanceira =
   | "ESTORNO_CONFIRMADO"
   | "RESOLVIDA_MANUALMENTE";
 
+const STATUS_INDIVIDUAIS = [
+  ["SOLICITADO", "Solicitado"],
+  ["EM_ANALISE", "Em análise"],
+  ["AGUARDANDO_CONCILIACAO", "Aguardando conciliação"],
+  ["AGUARDANDO_ESTORNO", "Aguardando estorno"],
+  ["CONCLUIDO", "Concluído"],
+  ["RECUSADO", "Recusado"],
+  ["REVISAO_MANUAL", "Revisão manual"],
+] as const;
+
+const STATUS_PENDENCIAS = [
+  ["PENDENTE_ANALISE", "Pendente de análise"],
+  ["EM_ANALISE", "Em análise"],
+  ["AGUARDANDO_ESTORNO", "Aguardando estorno"],
+  ["ESTORNO_CONFIRMADO", "Estorno confirmado"],
+  ["RESOLVIDA_MANUALMENTE", "Resolvida manualmente"],
+] as const;
+
+function tipoFinanceiroAdmin(plano: string) {
+  const tipo = plano.split(":")[0];
+  if (tipo === "AULA_AO_VIVO") return "Live";
+  if (tipo === "EVENTO") return "Evento";
+  return tipo.replaceAll("_", " ");
+}
+
+function badgeFinanceiroAdmin(status: string) {
+  if (["CONCLUIDO", "ESTORNO_CONFIRMADO", "RESOLVIDA_MANUALMENTE"].includes(status))
+    return "bg-green-100 text-green-900";
+  if (status === "RECUSADO") return "bg-red-100 text-red-800";
+  if (status === "REVISAO_MANUAL") return "bg-orange-100 text-orange-900";
+  if (status === "EM_ANALISE") return "bg-blue-100 text-blue-900";
+  return "bg-yellow-100 text-yellow-900";
+}
+
+function mensagemFinanceiraAdmin(mensagem: string): string {
+  const codigo = mensagem.replace(/^Permissão financeira negada:\s*/, "");
+  const textos: Record<string, string> = {
+    BILLING_OPERADOR_FINANCEIRO_NAO_AUTORIZADO: "Sua conta não possui a função financeira necessária para esta ação.",
+    BILLING_OPERADOR_ADMIN_INATIVO: "A conta administrativa não está ativa para operações financeiras.",
+    BILLING_COMPENSACAO_NAO_ELEGIVEL_APROVACAO: "O pagamento não está elegível para uma nova aprovação. Consulte o estado financeiro antes de prosseguir.",
+    BILLING_AUTORIZACAO_NAO_REVOGAVEL: "Não existe uma autorização pendente ou aprovada que possa ser revogada.",
+    BILLING_AUTORIZACAO_NAO_APROVAVEL: "A autorização não está disponível para aprovação por esta conta.",
+    BILLING_AUTORIZACAO_FINANCEIRA_AUSENTE: "Não existe autorização financeira disponível para esta operação.",
+    BILLING_AUTORIZACAO_FINANCEIRA_NAO_APROVADA: "A autorização financeira ainda não está aprovada.",
+    BILLING_CANCELAMENTO_BANCO_REAL_INVALIDO: "A pré-validação de execução real não permite este banco. Em QA, este bloqueio é esperado.",
+    BILLING_AUTORIZACAO_JA_EXISTENTE: "Já existe uma autorização para este pagamento. Consulte o estado registrado.",
+    PAGAMENTO_ID_INVALIDO: "O identificador deste pagamento não é aceito pela rota financeira. O registro precisa de revisão.",
+    BILLING_PAGAMENTO_ID_INVALIDO: "O identificador deste pagamento não é aceito pela rota financeira. O registro precisa de revisão.",
+    BILLING_OPERACIONAL_PAGAMENTO_ID_INVALIDO: "O identificador deste pagamento não é aceito pela rota financeira. O registro precisa de revisão.",
+    CONSULTA_FINANCEIRA_INDISPONIVEL: "A consulta financeira está indisponível. Tente consultar novamente, sem repetir operações de estorno.",
+  };
+  const texto = textos[codigo];
+  return texto ? `${texto} (${codigo})` : codigo;
+}
+
+function idFinanceiroValido(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+function valorFinanceiroAdmin(valor: string | null, moeda: string) {
+  if (valor === null) return "Não confirmado";
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda }).format(Number(valor));
+}
+
+interface CancelamentoIndividualAdmin {
+  id: string;
+  pagamentoId: string;
+  eventoId: string | null;
+  aulaAoVivoId: string | null;
+  eventoTitulo?: string | null;
+  aulaAoVivoTitulo?: string | null;
+  plano: string;
+  status: string;
+  motivo: string | null;
+  observacao: string | null;
+  valorSolicitado: string | null;
+  valorReembolsado: string | null;
+  moeda: string;
+  solicitadoEm: string;
+  estornoConfirmadoEm: string | null;
+  usuario: { nome: string };
+  pagamento: { status: string; valor: string; moeda: string };
+  tentativa: {
+    id: string;
+    status: string;
+    ambiente: string;
+    estornoProviderRef: string | null;
+    evidenciaConfirmadaEm: string | null;
+    confirmadoEm: string | null;
+    observacao: string | null;
+  } | null;
+}
+
 interface PendenciaFinanceiraAdmin {
   id: string;
   pagamentoId: string;
-  eventoId: string;
+  eventoId: string | null;
+  aulaAoVivoId: string | null;
+  eventoTitulo?: string | null;
+  aulaAoVivoTitulo?: string | null;
   motivo: string;
   status: StatusPendenciaFinanceira;
   providerRef: string;
@@ -671,6 +767,22 @@ export default function AdminDashboard() {
       "dashboard"
     );
 
+  const [cancelamentosIndividuais, setCancelamentosIndividuais] =
+    useState<CancelamentoIndividualAdmin[]>([]);
+  const [individuaisLoading, setIndividuaisLoading] = useState(false);
+  const [individuaisErro, setIndividuaisErro] = useState("");
+  const [individuaisPagina, setIndividuaisPagina] = useState(1);
+  const [individuaisTotalPaginas, setIndividuaisTotalPaginas] = useState(0);
+  const [individuaisTotal, setIndividuaisTotal] = useState(0);
+  const [individuaisStatus, setIndividuaisStatus] = useState("");
+  const [individuaisTipo, setIndividuaisTipo] = useState("");
+  const [individuaisBusca, setIndividuaisBusca] = useState("");
+  const [individuaisBuscaAplicada, setIndividuaisBuscaAplicada] = useState("");
+  const individuaisConsulta = useRef(0);
+  const pendenciasConsulta = useRef(0);
+  const [pendenciasTipo, setPendenciasTipo] = useState("");
+  const [pendenciasBusca, setPendenciasBusca] = useState("");
+
   const [pendenciasFinanceiras, setPendenciasFinanceiras] =
     useState<PendenciaFinanceiraAdmin[]>([]);
 
@@ -726,6 +838,7 @@ export default function AdminDashboard() {
   };
 
   type PreviaEstornoAdmin = {
+    tipoFluxoFinanceiro?: string | null;
     pagamentoId: string;
     somenteConsulta: boolean;
     preflightAprovado: boolean;
@@ -825,11 +938,54 @@ export default function AdminDashboard() {
 
   type DiagnosticoStatus = "ok" | "erro" | "carregando";
 
+  async function carregarCancelamentosIndividuais(pagina: number) {
+    const consulta = ++individuaisConsulta.current;
+    setIndividuaisLoading(true);
+    setIndividuaisErro("");
+    try {
+      const params = new URLSearchParams({ pagina: String(pagina), limite: "20" });
+      if (individuaisStatus) params.set("status", individuaisStatus);
+      if (individuaisTipo) params.set("tipo", individuaisTipo);
+      if (individuaisBuscaAplicada) params.set("busca", individuaisBuscaAplicada);
+      const resposta = await fetch(
+        `${API.BASE_URL}/api/admin/billing/cancelamentos-inscricao?${params.toString()}`,
+        { method: "GET", headers: authHeaders(), credentials: "same-origin" }
+      );
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok || dados?.ok !== true || !Array.isArray(dados.items)) {
+        throw new Error(resposta.status === 403
+          ? "Permissão financeira específica necessária."
+          : String(dados?.code ?? `HTTP_${resposta.status}`));
+      }
+      if (consulta !== individuaisConsulta.current) return;
+      setCancelamentosIndividuais(dados.items);
+      setIndividuaisPagina(dados.pagina);
+      setIndividuaisTotalPaginas(dados.totalPaginas);
+      setIndividuaisTotal(dados.total);
+    } catch (erro) {
+      if (consulta !== individuaisConsulta.current) return;
+      setCancelamentosIndividuais([]);
+      setIndividuaisTotal(0);
+      setIndividuaisTotalPaginas(0);
+      setIndividuaisErro(erro instanceof Error ? erro.message : "Falha ao consultar cancelamentos.");
+    } finally {
+      if (consulta === individuaisConsulta.current) setIndividuaisLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (aba === "pendencias-financeiras") {
+      void carregarCancelamentosIndividuais(1);
+    }
+    return () => { individuaisConsulta.current++; };
+  }, [aba, individuaisStatus, individuaisTipo, individuaisBuscaAplicada]);
+
   async function carregarPendenciasFinanceiras(
     pagina: number,
     status: string,
     pagamentoId: string
   ) {
+    const consulta = ++pendenciasConsulta.current;
     setPendenciasLoading(true);
     setPendenciasErro("");
 
@@ -843,12 +999,8 @@ export default function AdminDashboard() {
         params.set("status", status);
       }
 
-      if (pagamentoId.trim()) {
-        params.set(
-          "pagamentoId",
-          pagamentoId.trim()
-        );
-      }
+      if (pagamentoId.trim()) params.set("busca", pagamentoId.trim());
+      if (pendenciasTipo) params.set("tipo", pendenciasTipo);
 
       const resposta = await fetch(
         `${API.BASE_URL}/api/admin/billing/pendencias-eventos?${params.toString()}`,
@@ -886,6 +1038,7 @@ export default function AdminDashboard() {
         );
       }
 
+      if (consulta !== pendenciasConsulta.current) return;
       setPendenciasFinanceiras(dados.items);
       setPendenciasPagina(dados.pagina);
       setPendenciasTotal(dados.total);
@@ -893,6 +1046,7 @@ export default function AdminDashboard() {
         dados.totalPaginas
       );
     } catch (erro) {
+      if (consulta !== pendenciasConsulta.current) return;
       setPendenciasFinanceiras([]);
       setPendenciasTotal(0);
       setPendenciasTotalPaginas(0);
@@ -903,7 +1057,7 @@ export default function AdminDashboard() {
           : "Não foi possível consultar as pendências."
       );
     } finally {
-      setPendenciasLoading(false);
+      if (consulta === pendenciasConsulta.current) setPendenciasLoading(false);
     }
   }
 
@@ -1019,6 +1173,11 @@ async function carregarAutorizacaoEstornoAdmin(
   pagamentoId: string
 ): Promise<void> {
   setCarregandoOperacaoEstornoId(pagamentoId);
+    setAutorizacoesEstornoAdmin((anterior) => {
+      const novo = { ...anterior };
+      delete novo[pagamentoId];
+      return novo;
+    });
 
   setErrosOperacaoEstorno((anterior) => ({
     ...anterior,
@@ -1059,6 +1218,11 @@ async function carregarPreviaEstornoAdmin(
   pagamentoId: string
 ): Promise<void> {
   setCarregandoOperacaoEstornoId(pagamentoId);
+    setPreviasEstornoAdmin((anterior) => {
+      const novo = { ...anterior };
+      delete novo[pagamentoId];
+      return novo;
+    });
 
   setErrosOperacaoEstorno((anterior) => ({
     ...anterior,
@@ -1155,7 +1319,7 @@ async function carregarStatusOperacionalEstornoAdmin(
 }
 
 async function executarAcaoAutorizacaoEstornoAdmin(
-  item: PendenciaFinanceiraAdmin,
+  item: Pick<PendenciaFinanceiraAdmin, "pagamentoId" | "valor" | "moeda">,
   acao: "solicitar" | "aprovar" | "revogar"
 ): Promise<void> {
   const pagamentoId = item.pagamentoId;
@@ -2225,6 +2389,7 @@ async function toggleParceiroProfessor(professorId: string, next: boolean) {
     pendenciasPagina,
     pendenciasStatus,
     pendenciasPagamentoId,
+    pendenciasTipo,
   ]);
 
   useEffect(() => {
@@ -6080,13 +6245,160 @@ async function agendarManutencaoPersonalizada() {
 
         {aba === "pendencias-financeiras" && (
             <section className="space-y-4">
+              <section className="space-y-3 rounded-lg border bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xl font-bold text-green-900">Cancelamentos de inscrição</h3>
+                    <p className="text-sm text-gray-600">
+                      Solicitações individuais de eventos e lives pagos. A autorização não executa o estorno.
+                    </p>
+                  </div>
+                  <button type="button" disabled={individuaisLoading}
+                    onClick={() => void carregarCancelamentosIndividuais(individuaisPagina)}
+                    className="rounded bg-green-800 px-3 py-2 text-white disabled:opacity-50">
+                    Atualizar solicitações
+                  </button>
+                </div>
+                <form className="grid gap-2 sm:grid-cols-2" onSubmit={e => {
+                  e.preventDefault();
+                  setIndividuaisBuscaAplicada(individuaisBusca.trim());
+                }}>
+                  <select aria-label="Status do cancelamento" value={individuaisStatus}
+                    onChange={e => setIndividuaisStatus(e.target.value)}
+                    className="min-w-0 rounded border px-3 py-2 text-sm">
+                    <option value="">Todos os status</option>
+                    {STATUS_INDIVIDUAIS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <select aria-label="Tipo do cancelamento" value={individuaisTipo}
+                    onChange={e => setIndividuaisTipo(e.target.value)}
+                    className="min-w-0 rounded border px-3 py-2 text-sm">
+                    <option value="">Todos os tipos</option>
+                    <option value="EVENTO">Evento</option>
+                    <option value="AULA_AO_VIVO">Live</option>
+                  </select>
+                  <input aria-label="Buscar cancelamentos" value={individuaisBusca} maxLength={120}
+                    onChange={e => setIndividuaisBusca(e.target.value)}
+                    placeholder="Nome, título ou ID" className="min-w-0 rounded border px-3 py-2 text-sm sm:col-span-2" />
+                  <button type="submit" className="rounded bg-green-800 px-3 py-2 text-white text-sm">Buscar</button>
+                  <button type="button" onClick={() => {
+                    setIndividuaisStatus(""); setIndividuaisTipo("");
+                    setIndividuaisBusca(""); setIndividuaisBuscaAplicada("");
+                  }} className="rounded border px-3 py-2 text-sm">Limpar filtros</button>
+                </form>
+                {individuaisErro ? (
+                  <p role="alert" className="text-sm text-red-700">{individuaisErro}</p>
+                ) : individuaisLoading ? (
+                  <p className="text-sm text-gray-500">Carregando solicitações...</p>
+                ) : cancelamentosIndividuais.length === 0 ? (
+                  <p className="text-sm text-gray-500">Nenhuma solicitação encontrada.</p>
+                ) : cancelamentosIndividuais.map((item) => {
+                  const p = item.pagamentoId;
+                  const autorizacao = autorizacoesEstornoAdmin[p];
+                  const previa = previasEstornoAdmin[p];
+                  const consultada = Object.prototype.hasOwnProperty.call(autorizacoesEstornoAdmin, p);
+                  const ocupada = carregandoOperacaoEstornoId !== null || individuaisLoading;
+                  const podeAutorizar = item.status === "SOLICITADO" && !item.tentativa &&
+                    item.valorSolicitado !== null && item.pagamento.status === "APROVADO";
+                  const valor = item.valorSolicitado ?? item.pagamento.valor;
+                  const alvo = { pagamentoId: p, moeda: item.moeda, valor };
+                  return (
+                    <article key={item.id} className="rounded-lg border p-3 space-y-2 text-sm">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <strong>{item.usuario.nome}</strong>
+                        <span className={`rounded px-2 py-1 ${badgeFinanceiroAdmin(item.status)}`}>
+                          {STATUS_INDIVIDUAIS.find(([v]) => v === item.status)?.[1] ?? item.status}
+                        </span>
+                      </div>
+                      <p className="break-words">{tipoFinanceiroAdmin(item.plano)}{(item.plano.startsWith("AULA_AO_VIVO:") ? item.aulaAoVivoTitulo : item.eventoTitulo) ? " — " + (item.plano.startsWith("AULA_AO_VIVO:") ? item.aulaAoVivoTitulo : item.eventoTitulo) : ""}</p>
+                      <p>Pagamento: {item.pagamento.status} · <strong>{item.valorSolicitado === null ? "Valor não registrado" : valorFinanceiroAdmin(item.valorSolicitado, item.moeda)}</strong></p>
+                      {item.valorReembolsado !== null && <p>Reembolsado: {valorFinanceiroAdmin(item.valorReembolsado, item.moeda)}</p>}
+                      <p>Data: {new Date(item.solicitadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>
+                      {item.tentativa && <p className="text-xs font-medium text-amber-800">Tentativa registrada. Não reenviar o estorno.</p>}
+                      <details className="group border-t pt-2">
+                        <summary className="cursor-pointer font-medium text-green-800"><span className="group-open:hidden">Ver mais informações</span><span className="hidden group-open:inline">Ver menos informações</span></summary>
+                        <div className="mt-3 space-y-2">
+                      <p className="break-all">Solicitação: {item.id}</p>
+                      <p className="break-all">Plano: {item.plano}</p>
+                      {item.valorReembolsado === null && <p>Reembolso não confirmado.</p>}
+                      <p className="break-all">Pagamento: {p}</p>
+                      {item.eventoId && <p className="break-all">Evento: {item.eventoId}</p>}
+                      {item.aulaAoVivoId && <p className="break-all">Live: {item.aulaAoVivoId}</p>}
+                      {item.motivo && <p className="break-words">Motivo: {item.motivo}</p>}
+                      {item.observacao && <p className="break-words">Observação: {item.observacao}</p>}
+                      {item.tentativa && (
+                        <div className="rounded border bg-gray-50 p-2 space-y-1">
+                          <p>Tentativa: {item.tentativa.status} ({item.tentativa.ambiente})</p>
+                          <p className="break-all">Referência de estorno: {item.tentativa.estornoProviderRef ?? "Não registrada"}</p>
+                          <p>Confirmação: {item.tentativa.confirmadoEm ? new Date(item.tentativa.confirmadoEm).toLocaleString("pt-BR") : "Pendente"}</p>
+                          {item.tentativa.observacao && <p className="break-words">{item.tentativa.observacao}</p>}
+                          <p className="font-semibold text-amber-800">Tentativa registrada. Não reenviar o estorno.</p>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={ocupada}
+                          onClick={() => void carregarAutorizacaoEstornoAdmin(p)}
+                          className="rounded border px-3 py-2 disabled:opacity-50">Consultar autorização</button>
+                        <button type="button" disabled={ocupada}
+                          onClick={() => void carregarPreviaEstornoAdmin(p)}
+                          className="rounded border px-3 py-2 disabled:opacity-50">Consultar prévia financeira</button>
+                        {podeAutorizar && consultada && (!autorizacao || autorizacao.status === "REVOGADA" ||
+                          (autorizacao.status === "APROVADA" && autorizacao.expiraEm !== null &&
+                            new Date(autorizacao.expiraEm).getTime() <= Date.now())) && (
+                          <button type="button" disabled={ocupada}
+                            onClick={() => void executarAcaoAutorizacaoEstornoAdmin(alvo, "solicitar")}
+                            className="rounded bg-blue-700 px-3 py-2 text-white disabled:opacity-50">Solicitar autorização</button>
+                        )}
+                        {podeAutorizar && autorizacao?.status === "PENDENTE" && (
+                          <button type="button" disabled={ocupada}
+                            onClick={() => void executarAcaoAutorizacaoEstornoAdmin(alvo, "aprovar")}
+                            className="rounded bg-green-800 px-3 py-2 text-white disabled:opacity-50">Aprovar autorização</button>
+                        )}
+                        {!item.tentativa && autorizacao && ["PENDENTE", "APROVADA"].includes(autorizacao.status) && (
+                          <button type="button" disabled={ocupada}
+                            onClick={() => void executarAcaoAutorizacaoEstornoAdmin(alvo, "revogar")}
+                            className="rounded border border-red-300 px-3 py-2 text-red-700 disabled:opacity-50">Revogar autorização</button>
+                        )}
+                      </div>
+                      {consultada && <div className="rounded border p-2">
+                        <p>Autorização: {autorizacao?.status ?? "Não solicitada"}</p>
+                        {autorizacao && <>
+                          <p className="break-all">Solicitante: {autorizacao.solicitanteId}</p>
+                          <p className="break-all">Aprovador: {autorizacao.aprovadorId ?? "Pendente"}</p>
+                          <p>Expira: {autorizacao.expiraEm ? new Date(autorizacao.expiraEm).toLocaleString("pt-BR") : "—"}</p>
+                        </>}
+                      </div>}
+                      {previa && <div className="rounded border p-2">
+                        <p>Fluxo: {previa.tipoFluxoFinanceiro ?? "Não identificado"}</p>
+                        <p>Pré-validação: {previa.preflightAprovado ? "Aprovada" : "Bloqueada"}</p>
+                        {previa.motivoBloqueio && <p className="break-words text-amber-800">{mensagemFinanceiraAdmin(previa.motivoBloqueio)}</p>}
+                        <p>Execução real habilitada no servidor: {previa.execucaoRealHabilitada ? "Sim" : "Não"}</p>
+                        <p>Esta consulta não executa estorno.</p>
+                      </div>}
+                      {mensagensOperacaoEstorno[p] && <p role="status" className="text-green-800">{mensagensOperacaoEstorno[p]}</p>}
+                      {errosOperacaoEstorno[p] && <p role="alert" className="break-words text-red-700">{mensagemFinanceiraAdmin(errosOperacaoEstorno[p])}</p>}
+                        </div>
+                      </details>
+                    </article>
+                  );
+                })}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <button type="button" disabled={individuaisLoading || individuaisPagina <= 1}
+                    onClick={() => void carregarCancelamentosIndividuais(individuaisPagina - 1)}
+                    className="rounded border px-3 py-1 disabled:opacity-50">Anterior</button>
+                  <span>{individuaisTotal} solicitações • Página {individuaisPagina} / {Math.max(1, individuaisTotalPaginas)}</span>
+                  <button type="button" disabled={individuaisLoading || individuaisPagina >= individuaisTotalPaginas}
+                    onClick={() => void carregarCancelamentosIndividuais(individuaisPagina + 1)}
+                    className="rounded border px-3 py-1 disabled:opacity-50">Próxima</button>
+                </div>
+              </section>
+
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h3 className="text-xl font-bold text-green-900">
                     Pendências financeiras
                   </h3>
                   <p className="text-sm text-gray-600 mt-1">
-                    Pagamentos de eventos que precisam de análise
+                    Pagamentos de eventos e lives que precisam de análise
                     ou compensação financeira.
                   </p>
                 </div>
@@ -6128,44 +6440,33 @@ async function agendarManutencaoPersonalizada() {
                 </div>
               </div>
 
-              <div className="bg-white border rounded-lg p-4 flex flex-col sm:flex-row gap-3">
-                <select
-                  value={pendenciasStatus}
-                  onChange={(e) => {
-                    setPendenciasPagina(1);
-                    setPendenciasStatus(e.target.value);
-                  }}
-                  className="border rounded px-3 py-2"
-                >
+              <form className="bg-white border rounded-lg p-4 grid gap-2 sm:grid-cols-2" onSubmit={e => {
+                e.preventDefault();
+                setPendenciasPagina(1);
+                setPendenciasPagamentoId(pendenciasBusca.trim());
+              }}>
+                <select aria-label="Status da pendência" value={pendenciasStatus}
+                  onChange={e => { setPendenciasPagina(1); setPendenciasStatus(e.target.value); }}
+                  className="min-w-0 rounded border px-3 py-2 text-sm">
                   <option value="">Todos os status</option>
-                  <option value="PENDENTE_ANALISE">
-                    Pendente de análise
-                  </option>
-                  <option value="EM_ANALISE">
-                    Em análise
-                  </option>
-                  <option value="AGUARDANDO_ESTORNO">
-                    Aguardando estorno
-                  </option>
-                  <option value="ESTORNO_CONFIRMADO">
-                    Estorno confirmado
-                  </option>
-                  <option value="RESOLVIDA_MANUALMENTE">
-                    Resolvida manualmente
-                  </option>
+                  {STATUS_PENDENCIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-
-                <input
-                  type="text"
-                  value={pendenciasPagamentoId}
-                  onChange={(e) => {
-                    setPendenciasPagina(1);
-                    setPendenciasPagamentoId(e.target.value);
-                  }}
-                  placeholder="Buscar por ID do pagamento"
-                  className="border rounded px-3 py-2 flex-1 min-w-0"
-                />
-              </div>
+                <select aria-label="Tipo da pendência" value={pendenciasTipo}
+                  onChange={e => { setPendenciasPagina(1); setPendenciasTipo(e.target.value); }}
+                  className="min-w-0 rounded border px-3 py-2 text-sm">
+                  <option value="">Todos os tipos</option>
+                  <option value="EVENTO">Evento</option>
+                  <option value="AULA_AO_VIVO">Live</option>
+                </select>
+                <input aria-label="Buscar pendências" value={pendenciasBusca} maxLength={120}
+                  onChange={e => setPendenciasBusca(e.target.value)}
+                  placeholder="Nome, título ou ID" className="min-w-0 rounded border px-3 py-2 text-sm sm:col-span-2" />
+                <button type="submit" className="rounded bg-green-800 px-3 py-2 text-white text-sm">Buscar</button>
+                <button type="button" onClick={() => {
+                  setPendenciasPagina(1); setPendenciasStatus(""); setPendenciasTipo("");
+                  setPendenciasBusca(""); setPendenciasPagamentoId("");
+                }} className="rounded border px-3 py-2 text-sm">Limpar filtros</button>
+              </form>
 
               {pendenciasErro && (
                 <div className="border border-red-200 bg-red-50 rounded-lg p-4 text-red-700">
@@ -6183,7 +6484,28 @@ async function agendarManutencaoPersonalizada() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {pendenciasFinanceiras.map((item) => (
+                  {pendenciasFinanceiras.map((item) => {
+                    const idValido = idFinanceiroValido(item.pagamentoId);
+                    const consultada = Object.prototype.hasOwnProperty.call(
+                      autorizacoesEstornoAdmin, item.pagamentoId
+                    );
+                    const autorizacao = autorizacoesEstornoAdmin[item.pagamentoId];
+                    const encerrada = item.resolvidoEm !== null ||
+                      ["ESTORNO_CONFIRMADO", "RESOLVIDA_MANUALMENTE"].includes(item.status) ||
+                      !["PENDENTE", "APROVADO"].includes(item.pagamento.status);
+                    const ocupada = carregandoOperacaoEstornoId !== null;
+                    const podeSolicitar = idValido && !encerrada && consultada &&
+                      (!autorizacao || (!autorizacao.consumidoEm &&
+                        (autorizacao.status === "REVOGADA" ||
+                          (autorizacao.status === "APROVADA" && autorizacao.expiraEm !== null &&
+                            new Date(autorizacao.expiraEm).getTime() <= Date.now()))));
+                    const podeAprovar = idValido && !encerrada && consultada &&
+                      autorizacao?.status === "PENDENTE" && !autorizacao.consumidoEm;
+                    // Revogação continua disponível se houver uma autorização válida
+                    // para revogar, inclusive em uma pendência já encerrada.
+                    const podeRevogar = idValido && consultada && !!autorizacao &&
+                      !autorizacao.consumidoEm && ["PENDENTE", "APROVADA"].includes(autorizacao.status);
+                    return (
                     <article
                       key={item.id}
                       className="bg-white border rounded-lg p-4 space-y-3"
@@ -6194,15 +6516,26 @@ async function agendarManutencaoPersonalizada() {
                             {item.pagamento.usuario.nome}
                           </p>
                           <p className="text-sm text-gray-500">
-                            Evento: {item.eventoId}
+                            {tipoFinanceiroAdmin(item.pagamento.plano)}
+                            {(item.pagamento.plano.startsWith("AULA_AO_VIVO:") ? item.aulaAoVivoTitulo : item.eventoTitulo) && (
+                              <> — {item.pagamento.plano.startsWith("AULA_AO_VIVO:") ? item.aulaAoVivoTitulo : item.eventoTitulo}</>
+                            )}
                           </p>
                         </div>
 
-                        <span className="text-sm font-medium bg-yellow-100 text-yellow-800 rounded px-3 py-1 self-start">
-                          {item.status.replaceAll("_", " ")}
+                        <span className={`text-sm font-medium rounded px-3 py-1 self-start ${badgeFinanceiroAdmin(item.status)}`}>
+                          {STATUS_PENDENCIAS.find(([v]) => v === item.status)?.[1] ?? item.status}
                         </span>
                       </div>
 
+                      <p className="text-sm"><strong>{valorFinanceiroAdmin(item.valor, item.moeda)}</strong> · {item.pagamento.status}</p>
+                      <p className="text-xs text-gray-600">{new Date(item.criadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>
+                      <details className="group border-t pt-2">
+                        <summary className="cursor-pointer text-sm font-medium text-green-800"><span className="group-open:hidden">Ver mais informações</span><span className="hidden group-open:inline">Ver menos informações</span></summary>
+                        <div className="mt-3 space-y-3">
+                          <p className="break-all text-sm">Pendência: {item.id}</p>
+                          {item.eventoId && <p className="break-all text-sm">Evento: {item.eventoId}</p>}
+                          {item.aulaAoVivoId && <p className="break-all text-sm">Live: {item.aulaAoVivoId}</p>}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                         <div>
                           <p className="text-gray-500">
@@ -6331,12 +6664,19 @@ async function agendarManutencaoPersonalizada() {
                             permissões financeiras específicas. Aprovar
                             não significa executar o reembolso.
                           </p>
+                          {!idValido ? (
+                            <p className="mt-2 text-xs text-amber-800">Identificador incompatível com as rotas administrativas. Registro disponível para revisão manual.</p>
+                          ) : encerrada ? (
+                            <p className="mt-2 text-xs text-amber-800">Pagamento ou pendência encerrados. Não solicite nem aprove outro estorno. As consultas continuam disponíveis.</p>
+                          ) : !consultada ? (
+                            <p className="mt-2 text-xs text-gray-600">Consulte a autorização antes de solicitar, aprovar ou revogar.</p>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !idValido}
                             onClick={() =>
                               void carregarAutorizacaoEstornoAdmin(
                                 item.pagamentoId
@@ -6349,7 +6689,7 @@ async function agendarManutencaoPersonalizada() {
 
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !idValido}
                             onClick={() =>
                               void carregarPreviaEstornoAdmin(
                                 item.pagamentoId
@@ -6362,7 +6702,7 @@ async function agendarManutencaoPersonalizada() {
 
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !idValido}
                             onClick={() => {
                               void carregarStatusOperacionalEstornoAdmin(
                                 item.pagamentoId
@@ -6375,7 +6715,7 @@ async function agendarManutencaoPersonalizada() {
 
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !podeSolicitar}
                             onClick={() =>
                               void executarAcaoAutorizacaoEstornoAdmin(
                                 item,
@@ -6389,7 +6729,7 @@ async function agendarManutencaoPersonalizada() {
 
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !podeAprovar}
                             onClick={() =>
                               void executarAcaoAutorizacaoEstornoAdmin(
                                 item,
@@ -6403,7 +6743,7 @@ async function agendarManutencaoPersonalizada() {
 
                           <button
                             type="button"
-                            disabled={carregandoOperacaoEstornoId !== null}
+                            disabled={ocupada || !podeRevogar}
                             onClick={() =>
                               void executarAcaoAutorizacaoEstornoAdmin(
                                 item,
@@ -6436,7 +6776,7 @@ async function agendarManutencaoPersonalizada() {
                             role="alert"
                             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
                           >
-                            {errosOperacaoEstorno[item.pagamentoId]}
+                            {mensagemFinanceiraAdmin(errosOperacaoEstorno[item.pagamentoId])}
 
                             <p className="mt-1 text-xs">
                               Antes de repetir uma operação, consulte a
@@ -6654,9 +6994,9 @@ async function agendarManutencaoPersonalizada() {
                             ].motivoBloqueio && (
                               <p className="text-amber-800">
                                 Motivo:{" "}
-                                {previasEstornoAdmin[
+                                {mensagemFinanceiraAdmin(previasEstornoAdmin[
                                   item.pagamentoId
-                                ].motivoBloqueio}
+                                ].motivoBloqueio ?? "")}
                               </p>
                             )}
 
@@ -6671,8 +7011,11 @@ async function agendarManutencaoPersonalizada() {
                         Consulta somente leitura. Nenhum estorno
                         será executado por esta tela.
                       </div>
+                        </div>
+                      </details>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

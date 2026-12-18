@@ -1,4 +1,7 @@
-
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
 import { prisma } from "../prisma.js";
 
 function validarAmbienteQa(): void {
@@ -63,8 +66,24 @@ export async function iniciarTentativaCompensacaoQa(
 ) {
   await conferirBancoQa();
 
-  const compensacao =
-    await prisma.billingCompensacaoEvento.findUnique({
+  return prisma.$transaction(async (tx) => {
+    const bloqueio = await tx.$queryRaw<
+      Array<{ id: string }>
+    >`
+      SELECT "id"
+      FROM "Pagamento"
+      WHERE "id" = ${pagamentoId}
+      FOR UPDATE
+    `;
+
+    if (bloqueio.length !== 1) {
+      throw new Error(
+        "QA_COMPENSACAO_PAGAMENTO_AUSENTE"
+      );
+    }
+
+    const compensacao =
+      await tx.billingCompensacaoEvento.findUnique({
       where: { pagamentoId },
       include: {
         pagamento: true,
@@ -79,39 +98,53 @@ export async function iniciarTentativaCompensacaoQa(
   const pg = compensacao.pagamento;
   const pendencia = compensacao.pendencia;
 
+  const recurso =
+    identificarRecursoCompensavel(
+      pendencia,
+      pg.plano,
+    );
+
   if (
     pg.status !== "PENDENTE" ||
+    pg.reembolsadoEm !== null ||
     pg.provider !== "MERCADOPAGO" ||
-    pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+    !recurso ||
     pg.providerRef !== compensacao.providerRef ||
+    pendencia.providerRef !== compensacao.providerRef ||
     pendencia.pagamentoId !== pagamentoId ||
     pendencia.status !== "PENDENTE_ANALISE" ||
+    pendencia.resolvidoEm !== null ||
     !pg.valor.equals(compensacao.valor) ||
-    pg.moeda !== compensacao.moeda
+    !pendencia.valor.equals(compensacao.valor) ||
+    pg.moeda !== "BRL" ||
+    compensacao.moeda !== "BRL" ||
+    pendencia.moeda !== "BRL" ||
+    !/^\d+$/.test(compensacao.providerRef)
   ) {
     throw new Error(
       "QA_COMPENSACAO_DADOS_INCONSISTENTES"
     );
   }
 
-  const [beneficios, inscricoes] = await Promise.all([
-    prisma.pagamentoBeneficio.count({
-      where: { pagamentoId },
-    }),
-    prisma.inscricaoEvento.count({
-      where: {
-        eventoId: pendencia.eventoId,
+  const acessos =
+    await consultarImpedimentosCompensacao(
+      tx,
+      {
+        pagamentoId,
         usuarioId: pg.usuarioId,
-        status: { not: "CANCELADA" },
+        recurso,
       },
-    }),
-  ]);
+    );
 
-  if (beneficios > 0 || inscricoes > 0) {
-    throw new Error("QA_COMPENSACAO_ACESSO_EXISTENTE");
+  if (
+    acessos.possuiBeneficio ||
+    acessos.possuiAcesso
+  ) {
+    throw new Error(
+      "QA_COMPENSACAO_ACESSO_EXISTENTE"
+    );
   }
 
-  return prisma.$transaction(async (tx) => {
     const adquirido =
       await tx.billingCompensacaoEvento.updateMany({
         where: {
@@ -414,6 +447,21 @@ export async function registrarIntencaoEnvioEstornoQa(
 
   return prisma.$transaction(
     async (tx) => {
+      const bloqueio = await tx.$queryRaw<
+        Array<{ id: string }>
+      >`
+        SELECT "id"
+        FROM "Pagamento"
+        WHERE "id" = ${pagamentoId}
+        FOR UPDATE
+      `;
+
+      if (bloqueio.length !== 1) {
+        throw new Error(
+          "QA_INTENCAO_PAGAMENTO_AUSENTE"
+        );
+      }
+
       const compensacao =
         await tx.billingCompensacaoEvento.findUnique({
           where: { pagamentoId },
@@ -439,20 +487,25 @@ export async function registrarIntencaoEnvioEstornoQa(
       const pg = compensacao.pagamento;
       const pendencia = compensacao.pendencia;
 
+      const recurso =
+        identificarRecursoCompensavel(
+          pendencia,
+          pg.plano,
+        );
+
       if (
         pg.id !== pagamentoId ||
         pg.provider !== "MERCADOPAGO" ||
         pg.status !== "PENDENTE" ||
         pg.reembolsadoEm !== null ||
-        pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+        !recurso ||
         pg.providerRef !== compensacao.providerRef ||
         pendencia.pagamentoId !== pagamentoId ||
         pendencia.providerRef !== compensacao.providerRef ||
-        pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
           pendencia.status
         ) ||
+        pendencia.resolvidoEm !== null ||
         pg.moeda !== "BRL" ||
         compensacao.moeda !== "BRL" ||
         pendencia.moeda !== "BRL" ||
@@ -465,19 +518,20 @@ export async function registrarIntencaoEnvioEstornoQa(
         );
       }
 
-      const beneficios = await tx.pagamentoBeneficio.count({
-        where: { pagamentoId },
-      });
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
+            pagamentoId,
+            usuarioId: pg.usuarioId,
+            recurso,
+          },
+        );
 
-      const inscricoes = await tx.inscricaoEvento.count({
-        where: {
-          eventoId: pendencia.eventoId,
-          usuarioId: pg.usuarioId,
-          status: { not: "CANCELADA" },
-        },
-      });
-
-      if (beneficios !== 0 || inscricoes !== 0) {
+      if (
+        acessos.possuiBeneficio ||
+        acessos.possuiAcesso
+      ) {
         throw new Error(
           "QA_INTENCAO_ACESSO_EXISTENTE"
         );

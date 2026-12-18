@@ -18,6 +18,13 @@ import {
   registrarRealizacaoDiaria,
   respostaErroLimiteDiario,
 } from "../services/limiteDiarioTreinos.service.js";
+import { serializarBigInt } from "../utils/serializarBigInt.js";
+import {
+  calcularTempoAtivoMs,
+  calcularDuracaoSegundos,
+  prepararPausa,
+  prepararRetomada,
+} from "../services/tempoAtivoTreino.service.js";
 
 type EscopoSessao = {
   usuarioId: string;
@@ -483,6 +490,24 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
     if (isNaN(dataBR.getTime())) {
       return res.status(400).json({ error: "dataHoraISO/dataISO inválida." });
     }
+
+    if (
+      !dataBR ||
+      Number.isNaN(dataBR.getTime())
+    ) {
+      return res.status(400).json({
+        error: "Data e horário inválidos.",
+      });
+    }
+
+    if (dataBR.getTime() < Date.now()) {
+      return res.status(400).json({
+        code: "DATA_PASSADA",
+        message:
+          "Não é possível remarcar o treino para uma data ou horário passado.",
+      });
+    }
+
     const turma =
       await prisma.turma.findUnique({
         where: {
@@ -562,6 +587,38 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
     });
 
     const sessaoId = await prisma.$transaction(async (tx) => {
+    // Serializa tentativas concorrentes para a mesma turma,
+    // treino e horário, evitando agendamentos duplicados.
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(
+        hashtext(${`sessao:${turmaId}:${treinoProgramadoId}`}),
+        hashtext(${dataBR.toISOString()})
+      )::text AS lock_result
+    `;
+
+    // Verifica novamente dentro da transação,
+    // depois de adquirir o bloqueio.
+    const sessaoExistente = await tx.sessaoTreinoTurma.findFirst({
+      where: {
+        turmaId,
+        treinoProgramadoId,
+        data: dataBR,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (sessaoExistente) {
+      const erro = new Error(
+        "Este treino já está agendado para esta turma neste horário."
+      ) as Error & { status: number; code: string };
+
+      erro.status = 409;
+      erro.code = "SESSAO_DUPLICADA";
+
+      throw erro;
+    }
     const sessao = await tx.sessaoTreinoTurma.create({
       data: { treinoProgramadoId, turmaId, criadorId: usuarioId, data: dataBR },
     });
@@ -611,8 +668,8 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
           atletaId,
           treinoProgramadoId,
           turmaId,
+          sessaoTreinoTurmaId: sessao.id,
         })),
-        skipDuplicates: true,
       });
     }
 
@@ -700,11 +757,44 @@ export async function criarSessao(req: AuthenticatedRequest, res: Response) {
       },
     });
 
-    return res.status(201).json(sessaoCompleta);
+    return res.status(201).json(
+      serializarBigInt(sessaoCompleta)
+    );
   } catch (err: any) {
+    if (err?.code === "SESSAO_DUPLICADA") {
+      return res.status(409).json({
+        code: "SESSAO_DUPLICADA",
+        message:
+          "Este treino já está agendado para esta turma na mesma data e horário. Escolha outro horário ou outro treino.",
+      });
+    }
+
+    if (err?.code === "P2002") {
+      const alvo = Array.isArray(err?.meta?.target)
+        ? err.meta.target.map(String)
+        : [];
+
+      const duplicataSessao =
+        alvo.includes("turmaId") &&
+        alvo.includes("treinoProgramadoId") &&
+        alvo.includes("data");
+
+      return res.status(409).json({
+        code: duplicataSessao
+          ? "SESSAO_DUPLICADA"
+          : "TREINO_AGENDADO_EXISTENTE",
+        message: duplicataSessao
+          ? "Este treino já está agendado para esta turma na mesma data e horário."
+          : "Já existe um agendamento conflitante para um ou mais atletas. Verifique os treinos existentes antes de agendar novamente.",
+      });
+    }
+
     console.error("Erro criarSessao", err);
-    return res.status(err.status || 500).json({
-      error: err.message || "Erro ao criar sessão de treino para turma.",
+
+    return res.status(err?.status || 500).json({
+      error:
+        err?.message ||
+        "Erro ao criar sessão de treino para turma.",
     });
   }
 }
@@ -1030,12 +1120,286 @@ export async function listarSessoesInstrutor(req: AuthenticatedRequest, res: Res
     };
   });
 
-  return res.json(final);
+  return res.json(serializarBigInt(final));
 
   } catch (err: any) {
     console.error("Erro listarSessoesInstrutor:", err?.message, err?.code, err);
     return res.status(err.status || 500).json({
       error: err.message || "Erro ao listar sessões",
+    });
+  }
+}
+
+export async function consultarTempoSessao(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const escopo = await assertInstrutor(req);
+
+    const permitido = await podeGerenciarSessao({
+      escopo,
+      sessaoId: String(id),
+    });
+
+    if (!permitido) {
+      return res.status(403).json({
+        message: "Você não pode consultar esta sessão.",
+      });
+    }
+
+    const sessao = await prisma.sessaoTreinoTurma.findUnique({
+      where: { id: String(id) },
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        finishedAt: true,
+        tempoAtivoAcumuladoMs: true,
+        tempoAtivoDesde: true,
+      },
+    });
+
+    if (!sessao) {
+      return res.status(404).json({
+        message: "Sessão não encontrada.",
+      });
+    }
+
+    const tempoAtivoMs = calcularTempoAtivoMs({
+      tempoAtivoAcumuladoMs: sessao.tempoAtivoAcumuladoMs,
+      tempoAtivoDesde: sessao.tempoAtivoDesde,
+    });
+
+    return res.json({
+      sessaoId: sessao.id,
+      status: sessao.status,
+      startedAt: sessao.startedAt,
+      finishedAt: sessao.finishedAt,
+      pausado:
+        sessao.status === StatusSessaoTreinoTurma.EM_ANDAMENTO &&
+        sessao.tempoAtivoDesde === null,
+      tempoAtivoMs: Number(tempoAtivoMs),
+    });
+  } catch (error: any) {
+    console.error("consultarTempoSessao", error);
+
+    return res.status(error?.status || 500).json({
+      message:
+        error?.message ||
+        "Não foi possível consultar o tempo da sessão.",
+    });
+  }
+}
+
+export async function pausarSessao(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const escopo = await assertInstrutor(req);
+
+    const permitido = await podeGerenciarSessao({
+      escopo,
+      sessaoId: String(id),
+    });
+
+    if (!permitido) {
+      return res.status(403).json({
+        message: "Você não pode pausar esta sessão.",
+      });
+    }
+
+    const resultado = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtext('footera_training_session'),
+          hashtext(${String(id)})
+        )::text AS lock_result
+      `;
+
+      const sessao = await tx.sessaoTreinoTurma.findUnique({
+        where: { id: String(id) },
+        select: {
+          status: true,
+          startedAt: true,
+          finishedAt: true,
+          tempoAtivoAcumuladoMs: true,
+          tempoAtivoDesde: true,
+        },
+      });
+
+      if (!sessao) {
+        return { erro: "NOT_FOUND" as const };
+      }
+
+      if (
+        sessao.status !== StatusSessaoTreinoTurma.EM_ANDAMENTO ||
+        !sessao.startedAt ||
+        sessao.finishedAt
+      ) {
+        return { erro: "INVALID_STATUS" as const };
+      }
+
+      if (!sessao.tempoAtivoDesde) {
+        return {
+          ok: true as const,
+          pausado: true,
+          tempoAtivoMs: Number(sessao.tempoAtivoAcumuladoMs),
+        };
+      }
+
+      const estado = prepararPausa({
+        tempoAtivoAcumuladoMs: sessao.tempoAtivoAcumuladoMs,
+        tempoAtivoDesde: sessao.tempoAtivoDesde,
+      });
+
+      await tx.sessaoTreinoTurma.update({
+        where: { id: String(id) },
+        data: {
+          tempoAtivoAcumuladoMs: estado.tempoAtivoAcumuladoMs,
+          tempoAtivoDesde: null,
+        },
+      });
+
+      return {
+        ok: true as const,
+        pausado: true,
+        tempoAtivoMs: Number(estado.tempoAtivoAcumuladoMs),
+      };
+    });
+
+    if ("erro" in resultado) {
+      return res.status(
+        resultado.erro === "NOT_FOUND" ? 404 : 409
+      ).json({
+        message:
+          resultado.erro === "NOT_FOUND"
+            ? "Sessão não encontrada."
+            : "A sessão não está em andamento.",
+      });
+    }
+
+    return res.json(resultado);
+  } catch (error: any) {
+    console.error("pausarSessao", error);
+
+    return res.status(error?.status || 500).json({
+      message:
+        error?.message ||
+        "Não foi possível pausar a sessão.",
+    });
+  }
+}
+
+export async function retomarSessao(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  try {
+    const { id } = req.params;
+
+    const escopo = await assertInstrutor(req);
+
+    const permitido = await podeGerenciarSessao({
+      escopo,
+      sessaoId: String(id),
+    });
+
+    if (!permitido) {
+      return res.status(403).json({
+        message: "Você não pode retomar esta sessão.",
+      });
+    }
+
+    const resultado = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtext('footera_training_session'),
+          hashtext(${String(id)})
+        )::text AS lock_result
+      `;
+
+      const sessao = await tx.sessaoTreinoTurma.findUnique({
+        where: { id: String(id) },
+        select: {
+          status: true,
+          startedAt: true,
+          finishedAt: true,
+          tempoAtivoAcumuladoMs: true,
+          tempoAtivoDesde: true,
+        },
+      });
+
+      if (!sessao) {
+        return { erro: "NOT_FOUND" as const };
+      }
+
+      if (
+        sessao.status !== StatusSessaoTreinoTurma.EM_ANDAMENTO ||
+        !sessao.startedAt ||
+        sessao.finishedAt
+      ) {
+        return { erro: "INVALID_STATUS" as const };
+      }
+
+      if (sessao.tempoAtivoDesde) {
+        return {
+          ok: true as const,
+          pausado: false,
+          tempoAtivoMs: Number(
+            calcularTempoAtivoMs({
+              tempoAtivoAcumuladoMs:
+                sessao.tempoAtivoAcumuladoMs,
+              tempoAtivoDesde:
+                sessao.tempoAtivoDesde,
+            })
+          ),
+        };
+      }
+
+      const estado = prepararRetomada({
+        tempoAtivoAcumuladoMs: sessao.tempoAtivoAcumuladoMs,
+        tempoAtivoDesde: sessao.tempoAtivoDesde,
+      });
+
+      await tx.sessaoTreinoTurma.update({
+        where: { id: String(id) },
+        data: {
+          tempoAtivoDesde: estado.tempoAtivoDesde,
+        },
+      });
+
+      return {
+        ok: true as const,
+        pausado: false,
+        tempoAtivoMs: Number(estado.tempoAtivoAcumuladoMs),
+      };
+    });
+
+    if ("erro" in resultado) {
+      return res.status(
+        resultado.erro === "NOT_FOUND" ? 404 : 409
+      ).json({
+        message:
+          resultado.erro === "NOT_FOUND"
+            ? "Sessão não encontrada."
+            : "Esta sessão não pode ser retomada.",
+      });
+    }
+
+    return res.json(resultado);
+  } catch (error: any) {
+    console.error("retomarSessao", error);
+
+    return res.status(error?.status || 500).json({
+      message:
+        error?.message ||
+        "Não foi possível retomar a sessão.",
     });
   }
 }
@@ -1120,36 +1484,130 @@ export async function iniciarSessao(
       presente: presentesSet.has(at.id),
     }));
 
-    await prisma.presencaSessaoTreino.deleteMany({
-      where: { sessaoId: id },
-    });
+    const atualizada = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtext('footera_training_session'),
+            hashtext(${String(id)})
+          )::text AS lock_result
+        `;
 
-    await prisma.presencaSessaoTreino.createMany({
-      data: presencasData.map((p) => ({
-        sessaoId: id,
-        atletaId: p.atletaId,
-        presente: p.presente,
-      })),
-    });
+        const sessaoAtual = await tx.sessaoTreinoTurma.findUnique({
+          where: { id: String(id) },
+          select: {
+            status: true,
+            startedAt: true,
+            finishedAt: true,
+            turmaId: true,
+            treinoProgramadoId: true,
+            data: true,
+          },
+        });
 
-    const atualizada = await prisma.sessaoTreinoTurma.update({
-      where: { id },
-      data: {
-        status: StatusSessaoTreinoTurma.EM_ANDAMENTO,
-        startedAt: new Date(),
+        if (!sessaoAtual) {
+          throw new Error("SESSAO_NAO_ENCONTRADA");
+        }
+
+        if (
+          sessaoAtual.status !== StatusSessaoTreinoTurma.AGENDADO ||
+          sessaoAtual.startedAt !== null ||
+          sessaoAtual.finishedAt !== null
+        ) {
+          throw new Error("SESSAO_JA_INICIADA");
+        }
+
+        if (
+          sessaoAtual.turmaId !== sessao.turmaId ||
+          sessaoAtual.treinoProgramadoId !== sessao.treinoProgramadoId ||
+          sessaoAtual.data.getTime() !== sessao.data.getTime()
+        ) {
+          throw new Error("SESSAO_ALTERADA");
+        }
+
+        await tx.presencaSessaoTreino.deleteMany({
+          where: { sessaoId: String(id) },
+        });
+
+        if (presencasData.length > 0) {
+          await tx.presencaSessaoTreino.createMany({
+            data: presencasData.map((p) => ({
+              sessaoId: String(id),
+              atletaId: p.atletaId,
+              presente: p.presente,
+            })),
+          });
+        }
+
+        const agora = new Date();
+
+        return tx.sessaoTreinoTurma.update({
+          where: { id: String(id) },
+          data: {
+            status: StatusSessaoTreinoTurma.EM_ANDAMENTO,
+            startedAt: agora,
+            tempoAtivoDesde: agora,
+          },
+          include: {
+            presencas: true,
+          },
+        });
       },
-      include: {
-        presencas: true,
-      },
-    });
+      {
+        timeout: 15000,
+        maxWait: 10000,
+      }
+    );
 
-    res.json(atualizada);
+    return res.json(serializarBigInt(atualizada));
   } catch (err: any) {
+    if (
+      [
+        "SESSAO_NAO_ENCONTRADA",
+        "SESSAO_JA_INICIADA",
+        "SESSAO_ALTERADA",
+      ].includes(err?.message)
+    ) {
+      return res.status(409).json({
+        code: err.message,
+        message:
+          "A sessão foi iniciada ou alterada por outra operação. Atualize a página e tente novamente.",
+      });
+    }
+
     console.error("Erro iniciarSessao", err);
     res
       .status(err.status || 500)
       .json({ error: err.message || "Erro ao iniciar sessão" });
   }
+}
+
+async function possuiDependenciasDeAgendamentos(
+  tx: any,
+  sessaoId: string
+): Promise<boolean> {
+  const resultado = await tx.$queryRaw<
+    { bloqueado: boolean }[]
+  >`
+    SELECT (
+      EXISTS (
+        SELECT 1
+        FROM "TreinoAgendado" t
+        JOIN "AvaliacaoTreino" a
+          ON a."treinoAgendadoId" = t.id
+        WHERE t."sessaoTreinoTurmaId" = ${sessaoId}
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM "TreinoAgendado" origem
+        JOIN "TreinoAgendado" destino
+          ON destino."reagendadoDeId" = origem.id
+        WHERE origem."sessaoTreinoTurmaId" = ${sessaoId}
+      )
+    ) AS bloqueado
+  `;
+
+  return resultado[0]?.bloqueado === true;
 }
 
 export async function remarcarSessao(
@@ -1158,9 +1616,16 @@ export async function remarcarSessao(
 ) {
   try {
     const { id } = req.params;
-    const { novaDataISO, novaDataHoraISO } = req.body as {
+    const {
+      novaDataISO,
+      novaDataHoraISO,
+      novaTurmaId,
+      novoTreinoProgramadoId,
+    } = req.body as {
       novaDataISO?: string;
       novaDataHoraISO?: string;
+      novaTurmaId?: string;
+      novoTreinoProgramadoId?: string;
     };
 
     if (!novaDataISO && !novaDataHoraISO) {
@@ -1202,8 +1667,21 @@ export async function remarcarSessao(
     }
 
     const novaData = parseDateInput(raw);
-    if (!novaData) {
-      return res.status(400).json({ error: "novaDataHoraISO/novaDataISO inválida." });
+    if (
+      !novaData ||
+      Number.isNaN(novaData.getTime())
+    ) {
+      return res.status(400).json({
+        error: "Data e horário inválidos.",
+      });
+    }
+
+    if (novaData.getTime() < Date.now()) {
+      return res.status(400).json({
+        code: "DATA_PASSADA",
+        message:
+          "Não é possível remarcar o treino para uma data ou horário passado.",
+      });
     }
 
     const atualizada = await prisma.$transaction(
@@ -1222,6 +1700,8 @@ export async function remarcarSessao(
             treinoProgramadoId: true,
             turmaId: true,
             data: true,
+            startedAt: true,
+            finishedAt: true,
           },
         });
 
@@ -1230,12 +1710,55 @@ export async function remarcarSessao(
         }
 
         if (
-          sessaoAtual.status ===
-            StatusSessaoTreinoTurma.FINALIZADO ||
-          sessaoAtual.status ===
-            StatusSessaoTreinoTurma.CANCELADO
+          sessaoAtual.status !== StatusSessaoTreinoTurma.AGENDADO ||
+          sessaoAtual.startedAt !== null ||
+          sessaoAtual.finishedAt !== null
         ) {
           throw new Error("SESSAO_ENCERRADA");
+        }
+
+        const turmaDestinoId =
+          novaTurmaId || sessaoAtual.turmaId;
+
+        const treinoDestinoId =
+          novoTreinoProgramadoId || sessaoAtual.treinoProgramadoId;
+
+        const agendamentosSemVinculo = await tx.treinoAgendado.count({
+          where: {
+            turmaId: sessaoAtual.turmaId,
+            treinoProgramadoId: sessaoAtual.treinoProgramadoId,
+            dataTreino: sessaoAtual.data,
+            sessaoTreinoTurmaId: null,
+          },
+        });
+
+        if (agendamentosSemVinculo > 0) {
+          throw new Error("SESSAO_LEGADA_SEM_VINCULO");
+        }
+
+        await tx.$queryRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtext(${`sessao:${turmaDestinoId}:${treinoDestinoId}`}),
+            hashtext(${novaData.toISOString()})
+          )::text AS lock_result
+        `;
+
+        const duplicada = await tx.sessaoTreinoTurma.findFirst({
+          where: {
+            id: {
+              not: String(id),
+            },
+            turmaId: turmaDestinoId,
+            treinoProgramadoId: treinoDestinoId,
+            data: novaData,
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        if (duplicada) {
+          throw new Error("SESSAO_DUPLICADA");
         }
 
         const concluidos = await tx.treinoAgendado.count({
@@ -1252,29 +1775,233 @@ export async function remarcarSessao(
           throw new Error("TREINOS_JA_REALIZADOS");
         }
 
-        const sessaoAtualizada =
-          await tx.sessaoTreinoTurma.update({
-            where: { id },
-            data: {
-              data: novaData,
-              status: StatusSessaoTreinoTurma.AGENDADO,
-              startedAt: null,
-              finishedAt: null,
+        const turmaPermitida = await turmaPertenceAoEscopo(
+          escopo,
+          turmaDestinoId
+        );
+
+        if (!turmaPermitida) {
+          throw new Error("TURMA_FORA_DO_ESCOPO");
+        }
+
+        const treinoPermitido = await treinoPertenceAoEscopo(
+          escopo,
+          treinoDestinoId
+        );
+
+        if (!treinoPermitido) {
+          throw new Error("TREINO_FORA_DO_ESCOPO");
+        }
+
+        // 1. Verificar se os agendamentos vinculados estão intactos.
+        const agendamentosAtuais = await tx.treinoAgendado.findMany({
+          where: {
+            sessaoTreinoTurmaId: id,
+          },
+          select: {
+            id: true,
+            status: true,
+            startedAt: true,
+            finishedAt: true,
+            submissaoTreinos: {
+              select: { id: true },
+              take: 1,
+            },
+            progressoExercicios: {
+              select: { id: true },
+              take: 1,
+            },
+          },
+        });
+
+        const possuiExecucao = agendamentosAtuais.some((agendamento) =>
+          agendamento.status !== "AGENDADO" ||
+          agendamento.startedAt !== null ||
+          agendamento.finishedAt !== null ||
+          agendamento.submissaoTreinos.length > 0 ||
+          agendamento.progressoExercicios.length > 0
+        );
+
+        if (possuiExecucao) {
+          throw new Error("TREINOS_JA_REALIZADOS");
+        }
+
+        // 2. Impedir alteração quando já houver exercícios concluídos.
+        const exerciciosConcluidos = await tx.sessaoTreinoTurmaExercicio.count({
+          where: {
+            sessaoId: id,
+            concluido: true,
+          },
+        });
+
+        if (exerciciosConcluidos > 0) {
+          throw new Error("TREINOS_JA_REALIZADOS");
+        }
+
+        const presencasExistentes =
+          await tx.presencaSessaoTreino.count({
+            where: {
+              sessaoId: String(id),
             },
           });
 
-        await tx.treinoAgendado.updateMany({
+        if (presencasExistentes > 0) {
+          throw new Error("TREINOS_JA_REALIZADOS");
+        }
+
+        // 3. Buscar os atletas da turma de destino.
+        const turmaDestino = await tx.turma.findUnique({
           where: {
-            treinoProgramadoId:
-              sessaoAtual.treinoProgramadoId,
-            turmaId: sessaoAtual.turmaId,
-            dataTreino: sessaoAtual.data,
-            status: {
-              not: "CONCLUIDO",
+            id: turmaDestinoId,
+          },
+          select: {
+            id: true,
+            membros: {
+              select: {
+                usuario: {
+                  select: {
+                    atleta: {
+                      select: {
+                        id: true,
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
+        });
+
+        if (!turmaDestino) {
+          throw new Error("TURMA_NAO_ENCONTRADA");
+        }
+
+        const atletaIdsDestino = Array.from(
+          new Set(
+            turmaDestino.membros
+              .map((membro) => membro.usuario?.atleta?.id)
+              .filter((atletaId): atletaId is string => Boolean(atletaId))
+          )
+        );
+
+        // 4. Buscar o treino de destino.
+        const treinoDestino = await tx.treinoProgramado.findUnique({
+          where: {
+            id: treinoDestinoId,
+          },
+          select: {
+            id: true,
+            nome: true,
+          },
+        });
+
+        if (!treinoDestino) {
+          throw new Error("TREINO_NAO_ENCONTRADO");
+        }
+
+        // 5. Buscar exercícios do treino de destino.
+        const exerciciosDestino = await tx.treinoProgramadoExercicio.findMany({
+          where: {
+            treinoProgramadoId: treinoDestinoId,
+          },
+          select: {
+            ordem: true,
+            exercicioId: true,
+            exercicioTemporarioId: true,
+            exercicioPersonalizadoId: true,
+          },
+          orderBy: {
+            ordem: "asc",
+          },
+        });
+
+        const mudouTurma =
+          sessaoAtual.turmaId !== turmaDestinoId;
+
+        const mudouTreino =
+          sessaoAtual.treinoProgramadoId !== treinoDestinoId;
+
+        const mudouData =
+          sessaoAtual.data.getTime() !== novaData.getTime();
+
+        if (mudouData && !mudouTurma && !mudouTreino) {
+          await tx.treinoAgendado.updateMany({
+            where: {
+              sessaoTreinoTurmaId: String(id),
+            },
+            data: {
+              dataTreino: novaData,
+            },
+          });
+        }
+
+        if (mudouTurma || mudouTreino) {
+          const possuiDependencias =
+            await possuiDependenciasDeAgendamentos(
+              tx,
+              String(id)
+            );
+
+          if (possuiDependencias) {
+            throw new Error(
+              "AGENDAMENTOS_COM_DEPENDENCIAS"
+            );
+          }
+        }
+
+        if (mudouTurma || mudouTreino) {
+          await tx.treinoAgendado.deleteMany({
+            where: {
+              sessaoTreinoTurmaId: String(id),
+            },
+          });
+
+          if (atletaIdsDestino.length > 0) {
+            await tx.treinoAgendado.createMany({
+              data: atletaIdsDestino.map((atletaId) => ({
+                titulo: treinoDestino.nome,
+                atletaId,
+                turmaId: turmaDestinoId,
+                treinoProgramadoId: treinoDestinoId,
+                dataTreino: novaData,
+                dataExpiracao: null,
+                sessaoTreinoTurmaId: String(id),
+              })),
+            });
+          }
+        }
+
+        // 7. Substituir exercícios somente se o treino mudou.
+        if (sessaoAtual.treinoProgramadoId !== treinoDestinoId) {
+          await tx.sessaoTreinoTurmaExercicio.deleteMany({
+            where: {
+              sessaoId: id,
+            },
+          });
+
+          if (exerciciosDestino.length > 0) {
+            await tx.sessaoTreinoTurmaExercicio.createMany({
+              data: exerciciosDestino.map((exercicio, indice) => ({
+                sessaoId: id,
+                exercicioId: exercicio.exercicioId,
+                exercicioTemporarioId: exercicio.exercicioTemporarioId,
+                exercicioPersonalizadoId: exercicio.exercicioPersonalizadoId,
+                ordem: exercicio.ordem ?? indice + 1,
+                concluido: false,
+              })),
+            });
+          }
+        }
+
+        // 8. Atualizar a sessão.
+        const sessaoAtualizada = await tx.sessaoTreinoTurma.update({
+          where: {
+            id,
+          },
           data: {
-            dataTreino: novaData,
+            turmaId: turmaDestinoId,
+            treinoProgramadoId: treinoDestinoId,
+            data: novaData,
           },
         });
 
@@ -1286,7 +2013,7 @@ export async function remarcarSessao(
       }
     );
 
-    return res.json(atualizada);
+    return res.json(serializarBigInt(atualizada));
   } catch (err: any) {
     if (
       [
@@ -1300,6 +2027,64 @@ export async function remarcarSessao(
           "Esta sessão já possui realizações ou foi encerrada e não pode ser remarcada.",
       });
     }
+
+    if (err?.message === "SESSAO_DUPLICADA") {
+      return res.status(409).json({
+        code: "SESSAO_DUPLICADA",
+        message:
+          "Este treino já está agendado para esta turma neste dia e horário.",
+      });
+    }
+
+    if (err?.message === "SESSAO_LEGADA_SEM_VINCULO") {
+      return res.status(409).json({
+        code: "SESSAO_LEGADA_SEM_VINCULO",
+        message:
+          "Este treino foi criado antes da atualização do sistema e precisa ter seus agendamentos vinculados antes de ser editado ou excluído.",
+      });
+    }
+
+    if (err?.code === "P2002") {
+      return res.status(409).json({
+        code: "TREINO_AGENDADO_EXISTENTE",
+        message:
+          "Um ou mais atletas desta turma já possuem este treino agendado para o horário selecionado.",
+      });
+    }
+
+    if (
+      err?.message === "TURMA_FORA_DO_ESCOPO" ||
+      err?.message === "TREINO_FORA_DO_ESCOPO"
+    ) {
+      return res.status(403).json({
+        code: "ACTIVE_CONTEXT_MISMATCH",
+        message:
+          "Você não tem permissão para utilizar esta turma ou este treino.",
+      });
+    }
+
+    if (
+      err?.message === "TURMA_NAO_ENCONTRADA" ||
+      err?.message === "TREINO_NAO_ENCONTRADO"
+    ) {
+      return res.status(404).json({
+        code: err.message,
+        message:
+          "A turma ou o treino selecionado não foi encontrado.",
+      });
+    }
+
+    if (
+      err?.message ===
+      "AGENDAMENTOS_COM_DEPENDENCIAS"
+    ) {
+      return res.status(409).json({
+        code: "AGENDAMENTOS_COM_DEPENDENCIAS",
+        message:
+          "Este treino possui avaliações ou vínculos de reagendamento e não pode ser alterado ou excluído.",
+      });
+    }
+
     console.error("Erro remarcarSessao", err);
     res
       .status(err.status || 500)
@@ -1360,7 +2145,7 @@ export async function atualizarProgresso(req: AuthenticatedRequest, res: Respons
       include: { exercicios: true },
     });
 
-    return res.json(atualizada);
+    return res.json(serializarBigInt(atualizada));
   } catch (err: any) {
     console.error("Erro atualizarProgresso", err);
     return res.status(err.status || 500).json({ error: err.message || "Erro ao atualizar progresso" });
@@ -1419,28 +2204,7 @@ export async function finalizarSessao(
     }
 
     const agora = new Date();
-
     const inicio = sessao.startedAt ?? sessao.data;
-    const diffMs = Math.max(0, agora.getTime() - inicio.getTime());
-    const minutosReal = Math.max(1, Math.round(diffMs / 60000));
-
-    const minutosBase =
-      typeof sessao.treino.duracao === "number" && sessao.treino.duracao > 0
-        ? sessao.treino.duracao
-        : minutosReal;
-
-    let penalidadeAtraso = false;
-    let minutosConsiderados = minutosBase;
-
-    if (minutosReal > minutosBase + 2) {
-      penalidadeAtraso = true;
-      minutosConsiderados = Math.max(1, Math.round(minutosBase / 2));
-    }
-
-    const pontosBase = sessao.treino.pontuacao ?? 0;
-    const pontosAplicados = penalidadeAtraso
-      ? Math.round(pontosBase / 2)
-      : pontosBase;
 
     const presentes = sessao.presencas.filter(
       (p: any) => p.presente && p.atleta,
@@ -1479,7 +2243,7 @@ export async function finalizarSessao(
       ),
     ].sort();
 
-    const finalizada = await prisma.$transaction(
+    const resultadoFinalizacao = await prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`
           SELECT pg_advisory_xact_lock(
@@ -1490,7 +2254,14 @@ export async function finalizarSessao(
 
         const sessaoAtual = await tx.sessaoTreinoTurma.findUnique({
           where: { id: String(id) },
-          select: { status: true },
+          select: {
+            id: true,
+            status: true,
+            startedAt: true,
+            finishedAt: true,
+            tempoAtivoAcumuladoMs: true,
+            tempoAtivoDesde: true,
+          },
         });
 
         if (
@@ -1505,6 +2276,62 @@ export async function finalizarSessao(
           throw new Error("SESSAO_JA_FINALIZADA");
         }
 
+        // Calcula a duração oficial da sessão.
+        // O tempo pausado não entra na contagem.
+        const estadoTempo = {
+          tempoAtivoAcumuladoMs:
+            sessaoAtual.tempoAtivoAcumuladoMs,
+
+          tempoAtivoDesde:
+            sessaoAtual.tempoAtivoDesde,
+        };
+
+        const tempoFinalMs = calcularTempoAtivoMs(
+          estadoTempo,
+          agora
+        );
+
+        const duracaoRealSegundos =
+          calcularDuracaoSegundos(
+            estadoTempo,
+            agora
+          );
+
+        // Mantém pelo menos 1 minuto para as regras
+        // antigas de pontuação que trabalham em minutos.
+        const minutosReal = Math.max(
+          1,
+          Math.round(duracaoRealSegundos / 60)
+        );
+
+        const minutosBase =
+          typeof sessao.treino.duracao === "number" &&
+          sessao.treino.duracao > 0
+            ? sessao.treino.duracao
+            : minutosReal;
+
+        let penalidadeAtraso = false;
+
+        let minutosConsiderados = minutosBase;
+
+        // Mantém a regra de pontuação que já existia.
+        if (minutosReal > minutosBase + 2) {
+          penalidadeAtraso = true;
+
+          minutosConsiderados = Math.max(
+            1,
+            Math.round(minutosBase / 2)
+          );
+        }
+
+        const pontosBase =
+          sessao.treino.pontuacao ?? 0;
+
+        const pontosAplicados =
+          penalidadeAtraso
+            ? Math.round(pontosBase / 2)
+            : pontosBase;
+
         for (const atletaId of idsPresentes) {
           await tx.$queryRaw`
             SELECT pg_advisory_xact_lock(
@@ -1516,12 +2343,9 @@ export async function finalizarSessao(
           const agendamentos = await tx.treinoAgendado.findMany({
             where: {
               atletaId,
+              sessaoTreinoTurmaId: String(id),
               treinoProgramadoId: sessao.treinoProgramadoId,
               turmaId: sessao.turmaId,
-              dataTreino: {
-                gte: inicioDia,
-                lt: fimDia,
-              },
             },
             select: {
               id: true,
@@ -1593,7 +2417,8 @@ export async function finalizarSessao(
                 status: "CONCLUIDO",
                 execucaoStatus: "COMPLETED",
                 finishedAt: realizadoEm,
-                duracaoSegundos: minutosReal * 60,
+                // Tempo real da sessão, sem pausas.
+                duracaoSegundos: duracaoRealSegundos,
               },
             });
 
@@ -1655,24 +2480,59 @@ export async function finalizarSessao(
           });
         }
 
-        return tx.sessaoTreinoTurma.update({
-          where: { id: String(id) },
-          data: {
-            status: StatusSessaoTreinoTurma.FINALIZADO,
-            finishedAt: agora,
-            duracaoMinutosReal: minutosReal,
-            penalidadeAtraso,
-          },
-          include: {
-            presencas: true,
-          },
-        });
+        const finalizada =
+          await tx.sessaoTreinoTurma.update({
+            where: {
+              id: String(id),
+            },
+
+            data: {
+              status:
+                StatusSessaoTreinoTurma.FINALIZADO,
+
+              finishedAt: agora,
+
+              duracaoMinutosReal:
+                minutosReal,
+
+              penalidadeAtraso,
+
+              // Salva o tempo acumulado definitivo.
+              tempoAtivoAcumuladoMs:
+                tempoFinalMs,
+
+              // Encerra a contagem.
+              tempoAtivoDesde: null,
+            },
+
+            include: {
+              presencas: true,
+            },
+          });
+
+        return {
+          finalizada,
+          duracaoRealSegundos,
+          minutosReal,
+          minutosConsiderados,
+          pontosAplicados,
+          penalidadeAtraso,
+        };
       },
       {
         timeout: 60000,
         maxWait: 10000,
       }
     );
+
+    const {
+      finalizada,
+      duracaoRealSegundos,
+      minutosReal,
+      minutosConsiderados,
+      pontosAplicados,
+      penalidadeAtraso,
+    } = resultadoFinalizacao;
 
     const resultadosPontuacao = await Promise.allSettled(
       idsPresentes.map((atletaId) =>
@@ -1691,13 +2551,16 @@ export async function finalizarSessao(
       }
     }
 
-    res.json({
-      ...finalizada,
-      minutosReal,
-      minutosConsiderados,
-      pontosAplicadosPorAtleta: pontosAplicados,
-      penalidadeAtraso,
-    });
+    return res.json(
+      serializarBigInt({
+        ...finalizada,
+        duracaoRealSegundos,
+        minutosReal,
+        minutosConsiderados,
+        pontosAplicadosPorAtleta: pontosAplicados,
+        penalidadeAtraso,
+      })
+    );
   } catch (err: any) {
     const limite = respostaErroLimiteDiario(err);
 
@@ -1785,6 +2648,8 @@ export async function excluirSessao(
             treinoProgramadoId: true,
             turmaId: true,
             data: true,
+            startedAt: true,
+            finishedAt: true,
           },
         });
 
@@ -1793,10 +2658,24 @@ export async function excluirSessao(
         }
 
         if (
-          sessaoAtual.status ===
-          StatusSessaoTreinoTurma.FINALIZADO
+          sessaoAtual.status !== StatusSessaoTreinoTurma.AGENDADO ||
+          sessaoAtual.startedAt !== null ||
+          sessaoAtual.finishedAt !== null
         ) {
           throw new Error("SESSAO_COM_TREINOS_REALIZADOS");
+        }
+
+        const agendamentosSemVinculo = await tx.treinoAgendado.count({
+          where: {
+            turmaId: sessaoAtual.turmaId,
+            treinoProgramadoId: sessaoAtual.treinoProgramadoId,
+            dataTreino: sessaoAtual.data,
+            sessaoTreinoTurmaId: null,
+          },
+        });
+
+        if (agendamentosSemVinculo > 0) {
+          throw new Error("SESSAO_LEGADA_SEM_VINCULO");
         }
 
         const concluidos = await tx.treinoAgendado.count({
@@ -1813,12 +2692,61 @@ export async function excluirSessao(
           throw new Error("SESSAO_COM_TREINOS_REALIZADOS");
         }
 
+        const agendamentosEmExecucao = await tx.treinoAgendado.count({
+          where: {
+            sessaoTreinoTurmaId: id,
+            OR: [
+              { startedAt: { not: null } },
+              { finishedAt: { not: null } },
+              { status: "CONCLUIDO" },
+              {
+                submissaoTreinos: {
+                  some: {},
+                },
+              },
+              {
+                progressoExercicios: {
+                  some: {},
+                },
+              },
+              {
+                status: {
+                  not: "AGENDADO",
+                },
+              },
+            ],
+          },
+        });
+
+        if (agendamentosEmExecucao > 0) {
+          throw new Error("SESSAO_COM_TREINOS_REALIZADOS");
+        }
+
+        const presencasRegistradas = await tx.presencaSessaoTreino.count({
+          where: {
+            sessaoId: id,
+          },
+        });
+
+        if (presencasRegistradas > 0) {
+          throw new Error("SESSAO_COM_TREINOS_REALIZADOS");
+        }
+
+        const possuiDependencias =
+          await possuiDependenciasDeAgendamentos(
+            tx,
+            String(id)
+          );
+
+        if (possuiDependencias) {
+          throw new Error(
+            "AGENDAMENTOS_COM_DEPENDENCIAS"
+          );
+        }
+
         await tx.treinoAgendado.deleteMany({
           where: {
-            treinoProgramadoId:
-              sessaoAtual.treinoProgramadoId,
-            turmaId: sessaoAtual.turmaId,
-            dataTreino: sessaoAtual.data,
+            sessaoTreinoTurmaId: id,
             status: {
               not: "CONCLUIDO",
             },
@@ -1852,6 +2780,25 @@ export async function excluirSessao(
         code: "SESSION_HAS_COMPLETED_TRAININGS",
         message:
           "Esta sessão possui treinos realizados e não pode ser excluída.",
+      });
+    }
+
+    if (err?.message === "SESSAO_LEGADA_SEM_VINCULO") {
+      return res.status(409).json({
+        code: "SESSAO_LEGADA_SEM_VINCULO",
+        message:
+          "Este treino foi criado antes da atualização do sistema e precisa ter seus agendamentos vinculados antes de ser editado ou excluído.",
+      });
+    }
+
+    if (
+      err?.message ===
+      "AGENDAMENTOS_COM_DEPENDENCIAS"
+    ) {
+      return res.status(409).json({
+        code: "AGENDAMENTOS_COM_DEPENDENCIAS",
+        message:
+          "Este treino possui avaliações ou vínculos de reagendamento e não pode ser alterado ou excluído.",
       });
     }
 
