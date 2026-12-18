@@ -4,7 +4,7 @@ import { useParams, useLocation } from "wouter";
 import axios from "axios";
 import { ArrowLeft, Share2, CheckCircle2 } from "lucide-react";
 import { API } from "../config.js";
-import Storage from "../../../server/utils/storage.js";
+import Storage from "../utils/storage.js";
 import { publicImgUrl } from "../utils/publicUrl.js";
 import PerfilAtleta from "../components/perfil/PerfilAtleta.js";
 import PerfilProfessor from "../components/perfil/PerfilProfessor.js";

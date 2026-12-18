@@ -4,7 +4,6 @@ import React, { useContext, useEffect, useRef, useState, type SVGProps } from "r
 import { Link, useLocation } from "wouter";
 import {
   CalendarClock,
-  Timer,
   Volleyball,
   CircleX,
   CircleCheck,
@@ -32,6 +31,8 @@ import {
 import {
   PUBLIC_PATHS,
 } from "../../utils/publicRoutes.js";
+import DescansoConfiguravel from "../../components/treinos/DescansoConfiguravel.js";
+import { TreinosApi } from "../../utils/treinosApi.js";
 
 type AgendaTipo =
   | "TREINO"
@@ -85,6 +86,7 @@ interface TreinoAgendado {
     dataAgendada?: string | null;
     pontuacao?: number | null;
     exercicios: {
+      id: string;
       exercicio: {
         id: string;
         nome: string;
@@ -166,8 +168,8 @@ type MetodologiaCatalogo = {
 const now = new Date();
 const hoje = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-const TIMER_KEY = (id: string) => `footera:treinoTimerStart:${id}`;
 const CHECKLIST_KEY = (id: string) => `footera:treinoChecklist:${id}`;
+
 const VISIBLE_TREINOS = 6;
 const ROW_ESTIMATE_PX = 72;
 const DESAFIOS_MAX_PX = 240;
@@ -635,171 +637,6 @@ function getCriadorLabel(t: TreinoAgendado): string | null {
   return nome;
 }
 
-const PAUSA_OPCOES = [
-  { segundos: 30, label: "30s" },
-  { segundos: 45, label: "45s" },
-  { segundos: 60, label: "1min" },
-  { segundos: 90, label: "1min30s" },
-  { segundos: 120, label: "2min" },
-];
-
-function PausaEntreExercicios({
-  treinoEmAndamento,
-  podeConfigurar,
-}: {
-  treinoEmAndamento: boolean;
-  podeConfigurar: boolean;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const [duracao, setDuracao] = useState(60);
-  const [terminaEm, setTerminaEm] = useState<number | null>(null);
-  const [restante, setRestante] = useState(0);
-  const [terminou, setTerminou] = useState(false);
-  const painelRef = useRef<HTMLDivElement | null>(null);
-  const botaoRef = useRef<HTMLButtonElement | null>(null);
-  const emPausa = treinoEmAndamento && terminaEm !== null;
-  const tempoPausa = formatHHMMSS(restante).slice(3);
-
-  useEffect(() => {
-    if (!treinoEmAndamento) {
-      setTerminaEm(null);
-      setRestante(0);
-      setTerminou(false);
-    }
-    if (!podeConfigurar) setAberto(false);
-  }, [treinoEmAndamento, podeConfigurar]);
-
-  useEffect(() => {
-    if (terminaEm === null || !treinoEmAndamento) return;
-
-    // Usa o horário de término para não acumular atraso com a aba em segundo plano.
-    const atualizar = () => {
-      const segundos = Math.max(0, Math.ceil((terminaEm - Date.now()) / 1000));
-      setRestante(segundos);
-      if (segundos === 0) {
-        setTerminaEm(null);
-        setTerminou(true);
-      }
-    };
-
-    atualizar();
-    const intervalo = window.setInterval(atualizar, 250);
-    window.addEventListener("focus", atualizar);
-    document.addEventListener("visibilitychange", atualizar);
-
-    return () => {
-      window.clearInterval(intervalo);
-      window.removeEventListener("focus", atualizar);
-      document.removeEventListener("visibilitychange", atualizar);
-    };
-  }, [terminaEm, treinoEmAndamento]);
-
-  useEffect(() => {
-    if (!aberto) return;
-    const fecharFora = (event: PointerEvent) => {
-      if (!painelRef.current?.contains(event.target as Node)) setAberto(false);
-    };
-    const fecharEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setAberto(false);
-        botaoRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", fecharFora);
-    document.addEventListener("keydown", fecharEscape);
-    return () => {
-      document.removeEventListener("pointerdown", fecharFora);
-      document.removeEventListener("keydown", fecharEscape);
-    };
-  }, [aberto]);
-
-  return (
-    <div ref={painelRef} className="relative shrink-0">
-      <div className={`flex h-12 overflow-hidden rounded-xl border ${
-        emPausa
-          ? "border-amber-300 bg-amber-50 text-amber-800"
-          : "border-emerald-200 bg-emerald-50 text-emerald-800"
-      }`}>
-        <button
-          type="button"
-          disabled={!treinoEmAndamento || !podeConfigurar}
-          aria-label={emPausa
-            ? `Encerrar pausa: ${tempoPausa} restantes`
-            : `Iniciar pausa de ${duracao} segundos`}
-          title={emPausa ? "Encerrar pausa" : "Iniciar pausa"}
-          onClick={() => {
-            setAberto(false);
-            setTerminou(false);
-            if (emPausa) {
-              setTerminaEm(null);
-              setRestante(0);
-              return;
-            }
-            if (!treinoEmAndamento || !podeConfigurar) return;
-            setRestante(duracao);
-            setTerminaEm(Date.now() + duracao * 1000);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-3 text-sm font-semibold transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Timer className="h-4 w-4" />
-          <span className="font-mono tabular-nums" role="timer" aria-label="Tempo da pausa">
-            {emPausa ? tempoPausa : formatHHMMSS(duracao).slice(3)}
-          </span>
-        </button>
-
-        <button
-          ref={botaoRef}
-          type="button"
-          disabled={!podeConfigurar || emPausa}
-          onClick={() => setAberto((valor) => !valor)}
-          aria-label="Escolher duração da pausa"
-          aria-expanded={aberto}
-          aria-controls="opcoes-pausa-treino"
-          className="inline-flex w-9 items-center justify-center border-l border-emerald-200 transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <ChevronUp className={`h-4 w-4 transition-transform ${aberto ? "rotate-180" : ""}`} />
-        </button>
-      </div>
-
-      {aberto && podeConfigurar && !emPausa && (
-        <div
-          id="opcoes-pausa-treino"
-          role="group"
-          aria-label="Duração da pausa"
-          className="absolute bottom-full right-0 mb-2 w-36 overflow-hidden rounded-xl border border-emerald-100 bg-white p-1 shadow-lg"
-        >
-          {PAUSA_OPCOES.map((opcao) => (
-            <button
-              key={opcao.segundos}
-              type="button"
-              aria-pressed={duracao === opcao.segundos}
-              onClick={() => {
-                setDuracao(opcao.segundos);
-                setTerminou(false);
-                setAberto(false);
-                botaoRef.current?.focus();
-              }}
-              className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold ${
-                duracao === opcao.segundos
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              <span>{opcao.label}</span>
-              {duracao === opcao.segundos && <CircleCheck className="h-4 w-4" />}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <span role="status" className="sr-only">
-        {terminou ? "Pausa concluída. Você pode continuar os exercícios." : ""}
-      </span>
-    </div>
-  );
-}
-
-
 export default function TreinosAtletas({
   atletaGerenciadoId,
   atletaGerenciadoUsuarioId,
@@ -1096,11 +933,121 @@ export default function TreinosAtletas({
   const [elapsedByTreino, setElapsedByTreino] = useState<
     Record<string, number>
   >({});
-  const tickRef = useRef<number | null>(null);
+  const [tempoPausadoByTreino, setTempoPausadoByTreino] = useState<Record<string, boolean>>({});
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [fullscreenId, setFullscreenId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmarSaidaTreino, setConfirmarSaidaTreino] =
+    useState(false);
+
+  async function atualizarTempoOficial(
+    treinoAgendadoId: string
+  ) {
+    const resposta =
+      await TreinosApi.consultarTempo(
+        treinoAgendadoId
+      );
+
+    const dados = resposta.data;
+
+    const segundos = Math.floor(
+      Number(dados.tempoAtivoMs || 0) / 1000
+    );
+
+    setElapsedByTreino((anterior) => ({
+      ...anterior,
+      [treinoAgendadoId]: segundos,
+    }));
+
+    setTempoPausadoByTreino((anterior) => ({
+      ...anterior,
+      [treinoAgendadoId]:
+        Boolean(dados.pausado),
+    }));
+
+    return dados;
+  }
+
+  async function alternarPausaTreino(
+    treinoAgendadoId: string
+  ) {
+    if (!treinoAgendadoId) return;
+
+    try {
+      const estavaPausado =
+        tempoPausadoByTreino[treinoAgendadoId] !== false;
+
+      if (estavaPausado) {
+        await TreinosApi.retomarTempo(
+          treinoAgendadoId
+        );
+      } else {
+        await TreinosApi.pausarTempo(
+          treinoAgendadoId
+        );
+      }
+
+      await atualizarTempoOficial(
+        treinoAgendadoId
+      );
+
+      toast.success(
+        estavaPausado
+          ? "Cronômetro retomado!"
+          : "Cronômetro pausado!"
+      );
+    } catch (error: any) {
+      console.error(
+        "Erro ao alterar cronômetro:",
+        error
+      );
+
+      toast.error(
+        error?.response?.data?.message ||
+        "Não foi possível alterar o cronômetro."
+      );
+    }
+  }
+
+  async function sairDoTreino(
+    continuarContando: boolean
+  ) {
+    if (!fullscreenId) return;
+
+    const treinoId = fullscreenId;
+
+    try {
+      if (continuarContando) {
+        await TreinosApi.retomarTempo(
+          treinoId
+        );
+      } else {
+        await TreinosApi.pausarTempo(
+          treinoId
+        );
+      }
+
+      await atualizarTempoOficial(
+        treinoId
+      );
+
+      setConfirmarSaidaTreino(false);
+      setMenuOpen(false);
+      setFullscreenId(null);
+    } catch (error: any) {
+      console.error(
+        "Erro ao sair do treino:",
+        error
+      );
+
+      toast.error(
+        error?.response?.data?.message ||
+        error?.message ||
+        "Não foi possível atualizar o cronômetro."
+      );
+    }
+  }
 
   const [midiaExercicioAberta, setMidiaExercicioAberta] =
     useState<string | null>(null);
@@ -1113,37 +1060,37 @@ export default function TreinosAtletas({
 
   const fecharMidiaTimerRef = useRef<number | null>(null);
 
-useEffect(() => {
-  if (fecharMidiaTimerRef.current !== null) {
-    window.clearTimeout(fecharMidiaTimerRef.current);
-    fecharMidiaTimerRef.current = null;
-  }
-
-  setPlayerMidiaAberto(false);
-  setMidiaExercicioAberta(null);
-  setErroMidiaExercicio(null);
-}, [fullscreenId]);
-
-useEffect(() => {
-  return () => {
+  useEffect(() => {
     if (fecharMidiaTimerRef.current !== null) {
       window.clearTimeout(fecharMidiaTimerRef.current);
+      fecharMidiaTimerRef.current = null;
     }
-  };
-}, []);
 
-useEffect(() => {
-  if (atletaAtivo) {
-    return;
-  }
+    setPlayerMidiaAberto(false);
+    setMidiaExercicioAberta(null);
+    setErroMidiaExercicio(null);
+  }, [fullscreenId]);
 
-  setTreinosAgendados(
-    []
-  );
-}, [
-  atletaAtivo,
-  activeContext?.key,
-]);
+  useEffect(() => {
+    return () => {
+      if (fecharMidiaTimerRef.current !== null) {
+        window.clearTimeout(fecharMidiaTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (atletaAtivo) {
+      return;
+    }
+
+    setTreinosAgendados(
+      []
+    );
+  }, [
+    atletaAtivo,
+    activeContext?.key,
+  ]);
 
   async function carregarMetodologias() {
     try {
@@ -1877,7 +1824,8 @@ function navegarPeloMenu(rota: string) {
                       null;
 
                     return {
-                      _key: `${resolvedId}:${idx}`,
+                      id: String(ex.id ?? ""),
+                      _key: String(ex.id ?? ""),
 
                       exercicio: {
                         id: resolvedId,
@@ -2237,6 +2185,39 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
     return ad - bd;
   });
 
+  // ETAPA 22 — Treinos em andamento para retomada
+  const treinosEmAndamento = treinosAgendados
+    .filter((treino) => {
+      const status = String(
+        statusPorTreino[treino.id]?.status ??
+        treino.meuStatus ??
+        "PENDING"
+      ).toUpperCase();
+
+      const concluido =
+        treino.submissao?.feito === true ||
+        (treino.submissao?.aprovados ?? 0) > 0 ||
+        idsAgendadosSubmetidos.has(treino.id);
+
+      return status === "IN_PROGRESS" && !concluido;
+    })
+    .sort((a, b) => {
+      const inicioA = new Date(
+        statusPorTreino[a.id]?.startedAt ??
+        a.startedAt ??
+        0
+      ).getTime();
+
+      const inicioB = new Date(
+        statusPorTreino[b.id]?.startedAt ??
+        b.startedAt ??
+        0
+      ).getTime();
+
+      return inicioB - inicioA;
+    })
+    .slice(0, 3);
+
   type TileInfo = {
     id: string;
     titulo: string;
@@ -2254,10 +2235,10 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
     const d = getDataExibicaoTreino(t);
     const isToday = d ? sameDay(d, hoje) : false;
 
-    const st = (t.meuStatus ?? statusPorTreino[t.id]?.status) as
-      | TreinoStatus
-      | string
-      | undefined;
+    const st = (
+      statusPorTreino[t.id]?.status ??
+      t.meuStatus
+    ) as TreinoStatus | string | undefined;
 
     const submittedAgendado =
       (t.submissao?.aprovados ?? 0) > 0 ||
@@ -2270,8 +2251,9 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
 
     const isMissed =
       !submittedAgendado &&
-      (diaPassou || expiradoBackend) &&
-      st !== "COMPLETED";
+      st !== "COMPLETED" &&
+      st !== "IN_PROGRESS" &&
+      (diaPassou || expiradoBackend);
 
     let statusClass = "bg-gray-50";
     let borderClass = "border-gray-300";
@@ -2315,83 +2297,279 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
   const tiles: TileInfo[] = ordenados.map((t) => computeTile(t));
 
   useEffect(() => {
-    const initialChecklist: Record<string, Checklist> = {};
-    const initialElapsed: Record<string, number> = {};
+    if (!fullscreenId) return;
 
-    treinosAgendados.forEach((t) => {
-      const rawCk = localStorage.getItem(CHECKLIST_KEY(t.id));
-      if (rawCk) {
-        try {
-          const parsed = JSON.parse(rawCk) as Checklist;
-          initialChecklist[t.id] = parsed;
-        } catch {}
+    const treinoId = fullscreenId;
+
+    let cancelado = false;
+
+    async function carregarChecklist() {
+      try {
+        const resposta =
+          await TreinosApi.consultarProgressoExercicios(
+            treinoId
+          );
+
+        if (cancelado) return;
+
+        setChecklistByTreino((anterior) => ({
+          ...anterior,
+          [treinoId]:
+            resposta.data?.checklist ?? {},
+        }));
+      } catch (error) {
+        console.error(
+          "Erro ao recuperar exercícios:",
+          error
+        );
       }
-
-      const rawStart = localStorage.getItem(TIMER_KEY(t.id));
-      if (rawStart) {
-        const startMs = Number(rawStart);
-        if (!Number.isNaN(startMs)) {
-          const sec = Math.floor((Date.now() - startMs) / 1000);
-          if (sec > 0) {
-            initialElapsed[t.id] = sec;
-          }
-        }
-      }
-    });
-
-    if (Object.keys(initialChecklist).length) {
-      setChecklistByTreino((prev) => ({ ...initialChecklist, ...prev }));
-    }
-    if (Object.keys(initialElapsed).length) {
-      setElapsedByTreino((prev) => ({ ...initialElapsed, ...prev }));
-    }
-  }, [treinosAgendados]);
-
-  useEffect(() => {
-    if (!fullscreenId) {
-      if (tickRef.current != null) {
-        window.clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
-      return;
     }
 
-    const st = statusPorTreino[fullscreenId]?.status as
-      | TreinoStatus
-      | undefined;
-
-    if (st !== "IN_PROGRESS") {
-      if (tickRef.current != null) {
-        window.clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
-      return;
-    }
-
-    const key = TIMER_KEY(fullscreenId);
-    let startMs = Number(localStorage.getItem(key) || "");
-    if (!startMs || Number.isNaN(startMs)) {
-      startMs = Date.now();
-      localStorage.setItem(key, String(startMs));
-    }
-
-    const update = () => {
-      const sec = Math.floor((Date.now() - startMs) / 1000);
-      setElapsedByTreino((prev) => ({
-        ...prev,
-        [fullscreenId]: sec,
-      }));
-    };
-
-    update();
-    const id = window.setInterval(update, 1000);
-    tickRef.current = id as any;
+    void carregarChecklist();
 
     return () => {
-      window.clearInterval(id);
-      tickRef.current = null;
+      cancelado = true;
     };
-  }, [fullscreenId, statusPorTreino]);
+  }, [fullscreenId]);
+
+  const idsTreinosEmAndamento = treinosEmAndamento
+    .map((treino) => treino.id)
+    .join("|");
+
+  useEffect(() => {
+    if (!idsTreinosEmAndamento) return;
+
+    let cancelado = false;
+
+    const ids = idsTreinosEmAndamento
+      .split("|")
+      .filter(Boolean);
+
+    async function carregarProgressoInicial() {
+      const resultados = await Promise.allSettled(
+        ids.map(async (treinoId) => {
+          const resposta =
+            await TreinosApi.consultarProgressoExercicios(
+              treinoId
+            );
+
+          return {
+            treinoId,
+            checklist: resposta.data?.checklist ?? {},
+          };
+        })
+      );
+
+      if (cancelado) return;
+
+      setChecklistByTreino((anterior) => {
+        const atualizado = { ...anterior };
+
+        for (const resultado of resultados) {
+          if (resultado.status !== "fulfilled") {
+            console.error(
+              "Erro ao carregar progresso de treino:",
+              resultado.reason
+            );
+            continue;
+          }
+
+          const { treinoId, checklist } = resultado.value;
+
+          atualizado[treinoId] = checklist;
+        }
+
+        return atualizado;
+      });
+    }
+
+    void carregarProgressoInicial();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [idsTreinosEmAndamento]);
+
+  useEffect(() => {
+    if (!idsTreinosEmAndamento) return;
+
+    let cancelado = false;
+
+    const ids = idsTreinosEmAndamento
+      .split("|")
+      .filter(Boolean);
+
+    async function atualizarTempos() {
+      const resultados = await Promise.allSettled(
+        ids.map(async (id) => {
+          const resposta = await TreinosApi.consultarTempo(id);
+
+          return {
+            id,
+            segundos: Math.floor(
+              Number(resposta.data.tempoAtivoMs ?? 0) / 1000
+            ),
+            pausado: Boolean(resposta.data.pausado),
+          };
+        })
+      );
+
+      if (cancelado) return;
+
+      for (const resultado of resultados) {
+        if (resultado.status !== "fulfilled") {
+          console.error(
+            "Erro ao carregar cronômetro do card:",
+            resultado.reason
+          );
+          continue;
+        }
+
+        const { id, segundos, pausado } = resultado.value;
+
+        setElapsedByTreino((anterior) => ({
+          ...anterior,
+          [id]: segundos,
+        }));
+
+        setTempoPausadoByTreino((anterior) => ({
+          ...anterior,
+          [id]: pausado,
+        }));
+      }
+    }
+
+    void atualizarTempos();
+
+    const intervalo = window.setInterval(() => {
+      if (!document.hidden) {
+        void atualizarTempos();
+      }
+    }, 5000);
+
+    return () => {
+      cancelado = true;
+      window.clearInterval(intervalo);
+    };
+  }, [idsTreinosEmAndamento]);
+
+  useEffect(() => {
+    if (!fullscreenId) return;
+
+    const treinoId = fullscreenId;
+
+    const statusAtual =
+      statusPorTreino[treinoId]?.status;
+
+    if (statusAtual !== "IN_PROGRESS") {
+      return;
+    }
+
+    let cancelado = false;
+
+    const referencia = {
+      tempoBaseMs: 0,
+      consultadoEm: Date.now(),
+      pausado: true,
+      carregado: false,
+    };
+
+    function atualizarTela() {
+      if (cancelado || !referencia.carregado) {
+        return;
+      }
+
+      const tempoMs = referencia.pausado
+        ? referencia.tempoBaseMs
+        : referencia.tempoBaseMs +
+          Math.max(
+            0,
+            Date.now() - referencia.consultadoEm
+          );
+
+      const segundos = Math.floor(tempoMs / 1000);
+
+      setElapsedByTreino((anterior) => {
+        if (anterior[treinoId] === segundos) {
+          return anterior;
+        }
+
+        return {
+          ...anterior,
+          [treinoId]: segundos,
+        };
+      });
+    }
+
+    async function sincronizarComBackend() {
+      try {
+        const resposta =
+          await TreinosApi.consultarTempo(treinoId);
+
+        if (cancelado) return;
+
+        const dados = resposta.data;
+
+        referencia.tempoBaseMs = Math.max(
+          0,
+          Number(dados.tempoAtivoMs ?? 0)
+        );
+
+        referencia.consultadoEm = Date.now();
+
+        referencia.pausado = Boolean(
+          dados.pausado
+        );
+
+        referencia.carregado = true;
+
+        setTempoPausadoByTreino((anterior) => ({
+          ...anterior,
+          [treinoId]: referencia.pausado,
+        }));
+
+        atualizarTela();
+      } catch (error) {
+        console.error(
+          "Erro ao sincronizar cronômetro:",
+          error
+        );
+      }
+    }
+
+    function aoVoltarParaPagina() {
+      if (!document.hidden) {
+        void sincronizarComBackend();
+      }
+    }
+
+    const intervalo = window.setInterval(
+      atualizarTela,
+      250
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      aoVoltarParaPagina
+    );
+
+    void sincronizarComBackend();
+
+    return () => {
+      cancelado = true;
+
+      window.clearInterval(intervalo);
+
+      document.removeEventListener(
+        "visibilitychange",
+        aoVoltarParaPagina
+      );
+    };
+  }, [
+    fullscreenId,
+    statusPorTreino[fullscreenId ?? ""]?.status,
+    tempoPausadoByTreino[fullscreenId ?? ""],
+  ]);
 
   useEffect(() => {
     if (!addFiltroOpen) return;
@@ -2488,22 +2666,6 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
         data?.startedAt ||
         new Date().toISOString();
 
-      const startedAtMs =
-        new Date(
-          startedAt
-        ).getTime();
-
-      localStorage.setItem(
-        TIMER_KEY(id),
-        String(
-          Number.isFinite(
-            startedAtMs
-          )
-            ? startedAtMs
-            : Date.now()
-        )
-      );
-
       setStatusPorTreino(
         (state) => ({
           ...state,
@@ -2517,12 +2679,7 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
         })
       );
 
-      setElapsedByTreino(
-        (prev) => ({
-          ...prev,
-          [id]: 0,
-        })
-      );
+      await atualizarTempoOficial(id);
     } catch (error: any) {
       console.error(
         "Erro ao iniciar treino:",
@@ -2628,15 +2785,10 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
         },
       }));
 
-      localStorage.removeItem(TIMER_KEY(treino.id));
       setElapsedByTreino((prev) => {
         const { [treino.id]: _, ...rest } = prev;
         return rest;
       });
-      if (tickRef.current != null) {
-        window.clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
 
       setFullscreenId(null);
 
@@ -2754,7 +2906,6 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
       setTreinosAgendados((arr) => arr.filter((t) => t.id !== id));
       setFullscreenId(null);
 
-      localStorage.removeItem(TIMER_KEY(id));
       localStorage.removeItem(CHECKLIST_KEY(id));
       setElapsedByTreino((prev) => {
         const { [id]: _, ...rest } = prev;
@@ -2777,30 +2928,68 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
 
     const ck = checklistByTreino[t.id] ?? {};
     const tileInfo = tiles.find((tl) => tl.id === t.id);
-    const isMissedTreino = tileInfo?.isMissed ?? false;
-    const toggleExercicio = (itemKey: string) => {
-      if (isMissedTreino) return;
+    const statusAtual = String(
+      statusPorTreino[t.id]?.status ??
+      t.meuStatus ??
+      "PENDING"
+    ).toUpperCase();
 
-      setChecklistByTreino((prev) => {
-        const atualTreino = { ...(prev[t.id] ?? {}) };
-        const novoValor = !atualTreino[itemKey];
-        atualTreino[itemKey] = novoValor;
+    const isMissedTreino =
+      statusAtual !== "IN_PROGRESS" &&
+      (tileInfo?.isMissed ?? false);
 
-        const next = { ...prev, [t.id]: atualTreino };
-        try {
-          localStorage.setItem(CHECKLIST_KEY(t.id), JSON.stringify(atualTreino));
-        } catch {}
-        return next;
-      });
+    const toggleExercicio = async (
+      itemKey: string
+) => {
+  if (isMissedTreino) return;
+
+  const valorAnterior = Boolean(
+    checklistByTreino[t.id]?.[itemKey]
+  );
+
+  const novoValor = !valorAnterior;
+
+  if (!itemKey || itemKey === "undefined") {
+    toast.error(
+      "Identificador do exercício inválido."
+    );
+    return;
+  }
+
+  setChecklistByTreino((anterior) => ({
+    ...anterior,
+    [t.id]: {
+      ...(anterior[t.id] ?? {}),
+      [itemKey]: novoValor,
+    },
+  }));
+
+  try {
+    await TreinosApi.atualizarProgressoExercicio(
+      t.id,
+      itemKey,
+      novoValor
+    );
+      } catch (error: any) {
+        setChecklistByTreino((anterior) => ({
+          ...anterior,
+          [t.id]: {
+            ...(anterior[t.id] ?? {}),
+            [itemKey]: valorAnterior,
+          },
+        }));
+
+        toast.error(
+          error?.response?.data?.message ||
+          "Não foi possível atualizar o exercício."
+        );
+      }
     };
 
 type ExercicioDaLista = (typeof exs)[number];
 
 function obterItemKey(ex: ExercicioDaLista) {
-  return String(
-    (ex as any)._key ??
-    ex.exercicio.id
-  );
+  return String(ex.id || "");
 }
 
 function obterMidiaUrl(ex: ExercicioDaLista) {
@@ -3189,6 +3378,107 @@ return (
 
                 {mainTab === "treinos" && (
                   <div className="space-y-8">
+
+                    {/* ETAPA 22 — Retomar treinos iniciados */}
+                    {treinosEmAndamento.length > 0 && (
+                      <section className="rounded-2xl border border-green-200 bg-green-50 p-4 shadow-sm">
+                        <div className="mb-3">
+                          <h2 className="text-lg font-bold text-green-900">
+                            Continue seu treino
+                          </h2>
+
+                          <p className="text-sm text-green-800/70">
+                            Você possui treinos em andamento.
+                            Continue de onde parou!
+                          </p>
+                        </div>
+
+                        <div className="space-y-3">
+                          {treinosEmAndamento.map((treino) => {
+                            const exercicios =
+                              treino.treinoProgramado?.exercicios ?? [];
+
+                            const checklist =
+                              checklistByTreino[treino.id] ?? {};
+
+                            const concluidos = exercicios.filter((ex) => {
+                              const itemId = String(ex.id || "");
+
+                              return (
+                                itemId.length > 0 &&
+                                checklist[itemId] === true
+                              );
+                            }).length;
+
+                            const total = exercicios.length;
+
+                            const percentual =
+                              total > 0
+                                ? Math.round((concluidos / total) * 100)
+                                : 0;
+
+                            return (
+                              <div
+                                key={treino.id}
+                                className="rounded-xl border border-green-100 bg-white p-3"
+                              >
+                                <h3 className="font-semibold text-gray-900">
+                                  {treino.titulo}
+                                </h3>
+
+                                <p className="mt-1 text-xs text-gray-500">
+                                  {concluidos} de {total} exercícios marcados
+                                </p>
+
+                                <div className="mt-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2">
+                                  <div>
+                                    <p className="text-xs text-emerald-700">
+                                      Tempo de treino
+                                    </p>
+
+                                    <p className="font-mono text-lg font-bold text-emerald-900">
+                                      {formatHHMMSS(
+                                        elapsedByTreino[treino.id] ?? 0
+                                      )}
+                                    </p>
+                                  </div>
+
+                                  <span className="text-xs font-semibold text-emerald-800">
+                                    {tempoPausadoByTreino[treino.id] === true
+                                      ? "Pausado"
+                                      : tempoPausadoByTreino[treino.id] === false
+                                        ? "Em andamento"
+                                        : "Carregando..."}
+                                  </span>
+                                </div>
+
+                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
+                                  <div
+                                    className="h-full rounded-full bg-green-600 transition-all"
+                                    style={{
+                                      width: `${percentual}%`,
+                                    }}
+                                  />
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExpandedId(treino.id);
+                                    setFullscreenId(treino.id);
+                                    setMenuOpen(false);
+                                  }}
+                                  className="mt-3 w-full rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-800"
+                                >
+                                  Continuar treino
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+
                     <section>
                       <div className="mb-3">
                         <h2 className="text-xl font-bold text-gray-900">Hoje</h2>
@@ -3915,6 +4205,74 @@ return (
         </div>
       )}
 
+      {confirmarSaidaTreino && fullscreenId && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-saida-treino"
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="text-center">
+              <div className="mb-3 text-4xl">⏱️</div>
+
+              <h2
+                id="titulo-saida-treino"
+                className="text-xl font-bold text-green-900"
+              >
+                Deseja continuar contando o tempo?
+              </h2>
+
+              <p className="mt-3 text-sm text-gray-600">
+                Seu treino continuará salvo.
+                Escolha como deseja controlar o cronômetro
+                enquanto estiver fora.
+              </p>
+
+              <div className="mt-4 rounded-xl bg-green-50 p-3">
+                <p className="text-xs text-green-700">
+                  Tempo atual
+                </p>
+
+                <p className="font-mono text-2xl font-bold text-green-900">
+                  {formatHHMMSS(
+                    elapsedByTreino[fullscreenId] ?? 0
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => sairDoTreino(false)}
+                className="w-full rounded-xl bg-green-700 px-4 py-3 font-semibold text-white hover:bg-green-800"
+              >
+                Pausar tempo e sair
+              </button>
+
+              <button
+                type="button"
+                onClick={() => sairDoTreino(true)}
+                className="w-full rounded-xl border border-green-700 bg-white px-4 py-3 font-semibold text-green-800 hover:bg-green-50"
+              >
+                Continuar contando e sair
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmarSaidaTreino(false);
+                }}
+                className="w-full py-2 text-sm text-gray-500"
+              >
+                Cancelar e voltar ao treino
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {fullscreenId && (
          <div className="fixed inset-0 z-[100] bg-white flex flex-col">
           <div className="sticky top-0 z-10 px-4 py-3 border-b bg-white/95 backdrop-blur">
@@ -3950,8 +4308,12 @@ return (
               const elapsed =
                 fullscreenId && (elapsedByTreino[fullscreenId] ?? 0);
 
-              const exList = atual?.treinoProgramado?.exercicios ?? [];
-              const exKeys = exList.map((e: any) => e?._key ?? e?.exercicio?.id).filter(Boolean);
+              const exList =
+                atual?.treinoProgramado?.exercicios ?? [];
+
+              const exKeys = exList
+                .map((e) => String(e.id || ""))
+                .filter(Boolean);
               const ck = fullscreenId ? checklistByTreino[fullscreenId] ?? {} : {};
               const total = exKeys.length;
               const allChecked = total > 0 && exKeys.every((k: string) => ck[k]);
@@ -3973,8 +4335,9 @@ return (
 
               return (
                 <div className="relative flex items-center gap-3">
+
                   {st === "IN_PROGRESS" && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="pointer-events-none absolute inset-0 hidden items-center justify-center lg:flex">
                       <div
                         className="font-mono font-black text-4xl sm:text-5xl text-emerald-700 tracking-[.15em]"
                         aria-live="polite"
@@ -3984,13 +4347,46 @@ return (
                     </div>
                   )}
 
+                  {st === "IN_PROGRESS" && fullscreenId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void alternarPausaTreino(fullscreenId)
+                      }
+                      disabled={
+                        tempoPausadoByTreino[fullscreenId] === undefined
+                      }
+                      className="relative z-10 flex min-w-0 flex-col items-center justify-center rounded-lg border border-emerald-600 bg-white px-2 py-1.5 text-[11px] font-semibold text-emerald-800 disabled:opacity-50 sm:px-3 sm:py-2 sm:text-xs"
+                    >
+                      <span>
+                        {tempoPausadoByTreino[fullscreenId] === undefined
+                          ? "Carregando"
+                          : tempoPausadoByTreino[fullscreenId]
+                            ? "Retomar"
+                            : "Pausar"}
+                      </span>
+
+                      <span className="font-mono text-xs font-bold lg:hidden">
+                        {formatHHMMSS(
+                          elapsedByTreino[fullscreenId] ?? 0
+                        )}
+                      </span>
+                    </button>
+                  )}
+
                   <button
+                    type="button"
                     onClick={() => {
+                      if (st === "IN_PROGRESS") {
+                        setConfirmarSaidaTreino(true);
+                        return;
+                      }
+
                       setMenuOpen(false);
                       setFullscreenId(null);
                     }}
                     className="inline-flex items-center justify-center p-2 rounded-md border bg-white hover:bg-gray-50 relative z-10"
-                    aria-label="Fechar"
+                    aria-label="Fechar treino"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -4119,8 +4515,12 @@ return (
               }
             }
 
-            const exList = t.treinoProgramado?.exercicios ?? [];
-            const exKeys = exList.map((e: any) => e?._key ?? e?.exercicio?.id).filter(Boolean);
+            const exList =
+              t.treinoProgramado?.exercicios ?? [];
+
+            const exKeys = exList
+              .map((e) => String(e.id || ""))
+              .filter(Boolean);
             const ck = checklistByTreino[fullscreenId] ?? {};
             const total = exKeys.length;
             const allChecked = total > 0 && exKeys.every((k: string) => ck[k]);
@@ -4160,7 +4560,7 @@ return (
               blockStartByTime;
             const visuallyDisabled = disabledCentral || finalIsMissed;
 
-            const handleCentralClick = () => {
+            const handleCentralClick = async () => {
               if (isCompletedTreino) {
                 toast.success(
                   "Este treino já foi concluído e aprovado. Você ainda pode revisar os exercícios quando quiser. 😉"
@@ -4183,25 +4583,37 @@ return (
               }
 
               if (st === "IN_PROGRESS") {
-                if (tickRef.current != null) {
-                  window.clearInterval(tickRef.current);
-                  tickRef.current = null;
+                try {
+                  const dadosTempo =
+                    await atualizarTempoOficial(fullscreenId);
+
+                  const currentElapsed = Math.floor(
+                    Number(dadosTempo.tempoAtivoMs ?? 0) / 1000
+                  );
+
+                  setElapsedByTreino((prev) => ({
+                    ...prev,
+                    [fullscreenId]: currentElapsed,
+                  }));
+
+                  setStatusPorTreino((prev) => ({
+                    ...prev,
+                    [fullscreenId]: {
+                      ...(prev[fullscreenId] ?? {}),
+                      status: "READY_TO_SUBMIT",
+                    },
+                  }));
+                } catch (error: any) {
+                  console.error(
+                    "Erro ao preparar finalização:",
+                    error
+                  );
+
+                  toast.error(
+                    error?.response?.data?.message ||
+                    "Não foi possível recuperar o tempo do treino."
+                  );
                 }
-                localStorage.removeItem(TIMER_KEY(fullscreenId));
-
-                const currentElapsed = elapsedByTreino[fullscreenId] ?? 0;
-                setElapsedByTreino((prev) => ({
-                  ...prev,
-                  [fullscreenId]: currentElapsed,
-                }));
-
-                setStatusPorTreino((prev) => ({
-                  ...prev,
-                  [fullscreenId]: {
-                    ...(prev[fullscreenId] ?? {}),
-                    status: "READY_TO_SUBMIT",
-                  },
-                }));
 
                 return;
               }
@@ -4328,9 +4740,9 @@ return (
                   >
                     {labelCentral}
                   </button>
-                  <PausaEntreExercicios
+                  <DescansoConfiguravel
                     key={fullscreenId}
-                    treinoEmAndamento={st === "IN_PROGRESS"}
+                    habilitado={st === "IN_PROGRESS"}
                     podeConfigurar={
                       !isCompletedTreino &&
                       !isReadyToSubmit &&

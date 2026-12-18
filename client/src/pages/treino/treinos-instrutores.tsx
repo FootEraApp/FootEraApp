@@ -21,6 +21,7 @@ import {
 import {
   PUBLIC_PATHS,
 } from "../../utils/publicRoutes.js";
+import DescansoConfiguravel from "../../components/treinos/DescansoConfiguravel.js";
 
 const Storage = {
   get token() {
@@ -148,9 +149,9 @@ type MetodologiaCard = {
   nivel?: "Base" | "Avancado" | "Performance" | string | null;
   jaAssinada?: boolean;
   tags?: string[];
-  mediaAvaliacao: number;   
-  notaCount: number;    
-  pontos: number; 
+  mediaAvaliacao: number;
+  notaCount: number;
+  pontos: number;
   publicoAlvo?: MetodologiaPublico | null;
   totalReviews?: number | null;
 };
@@ -177,11 +178,11 @@ type SessaoDeHoje = {
 };
 
 type StartWindowInfo = {
-  hasTime: boolean;    
-  canStart: boolean; 
-  isLate: boolean;     
-  startAt: Date;       
-  lateAt: Date;       
+  hasTime: boolean;
+  canStart: boolean;
+  isLate: boolean;
+  startAt: Date;
+  lateAt: Date;
 };
 
 function parseDateSafe(raw: any): Date | null {
@@ -240,8 +241,8 @@ function getStartWindowInfo(d: Date | null): StartWindowInfo | null {
 
   if (hasHoraMarcada(d)) {
     const startAt = d;
-    const canStartFrom = new Date(startAt.getTime() - 60 * 60 * 1000); 
-    const lateAt = new Date(startAt.getTime() + 60 * 60 * 1000);       
+    const canStartFrom = new Date(startAt.getTime() - 60 * 60 * 1000);
+    const lateAt = new Date(startAt.getTime() + 60 * 60 * 1000);
 
     const canStart = now >= canStartFrom && now <= lateAt;
     const isLate = now > lateAt;
@@ -386,7 +387,7 @@ function getYMDInBRT(d: Date) {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(d); 
+  }).format(d);
   const [Y, M, D] = parts.split("-").map(Number);
   return { Y, M, D };
 }
@@ -650,6 +651,7 @@ export default function TreinosInstrutores({
   ] = useState<TreinoProgramado | null>(
     null
   );
+  const [sessaoSalvandoId, setSessaoSalvandoId] = useState<string | null>(null);
 
   function getExerciseVideoKey(ex: ExercicioSessaoDetalhe) {
     if (ex.exercicioId) return `catalogo:${ex.exercicioId}`;
@@ -727,6 +729,24 @@ export default function TreinosInstrutores({
   const [modalSessaoId, setModalSessaoId] = useState<string | null>(null);
   const [presentesSelecionados, setPresentesSelecionados] = useState<string[]>([]);
   const [clockNow, setClockNow] = useState<number>(Date.now());
+  const [tempoSessao, setTempoSessao] = useState<
+    Record<
+      string,
+      {
+        tempoAtivoMs: number;
+        pausado: boolean;
+        consultadoEm: number;
+      }
+    >
+  >({});
+
+  const [editarTurmaBySessaoId, setEditarTurmaBySessaoId] =
+    useState<Record<string, string>>({});
+
+  const [editarTreinoBySessaoId, setEditarTreinoBySessaoId] =
+    useState<Record<string, string>>({});
+
+  const [alterandoPausaSessaoId, setAlterandoPausaSessaoId] = useState<string | null>(null);
   const [professoresVinculadosIds, setProfessoresVinculadosIds] = useState<string[]>([]);
   const [professoresVinculadosNomeById, setProfessoresVinculadosNomeById] = useState<Record<string, string>>({});
   const [realizadoCountByTreinoId, setRealizadoCountByTreinoId] = useState<Record<string, number>>({});
@@ -862,7 +882,7 @@ export default function TreinosInstrutores({
         );
 
         const txt = await res.text().catch(() => "");
-        
+
         if (!res.ok) {
           setProfessoresVinculadosIds([]);
           setProfessoresVinculadosNomeById({});
@@ -917,10 +937,24 @@ export default function TreinosInstrutores({
   useEffect(() => {
     const id = setInterval(() => {
       setClockNow(Date.now());
-    }, 1000); 
+    }, 1000);
 
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!sessaoAbertaExerciciosId) return;
+
+    const sessaoId = sessaoAbertaExerciciosId;
+
+    void consultarTempoAtivoSessao(sessaoId).catch(console.error);
+
+    const intervalo = window.setInterval(() => {
+      void consultarTempoAtivoSessao(sessaoId).catch(console.error);
+    }, 15000);
+
+    return () => window.clearInterval(intervalo);
+  }, [sessaoAbertaExerciciosId]);
 
   useEffect(() => {
     let alive = true;
@@ -953,7 +987,7 @@ export default function TreinosInstrutores({
     setErroMetodologias(null);
 
     try {
-      const publicoParam = filtroPublico; 
+      const publicoParam = filtroPublico;
 
       const r = await fetch(
         `${API.BASE_URL}/api/metodologias/visiveis?publico=${encodeURIComponent(publicoParam)}`,
@@ -1452,20 +1486,87 @@ export default function TreinosInstrutores({
     }, 80);
   }
 
+  async function consultarTempoAtivoSessao(sessaoId: string) {
+    const token = getToken();
+    if (!token) return;
+
+    const res = await fetch(
+      `${API.BASE_URL}/api/sessoes-turma/${encodeURIComponent(sessaoId)}/tempo`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!res.ok) return;
+
+    const dados = await res.json();
+
+    setTempoSessao((anterior) => ({
+      ...anterior,
+      [sessaoId]: {
+        tempoAtivoMs: Number(dados.tempoAtivoMs ?? 0),
+        pausado: Boolean(dados.pausado),
+        consultadoEm: Date.now(),
+      },
+    }));
+  }
+
+  async function alternarPausaSessao(sessaoId: string) {
+    const token = getToken();
+    const estado = tempoSessao[sessaoId];
+
+    if (!token || !estado || alterandoPausaSessaoId) return;
+
+    const acao = estado.pausado ? "retomar" : "pausar";
+
+    setAlterandoPausaSessaoId(sessaoId);
+
+    try {
+      const res = await fetch(
+        `${API.BASE_URL}/api/sessoes-turma/${encodeURIComponent(sessaoId)}/${acao}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const dados = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(
+          dados.message || "Não foi possível alterar a sessão."
+        );
+      }
+
+      setTempoSessao((anterior) => ({
+        ...anterior,
+        [sessaoId]: {
+          tempoAtivoMs: Number(dados.tempoAtivoMs ?? 0),
+          pausado: Boolean(dados.pausado),
+          consultadoEm: Date.now(),
+        },
+      }));
+
+      toast.success(
+        dados.pausado ? "Treino pausado." : "Treino retomado."
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro ao alterar a sessão."
+      );
+    } finally {
+      setAlterandoPausaSessaoId(null);
+    }
+  }
+
   async function finalizarTreinoSessao(sessaoId: string) {
     const token = getToken();
-
-    const sessao = sessoesDeHoje.find((x: any) => x.id === sessaoId);
-
-    let tempoSeg = 0;
-
-    if (sessao?.startedAt) {
-      const inicioMs = new Date(sessao.startedAt).getTime();
-      tempoSeg = Math.max(1, Math.round((Date.now() - inicioMs) / 1000));
-    } else if (startedAtRef.current) {
-      const inicioMs = new Date(startedAtRef.current).getTime();
-      tempoSeg = Math.max(1, Math.round((Date.now() - inicioMs) / 1000));
-    }
 
     const res = await fetch(
       `${API.BASE_URL}/api/sessoes-turma/${encodeURIComponent(sessaoId)}/finalizar`,
@@ -1482,7 +1583,9 @@ export default function TreinosInstrutores({
     }
 
     const pontos = encodeURIComponent(String(js?.pontosAplicadosPorAtleta ?? 0));
-    const tempo = encodeURIComponent(String(tempoSeg));
+    const tempo = encodeURIComponent(
+      String(js?.duracaoRealSegundos ?? 0)
+    );
 
     sessionStorage.removeItem(getStartedAtStorageKey(sessaoId));
     startedAtRef.current = null;
@@ -1602,8 +1705,20 @@ export default function TreinosInstrutores({
       sessionStorage.setItem(getStartedAtStorageKey(sessaoId), startedAtValue);
 
       setModalSessaoId(null);
+
+      setTempoSessao((anterior) => ({
+        ...anterior,
+        [sessaoId]: {
+          tempoAtivoMs: 0,
+          pausado: false,
+          consultadoEm: Date.now(),
+        },
+      }));
+
       setSessaoAbertaExerciciosId(sessaoId);
+
       await carregarSessoesDeHoje();
+      await consultarTempoAtivoSessao(sessaoId);
     } catch (e) {
       console.error("[treinos] erro ao confirmar presenças:", e);
       toast.error("Erro inesperado ao iniciar o treino.");
@@ -1698,6 +1813,59 @@ export default function TreinosInstrutores({
     return `treino_startedAt_${sessaoId}`;
   }
 
+  async function excluirSessaoAgendada(sessaoId: string) {
+    const confirmou = window.confirm(
+      "Deseja realmente excluir esta sessão de treino? Esta ação não poderá ser desfeita."
+    );
+
+    if (!confirmou) return;
+
+    const token = getToken();
+
+    if (!token) {
+      toast.error("Sessão expirada. Entre novamente.");
+      return;
+    }
+
+    if (sessaoSalvandoId) return;
+
+    setSessaoSalvandoId(sessaoId);
+
+    try {
+      const resposta = await fetch(
+        `${API.BASE_URL}/api/sessoes-turma/${encodeURIComponent(sessaoId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const dados = await resposta.json().catch(() => ({}));
+
+      if (!resposta.ok) {
+        throw new Error(
+          dados.message ||
+          dados.error ||
+          "Não foi possível excluir a sessão."
+        );
+      }
+
+      toast.success("Sessão excluída com sucesso.");
+
+      await carregarSessoesDeHoje();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro ao excluir sessão."
+      );
+    } finally {
+      setSessaoSalvandoId(null);
+    }
+  }
+
   async function remarcarSessao(
     sessaoId: string,
     dataISO: string,
@@ -1720,15 +1888,36 @@ export default function TreinosInstrutores({
       return;
     }
 
-    let novaDataISO: string;
-    if (hora && /^\d{2}:\d{2}$/.test(hora)) {
-      const [h, m] = hora.split(":").map(Number);
-      const d = new Date(diaSelecionado);
-      d.setHours(h, m, 0, 0);
-      novaDataISO = d.toISOString();
-    } else {
-      novaDataISO = `${dataISO}T12:00:00.000Z`;
+    if (!hora || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) {
+      toast.error("Selecione um horário válido.");
+      return;
     }
+
+    const novaDataISO = `${dataISO}T${hora}:00-03:00`;
+
+    const novaData = new Date(novaDataISO);
+
+    if (
+      Number.isNaN(novaData.getTime()) ||
+      novaData.getTime() < Date.now()
+    ) {
+      toast.error("Selecione uma data e horário futuros.");
+      return;
+    }
+
+    const novaTurmaId = editarTurmaBySessaoId[sessaoId];
+
+    const novoTreinoProgramadoId =
+      editarTreinoBySessaoId[sessaoId];
+
+    if (!novaTurmaId || !novoTreinoProgramadoId) {
+      toast.error("Selecione uma turma e um treino.");
+      return;
+    }
+
+    if (sessaoSalvandoId) return;
+
+    setSessaoSalvandoId(sessaoId);
 
     try {
       const res = await fetch(
@@ -1741,15 +1930,22 @@ export default function TreinosInstrutores({
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ novaDataISO }),
+          body: JSON.stringify({
+            novaDataISO,
+            novaTurmaId,
+            novoTreinoProgramadoId,
+          }),
         },
       );
 
+      const dados = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        console.error("[treinos] erro ao remarcar sessão:", res.status, txt);
-        toast.error("Não foi possível remarcar esse treino.");
-        return;
+        throw new Error(
+          dados.message ||
+          dados.error ||
+          "Não foi possível editar o treino."
+        );
       }
 
       toast.success("Treino remarcado com sucesso!");
@@ -1757,8 +1953,15 @@ export default function TreinosInstrutores({
       setSessaoEmRemarcacaoId(null);
       await carregarSessoesDeHoje();
     } catch (e) {
-      console.error("[treinos] erro inesperado ao remarcar sessão:", e);
-      toast.error("Erro inesperado ao remarcar o treino.");
+      console.error("[treinos] erro ao remarcar sessão:", e);
+
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : "Não foi possível editar o treino."
+      );
+    } finally {
+      setSessaoSalvandoId(null);
     }
   }
 
@@ -1811,11 +2014,17 @@ export default function TreinosInstrutores({
     });
   }
 
-  async function salvarProgressoSessao(sessaoId: string) {
+  async function salvarProgressoSessao(
+    sessaoId: string,
+    idsInformados?: string[]
+  ) {
     const token = getToken();
     if (!token) return;
 
-    const ids = exerciciosMarcadosBySessao[sessaoId] ?? [];
+    const ids =
+      idsInformados ??
+      exerciciosMarcadosBySessao[sessaoId] ??
+      [];
 
     try {
       await fetch(
@@ -1840,6 +2049,30 @@ export default function TreinosInstrutores({
     if (abaProfessor === "sessoes") carregarSessoesDeHoje();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abaProfessor, atletasVinculados.length]);
+
+  useEffect(() => {
+    if (abaProfessor !== "sessoes") return;
+
+    const atualizar = async () => {
+      const emAndamento = sessoesDeHoje.filter(
+        (sessao) => sessao.status === "em_andamento"
+      );
+
+      await Promise.allSettled(
+        emAndamento.map((sessao) =>
+          consultarTempoAtivoSessao(sessao.id)
+        )
+      );
+    };
+
+    void atualizar();
+
+    const intervalo = window.setInterval(() => {
+      void atualizar();
+    }, 15000);
+
+    return () => window.clearInterval(intervalo);
+  }, [abaProfessor, sessoesDeHoje]);
 
   useEffect(() => {
     if (!cameraModal.open) return;
@@ -1955,7 +2188,7 @@ export default function TreinosInstrutores({
   const listaParaExibir =
     usuario?.tipo === "admin"
       ? treinos
-      : treinos; 
+      : treinos;
 
   const listaOrdenadaParaExibir = useMemo(() => {
     const meuId = String(usuario?.tipoUsuarioId ?? "").trim();
@@ -2447,7 +2680,7 @@ export default function TreinosInstrutores({
         const professorNomes = Array.from(
           new Set(
             [
-              ...splitNomes(professorNomeSingular), 
+              ...splitNomes(professorNomeSingular),
               ...professorNomesDireto,
               ...nomesFromIds,
             ]
@@ -2624,7 +2857,7 @@ export default function TreinosInstrutores({
 
   const treinosVinculadosLista = useMemo(() => {
     if (!usuario) return [];
-    if (String(usuario.tipo).toLowerCase() === "admin") return []; 
+    if (String(usuario.tipo).toLowerCase() === "admin") return [];
     return (listaOrdenadaParaExibir || []).filter((t) => !isTreinoMeuDeVerdade(t, usuario));
   }, [listaOrdenadaParaExibir, usuario]);
 
@@ -2986,16 +3219,30 @@ export default function TreinosInstrutores({
                   {sessoesDeHoje.map((s: any) => {
                     let labelTempo: string | null = null;
 
-                    if (s.status === "em_andamento" && s.startedAt) {
-                      const inicio = new Date(s.startedAt);
-                      const diffMs = clockNow - inicio.getTime();
-                      const totalSec = Math.max(0, Math.floor(diffMs / 1000));
-                      const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
-                      const ss = String(totalSec % 60).padStart(2, "0");
+                    if (s.status === "em_andamento") {
+                      const estado = tempoSessao[s.id];
+
+                      if (estado) {
+                        const tempoMs =
+                          estado.tempoAtivoMs +
+                          (estado.pausado
+                            ? 0
+                            : Math.max(0, clockNow - estado.consultadoEm));
+
+                        const totalSec = Math.floor(tempoMs / 1000);
+
+                        const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
+                        const ss = String(totalSec % 60).padStart(2, "0");
+
+                        labelTempo = estado.pausado
+                          ? `⏸ Pausado — ${mm}:${ss}`
+                          : `⏱ Em andamento — ${mm}:${ss}`;
+                      } else {
+                        labelTempo = "⏱ Consultando tempo...";
+                      }
                     } else if (
                       s.status === "finalizada" &&
-                      s.duracaoMinutosReal != null &&
-                      s.duracaoMinutosReal > 0
+                      s.duracaoMinutosReal != null
                     ) {
                       labelTempo = `Duração realizada: ${s.duracaoMinutosReal} min`;
                     }
@@ -3060,7 +3307,7 @@ export default function TreinosInstrutores({
                             : [turmaLocal?.professorNome ?? ""];
 
                           const nomesTurmaLocal = baseTurma
-                            .flatMap(splitNomes) 
+                            .flatMap(splitNomes)
                             .map((x) => String(x || "").trim())
                             .filter(Boolean);
 
@@ -3077,7 +3324,7 @@ export default function TreinosInstrutores({
                             </div>
                           );
                         })()}
-                        
+
                         {s.dataSessao && (
                           <div className="text-sm text-gray-500 mt-1 mb-1">
                             Agendado para: {formatarDataBR(s.dataSessao)}
@@ -3088,6 +3335,19 @@ export default function TreinosInstrutores({
                         {typeof s.treino?.duracao === "number" && (
                           <div className="text-xs text-gray-500 mt-1">
                             Duração programada: {s.treino.duracao} min
+                          </div>
+                        )}
+
+                        {s.status === "em_andamento" && (
+                          <div className="text-sm text-gray-500 mt-1">
+                            Exercícios concluídos:{" "}
+                            {(
+                              exerciciosMarcadosBySessao[s.id] ??
+                              (s.exercicios ?? [])
+                                .filter((exercicio: any) => exercicio.concluido)
+                                .map((exercicio: any) => exercicio.id)
+                            ).length}
+                            /{(s.exercicios ?? []).length}
                           </div>
                         )}
 
@@ -3144,6 +3404,69 @@ export default function TreinosInstrutores({
                           Visualizar Treino
                         </button>
 
+                        {s.status === "nao_iniciada" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sessaoId = String(s.id);
+
+                              const dataSessao = new Date(s.data);
+
+                              const dataLocal = dataSessao.toLocaleDateString("en-CA", {
+                                timeZone: "America/Sao_Paulo",
+                                year: "numeric",
+                                month: "2-digit",
+                                day: "2-digit",
+                              });
+
+                              const horaLocal = dataSessao.toLocaleTimeString("pt-BR", {
+                                timeZone: "America/Sao_Paulo",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                              });
+
+                              setRemarcarDataBySessaoId((anterior) => ({
+                                ...anterior,
+                                [sessaoId]: dataLocal,
+                              }));
+
+                              setRemarcarHoraBySessaoId((anterior) => ({
+                                ...anterior,
+                                [sessaoId]: horaLocal,
+                              }));
+
+                              setEditarTurmaBySessaoId((anterior) => ({
+                                ...anterior,
+                                [sessaoId]: String(s.turma?.id ?? ""),
+                              }));
+
+                              setEditarTreinoBySessaoId((anterior) => ({
+                                ...anterior,
+                                [sessaoId]: String(s.treino?.id ?? ""),
+                              }));
+
+                              setSessaoAbertaExerciciosId(sessaoId);
+                              setSessaoEmRemarcacaoId(sessaoId);
+                            }}
+                            disabled={sessaoSalvandoId !== null}
+                            className="px-4 py-2 rounded-xl mt-2 ml-2 text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                          >
+                            Editar
+                          </button>
+                        )}
+
+                        {s.status === "nao_iniciada" && (
+                          <button
+                            type="button"
+                            disabled={sessaoSalvandoId !== null}
+                            onClick={() => void excluirSessaoAgendada(String(s.id))}
+                            className="px-4 py-2 rounded-xl mt-2 ml-2 text-sm font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100"
+                          >
+                            Excluir
+                          </button>
+                        )}
+
                         {s.status === "finalizada" && (
                           <span className="mt-2 inline-block text-emerald-700 font-medium">
                             Finalizado ✓
@@ -3155,7 +3478,7 @@ export default function TreinosInstrutores({
                 </ul>
               )}
             </div>
-          )}   
+          )}
         </div>
       </div>
 
@@ -3311,6 +3634,12 @@ export default function TreinosInstrutores({
         const emRemarcacao = sessaoEmRemarcacaoId === sessao.id;
         const dataRemarcar = remarcarDataBySessaoId[sessao.id] ?? "";
         const horaRemarcar = remarcarHoraBySessaoId[sessao.id] ?? "";
+        const startedAtSessao =
+          sessao.startedAt || startedAtRef.current || null;
+
+        const sessaoEmAndamento =
+          sessao.status === "em_andamento" ||
+          (!!startedAtSessao && sessao.status !== "finalizada");
 
         return (
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 py-4">
@@ -3329,10 +3658,26 @@ export default function TreinosInstrutores({
                     const emAndamento =
                       sessao.status === "em_andamento" ||
                       (!!startedAtISO && sessao.status !== "finalizada");
-                   
-                      if (!emAndamento) return null; 
 
-                    const tempoStr = formatElapsed(startedAtISO, clockNow);
+                      if (!emAndamento) return null;
+
+                    const tempoSalvo = tempoSessao[sessao.id];
+
+                    const tempoMs = tempoSalvo
+                      ? tempoSalvo.tempoAtivoMs +
+                        (tempoSalvo.pausado
+                          ? 0
+                          : Math.max(0, clockNow - tempoSalvo.consultadoEm))
+                      : 0;
+
+                    const segundos = Math.floor(tempoMs / 1000);
+
+                    const minutos = String(Math.floor(segundos / 60)).padStart(2, "0");
+                    const segundosRestantes = String(segundos % 60).padStart(2, "0");
+
+                    const tempoStr = tempoSalvo
+                      ? `${minutos}:${segundosRestantes}`
+                      : "Carregando...";
 
                     return (
                       <span className="inline-flex items-center gap-2">
@@ -3343,12 +3688,19 @@ export default function TreinosInstrutores({
                   })()}
                 </div>
 
-                <div className="w-8" /> 
+                <div className="w-8" />
               </div>
 
               <h3 className="text-base sm:text-lg font-bold text-green-900">
                 {sessao.treino?.nome ?? "Treino"}
               </h3>
+
+              <div className="flex justify-end">
+                <DescansoConfiguravel
+                  habilitado={sessaoEmAndamento}
+                  posicaoMenu="abaixo"
+                />
+              </div>
 
               <p className="text-xs text-gray-500 mt-1">
                 {(() => {
@@ -3402,7 +3754,7 @@ export default function TreinosInstrutores({
                     const duracao = ex.duracao ?? null;
                     const descanso = ex.descanso ?? null;
                     const videoUrl = video ? resolveUploadUrl(video) : null;
-                    
+
                     return (
                       <div
                         key={ex.id}
@@ -3521,29 +3873,46 @@ export default function TreinosInstrutores({
                 return (
                   <div className="shrink-0 border-t border-gray-200 bg-white pt-3">
                     {emAndamento ? (
-                      <button
-                        type="button"
-                        disabled={!podeFinalizar}
-                        title={
-                          !podeFinalizar
-                            ? "Marque todos os exercícios para habilitar a finalização."
-                            : "Finalizar treino e abrir a página de submissão."
-                        }
-                        className={`w-full min-h-12 px-4 py-3 rounded-xl text-white text-sm font-semibold transition ${
-                          podeFinalizar
-                            ? "bg-emerald-700 hover:bg-emerald-800"
-                            : "bg-gray-400 cursor-not-allowed"
-                        }`}
-                        onClick={async () => {
-                          if (!podeFinalizar) return;
+                    <>
+                      {tempoSessao[sessao.id] && (
+                        <button
+                          type="button"
+                          disabled={alterandoPausaSessaoId === sessao.id}
+                          onClick={() => void alternarPausaSessao(sessao.id)}
+                          className="w-full min-h-12 mb-3 rounded-xl border border-emerald-600 bg-white px-4 py-3 text-sm font-semibold text-emerald-800 disabled:opacity-50"
+                        >
+                          {alterandoPausaSessaoId === sessao.id
+                            ? "Aguarde..."
+                            : tempoSessao[sessao.id].pausado
+                              ? "▶ Retomar treino"
+                              : "⏸ Pausar treino"}
+                        </button>
+                      )}
 
-                          await salvarProgressoSessao(sessao.id);
-                          await salvarVideosDaSessao(sessao.id);
-                          await finalizarTreinoSessao(sessao.id);
-                        }}
-                      >
-                        Finalizar e ir para submissão
-                      </button>
+                    <button
+                                          type="button"
+                                          disabled={!podeFinalizar}
+                                          title={
+                                            !podeFinalizar
+                                              ? "Marque todos os exercícios para habilitar a finalização."
+                                              : "Finalizar treino e abrir a página de submissão."
+                                          }
+                                          className={`w-full min-h-12 px-4 py-3 rounded-xl text-white text-sm font-semibold transition ${
+                                            podeFinalizar
+                                              ? "bg-emerald-700 hover:bg-emerald-800"
+                                              : "bg-gray-400 cursor-not-allowed"
+                                          }`}
+                                          onClick={async () => {
+                                            if (!podeFinalizar) return;
+
+                                            await salvarProgressoSessao(sessao.id);
+                                            await salvarVideosDaSessao(sessao.id);
+                                            await finalizarTreinoSessao(sessao.id);
+                                          }}
+                                        >
+                                          Finalizar e ir para submissão
+                                        </button>
+                    </>
                     ) : null}
 
                     {emAndamento && !podeFinalizar && (
@@ -3556,7 +3925,7 @@ export default function TreinosInstrutores({
               })()}
 
               {emRemarcacao && (
-                <div className="mt-3 flex flex-col sm:flex-row gap-2 items-center">
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="date"
                     className="px-3 py-2 border rounded-lg text-sm w-full sm:w-auto flex-1"
@@ -3579,14 +3948,60 @@ export default function TreinosInstrutores({
                       }))
                     }
                   />
+                  <select
+                    value={
+                      editarTurmaBySessaoId[sessao.id] ??
+                      String(sessao.turma?.id ?? "")
+                    }
+                    onChange={(event) => {
+                      setEditarTurmaBySessaoId((anterior) => ({
+                        ...anterior,
+                        [sessao.id]: event.target.value,
+                      }));
+                    }}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Selecione uma turma</option>
+
+                    {turmas.map((turma) => (
+                      <option key={turma.id} value={turma.id}>
+                        {turma.nome}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={
+                      editarTreinoBySessaoId[sessao.id] ??
+                      String(sessao.treino?.id ?? "")
+                    }
+                    onChange={(event) => {
+                      setEditarTreinoBySessaoId((anterior) => ({
+                        ...anterior,
+                        [sessao.id]: event.target.value,
+                      }));
+                    }}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Selecione um treino</option>
+
+                    {treinos.map((treino) => (
+                      <option key={treino.id} value={treino.id}>
+                        {treino.nome}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
+                    disabled={sessaoSalvandoId !== null}
                     className="px-3 py-2 rounded-full bg-emerald-700 text-white text-sm w-full sm:w-auto"
                     onClick={() =>
                       remarcarSessao(sessao.id, dataRemarcar, horaRemarcar)
                     }
                   >
-                    Confirmar
+                    {sessaoSalvandoId === sessao.id
+                      ? "Salvando..."
+                      : "Confirmar"}
                   </button>
                 </div>
               )}

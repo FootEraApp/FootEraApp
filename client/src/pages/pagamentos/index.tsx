@@ -60,6 +60,54 @@ type Pagamento = {
   cupomId?: string | null;
 };
 
+type CancelamentoInscricao = {
+  id: string;
+  pagamentoId: string;
+  plano: string;
+
+  eventoId?: string | null;
+  aulaAoVivoId?: string | null;
+
+  status:
+    | "SOLICITADO"
+    | "EM_ANALISE"
+    | "AGUARDANDO_CONCILIACAO"
+    | "AGUARDANDO_ESTORNO"
+    | "CONCLUIDO"
+    | "RECUSADO"
+    | "REVISAO_MANUAL";
+
+  solicitadoEm: string;
+  resolvidoEm?: string | null;
+  valorSolicitado?: string | null;
+  valorReembolsado?: string | null;
+};
+
+const STATUS_CANCELAMENTO_INSCRICAO:
+  Record<CancelamentoInscricao["status"], string> = {
+
+    SOLICITADO:
+      "Cancelamento solicitado",
+
+    EM_ANALISE:
+      "Cancelamento em análise",
+
+    AGUARDANDO_CONCILIACAO:
+      "Aguardando confirmação financeira",
+
+    AGUARDANDO_ESTORNO:
+      "Aguardando reembolso",
+
+    CONCLUIDO:
+      "Cancelamento concluído",
+
+    RECUSADO:
+      "Cancelamento não aprovado",
+
+    REVISAO_MANUAL:
+      "Cancelamento em análise pela equipe",
+  };
+
 type Pagador = { nome: string; email: string; cpf?: string; telefone?: string };
 
 type BillingState = {
@@ -1117,11 +1165,25 @@ export default function PagamentosPage() {
   );
   const [pickAulasAoVivo, setPickAulasAoVivo] = useState<Record<string, boolean>>({});
   const [buscaAulaAoVivo, setBuscaAulaAoVivo] = useState("");
+  const [limiteMetodologias, setLimiteMetodologias] = useState(3);
+  const [limiteAulas, setLimiteAulas] = useState(3);
   const [filtroNivelMetod, setFiltroNivelMetod] = useState<"TODOS" | "Base" | "Avancado" | "Performance">("TODOS");
   const [filtroConteudoMetod, setFiltroConteudoMetod] = useState<"TODOS" | "VIDEOS" | "TREINOS" | "AMBOS">("TODOS");
   const [filtroPublicoMetod, setFiltroPublicoMetod] = useState<
     "TODOS" | "ATLETAS" | "PROFISSIONAIS" | "AMBOS"
   >("TODOS");
+  type FaixaPrecoMetodologia =
+    | "TODOS"
+    | "GRATUITO"
+    | "ATE_20"
+    | "20_40"
+    | "40_60"
+    | "60_80"
+    | "80_100"
+    | "ACIMA_100";
+
+  const [filtroPrecoMetod, setFiltroPrecoMetod] =
+    useState<FaixaPrecoMetodologia>("TODOS");
 
   useEffect(() => {
     if (hadPersistRef.current) return;
@@ -1134,6 +1196,10 @@ export default function PagamentosPage() {
   const [assinaturaSingle, setAssinaturaSingle] = useState<Assinatura | null>(null);
   const [assinaturas, setAssinaturas] = useState<Assinatura[]>([]);
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [
+    cancelamentosInscricao,
+    setCancelamentosInscricao,
+  ] = useState<CancelamentoInscricao[]>([]);
   const [billingState, setBillingState] = useState<BillingState | null>(null);
   const [openPagamentoModal, setOpenPagamentoModal] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -2073,6 +2139,20 @@ export default function PagamentosPage() {
         "EVENTO"
     );
 
+  const carrinhoTemLive =
+    cart.some(
+      item =>
+        item.categoria === "AULA_AO_VIVO"
+    );
+
+  const carrinhoTemCompraIndividual =
+    carrinhoTemEvento ||
+    carrinhoTemLive;
+
+  const carrinhoIndividualInvalido =
+    carrinhoTemCompraIndividual &&
+    cart.length > 1;
+
   const bloquearCheckoutEfetivo =
     bloquearCheckoutPorTrial &&
     !carrinhoSomenteAvulso;
@@ -2085,7 +2165,7 @@ export default function PagamentosPage() {
     || Boolean(assinaturaSingle?.trialStartsAt || assinaturaSingle?.trialEndsAt);
 
   const trialDisponivel =
-    !carrinhoTemEvento &&
+    !carrinhoTemCompraIndividual &&
     !trialAtivoAgora &&
     !trialJaUsado &&
     !isBloqueada;
@@ -2120,6 +2200,11 @@ export default function PagamentosPage() {
     setAssinaturaSingle(data.assinatura || null);
     setAssinaturas(dedup);
     setPagamentos(data.pagamentos || []);
+    setCancelamentosInscricao(
+      Array.isArray(data.cancelamentosInscricao)
+        ? data.cancelamentosInscricao
+        : []
+    );
     setBillingState(data.billingState || null);
 
     if (data.billingState?.metodoPreferido) setMethod(data.billingState.metodoPreferido);
@@ -2482,7 +2567,13 @@ export default function PagamentosPage() {
   ]);
 
   function validarCamposAntesDoCheckout(): string | null {
-    if (cart.length === 0) return "Selecione pelo menos uma assinatura/metodologia.";
+    if (cart.length === 0) {
+      return "Selecione pelo menos um produto.";
+    }
+
+    if (carrinhoIndividualInvalido) {
+      return "Eventos, aulas ao vivo e replays devem ser adquiridos individualmente. Deixe somente um desses produtos no carrinho.";
+    }
 
     const zero = cart.find((c) => !c.price || c.price <= 0);
     if (zero) return `O item "${zero.label}" está sem preço (R$ 0,00). Ajuste o fallback ou crie o plano no backend.`;
@@ -2550,6 +2641,27 @@ export default function PagamentosPage() {
         if (pub !== filtroPublicoMetod) return false;
       }
 
+      const preco = Number(m.precoAssinaturaMensal);
+
+      if (!Number.isFinite(preco) || preco < 0) return false;
+
+      if (filtroPrecoMetod !== "TODOS") {
+        const centavos = Math.round(preco * 100);
+
+        const dentroDaFaixa: Record<FaixaPrecoMetodologia, boolean> = {
+          TODOS: true,
+          GRATUITO: centavos === 0,
+          ATE_20: centavos >= 1 && centavos <= 2000,
+          "20_40": centavos > 2000 && centavos <= 4000,
+          "40_60": centavos > 4000 && centavos <= 6000,
+          "60_80": centavos > 6000 && centavos <= 8000,
+          "80_100": centavos > 8000 && centavos <= 10000,
+          ACIMA_100: centavos > 10000,
+        };
+
+        if (!dentroDaFaixa[filtroPrecoMetod]) return false;
+      }
+
       return true;
     });
   }, [
@@ -2558,6 +2670,7 @@ export default function PagamentosPage() {
     filtroNivelMetod,
     filtroConteudoMetod,
     filtroPublicoMetod,
+    filtroPrecoMetod,
   ]);
 
   const aulasAoVivoFiltradas =
@@ -2873,11 +2986,9 @@ export default function PagamentosPage() {
       return;
     }
 
-    if (
-      carrinhoTemEvento
-    ) {
+    if (carrinhoTemCompraIndividual) {
       toast.error(
-        "Inscrições em eventos não participam do mês grátis."
+        "Eventos, aulas ao vivo e replays não participam do mês grátis."
       );
 
       return;
@@ -3813,17 +3924,23 @@ export default function PagamentosPage() {
           Pague <b>por metodologia</b>. Você escolhe uma ou mais e paga um valor mensal por cada uma.
         </p>
 
-        <div className="grid gap-2 md:grid-cols-4 mb-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5 mb-3">
           <input
             value={buscaMetod}
-            onChange={(e) => setBuscaMetod(e.target.value)}
+            onChange={(e) => {
+              setBuscaMetod(e.target.value);
+              setLimiteMetodologias(3);
+            }}
             placeholder="Buscar metodologia..."
             className="border rounded-md px-3 py-2"
           />
 
           <select
             value={filtroNivelMetod}
-            onChange={(e) => setFiltroNivelMetod(e.target.value as any)}
+            onChange={(e) => {
+              setFiltroNivelMetod(e.target.value as typeof filtroNivelMetod);
+              setLimiteMetodologias(3);
+            }}
             className="border rounded-md px-3 py-2"
           >
             <option value="TODOS">Todos os níveis</option>
@@ -3834,7 +3951,7 @@ export default function PagamentosPage() {
 
           <select
             value={filtroConteudoMetod}
-            onChange={(e) => setFiltroConteudoMetod(e.target.value as any)}
+            onChange={(e) => {setFiltroConteudoMetod(e.target.value as any); setLimiteMetodologias(3);}}
             className="border rounded-md px-3 py-2"
           >
             <option value="TODOS">Qualquer conteúdo</option>
@@ -3845,7 +3962,7 @@ export default function PagamentosPage() {
 
           <select
             value={filtroPublicoMetod}
-            onChange={(e) => setFiltroPublicoMetod(e.target.value as any)}
+            onChange={(e) => {setFiltroPublicoMetod(e.target.value as any); setLimiteMetodologias(3);}}
             className="border rounded-md px-3 py-2"
           >
             <option value="TODOS">Público: Todos</option>
@@ -3853,10 +3970,32 @@ export default function PagamentosPage() {
             <option value="PROFISSIONAIS">Profissionais</option>
             <option value="AMBOS">Ambos</option>
           </select>
+
+          <select
+            value={filtroPrecoMetod}
+            onChange={(e) => {
+              setFiltroPrecoMetod(
+                e.target.value as FaixaPrecoMetodologia
+              );
+              setLimiteMetodologias(3);
+            }}
+            className="min-w-0 rounded-md border px-3 py-2"
+          >
+            <option value="TODOS">Todos os preços</option>
+            <option value="GRATUITO">Gratuito</option>
+            <option value="ATE_20">R$ 0,01 a R$ 20</option>
+            <option value="20_40">Acima de R$ 20 até R$ 40</option>
+            <option value="40_60">Acima de R$ 40 até R$ 60</option>
+            <option value="60_80">Acima de R$ 60 até R$ 80</option>
+            <option value="80_100">Acima de R$ 80 até R$ 100</option>
+            <option value="ACIMA_100">Acima de R$ 100</option>
+          </select>
         </div>
 
         <div className="grid md:grid-cols-2 gap-3">
-          {metodologiasFiltradas.map((m) => {
+          {metodologiasFiltradas
+            .slice(0, limiteMetodologias)
+            .map((m) => {
             const preco = Number(m.precoAssinaturaMensal ?? 0);
 
             return (
@@ -3922,6 +4061,33 @@ export default function PagamentosPage() {
             </div>
           )}
         </div>
+        {metodologiasFiltradas.length > 3 && (
+          <div className="mt-3 flex flex-col items-center gap-2">
+            <p className="text-xs text-gray-500">
+              Mostrando{" "}
+              {Math.min(limiteMetodologias, metodologiasFiltradas.length)}
+              {" "}de {metodologiasFiltradas.length} metodologias
+            </p>
+
+            {limiteMetodologias < metodologiasFiltradas.length ? (
+              <button
+                type="button"
+                onClick={() => setLimiteMetodologias((n) => n + 5)}
+                className="rounded-lg border border-green-200 px-4 py-2 text-sm font-semibold text-green-800"
+              >
+                ↓ Ver mais 5
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setLimiteMetodologias(3)}
+                className="rounded-lg border px-4 py-2 text-sm"
+              >
+                Mostrar menos
+              </button>
+            )}
+          </div>
+        )}
       </section>
       )}
 
@@ -3944,13 +4110,17 @@ export default function PagamentosPage() {
 
         <input
           value={buscaAulaAoVivo}
-          onChange={(e) => setBuscaAulaAoVivo(e.target.value)}
+          onChange={(e) => {
+            setBuscaAulaAoVivo(e.target.value);
+            setLimiteAulas(3);
+          }}
           placeholder="Buscar evento ao vivo..."
           className="w-full rounded-lg border px-3 py-2 mb-3"
         />
 
         <div className="grid gap-3">
           {aulasAoVivoFiltradas
+            .slice(0, limiteAulas)
             .map((aula) => {
               const checked = !!pickAulasAoVivo[aula.id];
               const dataLabel = formatDateTimeBR(aula.dataInicio);
@@ -3986,12 +4156,29 @@ export default function PagamentosPage() {
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={(e) =>
-                        setPickAulasAoVivo((prev) => ({
-                          ...prev,
-                          [aula.id]: e.target.checked,
-                        }))
-                      }
+                      onChange={(e) => {
+                        if (!e.target.checked) {
+                          setPickAulasAoVivo({});
+                          return;
+                        }
+
+                        if (
+                          cart.some(
+                            item =>
+                              item.categoria !== "AULA_AO_VIVO"
+                          )
+                        ) {
+                          toast.error(
+                            "Finalize ou remova os outros produtos do carrinho antes de selecionar uma live."
+                          );
+
+                          return;
+                        }
+
+                        setPickAulasAoVivo({
+                          [aula.id]: true,
+                        });
+                      }}
                     />
 
                     <div className="min-w-0 flex-1">
@@ -4069,6 +4256,33 @@ export default function PagamentosPage() {
             </div>
           ) : null}
         </div>
+        {aulasAoVivoFiltradas.length > 3 && (
+                        <div className="mt-3 flex flex-col items-center gap-2">
+                          <p className="text-xs text-gray-500">
+                            Mostrando{" "}
+                            {Math.min(limiteAulas, aulasAoVivoFiltradas.length)}
+                            {" "}de {aulasAoVivoFiltradas.length} aulas
+                          </p>
+
+                          {limiteAulas < aulasAoVivoFiltradas.length ? (
+                            <button
+                              type="button"
+                              onClick={() => setLimiteAulas((n) => n + 5)}
+                              className="rounded-lg border border-green-200 px-4 py-2 text-sm font-semibold text-green-800"
+                            >
+                              ↓ Ver mais 5
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setLimiteAulas(3)}
+                              className="rounded-lg border px-4 py-2 text-sm"
+                            >
+                              Mostrar menos
+                            </button>
+                          )}
+                        </div>
+        )}
       </div>
 
       <section className="mb-6 p-4 border rounded-xl bg-white shadow-sm">
@@ -4095,6 +4309,20 @@ export default function PagamentosPage() {
               ))}
             </div>
 
+            {carrinhoTemCompraIndividual && (
+              <div
+                className={`mt-3 rounded-lg border p-3 text-sm ${
+                  carrinhoIndividualInvalido
+                    ? "border-red-200 bg-red-50 text-red-800"
+                    : "border-green-200 bg-green-50 text-green-900"
+                }`}
+              >
+                {carrinhoIndividualInvalido
+                  ? "Remova os demais produtos para finalizar esta compra individual."
+                  : "Eventos, lives e replays são compras individuais e não participam do mês grátis."}
+              </div>
+            )}
+
             <div className="mt-3 flex items-center justify-between border-t pt-3">
               <div className="text-sm text-gray-600">
                 Total: <b className="text-gray-900">{brl(totalComCupomLocal())}</b>
@@ -4105,7 +4333,7 @@ export default function PagamentosPage() {
                 ) : null}
               </div>
 
-              {trialAtivoAgora ? (
+              {carrinhoTemCompraIndividual ? null : trialAtivoAgora ? (
                   <div className="px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 text-sm font-semibold">
                     ✅ Mês grátis já está ativo
                   </div>
@@ -4127,7 +4355,9 @@ export default function PagamentosPage() {
                     🎁 Usar mês grátis
                   </button>
                 )}
-                {!trialJaUsado && cart.length > 1 ? (
+                {!carrinhoTemCompraIndividual &&
+                  !trialJaUsado &&
+                  cart.length > 1 ? (
                   <p className="mt-2 text-xs text-amber-700">
                     Para usar o mês grátis, deixe apenas 1 item no carrinho.
                   </p>
@@ -4557,6 +4787,35 @@ export default function PagamentosPage() {
                       >
                         {pg.status}
                       </span>
+                      {cancelamentosInscricao
+                        .filter(
+                          cancelamento =>
+                            cancelamento.pagamentoId === pg.id
+                        )
+                        .map(cancelamento => (
+                          <div
+                            key={cancelamento.id}
+                            className={`mt-1 text-xs font-medium ${
+                              cancelamento.status === "CONCLUIDO"
+                                ? "text-emerald-700"
+                                : cancelamento.status === "RECUSADO"
+                                  ? "text-red-700"
+                                  : "text-amber-700"
+                            }`}
+                          >
+                            {pg.plano === "BUNDLE" && (
+                              <div className="text-gray-500">
+                                {cancelamento.plano}
+                              </div>
+                            )}
+
+                            {
+                              STATUS_CANCELAMENTO_INSCRICAO[
+                                cancelamento.status
+                              ]
+                            }
+                          </div>
+                        ))}
                     </td>
                     <td className="py-2 text-right">{brl(pg.valor)}</td>
                   </tr>

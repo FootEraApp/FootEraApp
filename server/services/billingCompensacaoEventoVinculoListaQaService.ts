@@ -1,6 +1,8 @@
-
 import { prisma } from "../prisma.js";
-
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
 import {
   consultarEAnalisarListaEstornosQa,
 } from "./billingCompensacaoEventoConsultaListaQaService.js";
@@ -36,19 +38,22 @@ function validarAmbienteQa() {
   }
 }
 
-/**
- * Vincula a análise da lista de estornos ao
- * pagamento e à compensação reais no banco QA.
- *
- * SOMENTE LEITURA.
- * Não cria estorno.
- * Não atualiza pagamento ou compensação.
- * Não desbloqueia novas tentativas.
- */
 export async function consultarListaEstornosCompensacaoQa(
   entrada: Entrada
 ) {
   validarAmbienteQa();
+
+  const banco = await prisma.$queryRaw<
+    Array<{ nome: string }>
+  >`
+    SELECT current_database() AS nome
+  `;
+
+  if (banco[0]?.nome !== "footera_billing_qa") {
+    throw new Error(
+      "QA_VINCULO_ESTORNOS_BANCO_INCORRETO"
+    );
+  }
 
   const pagamentoId = String(
     entrada.pagamentoId ?? ""
@@ -89,21 +94,26 @@ export async function consultarListaEstornosCompensacaoQa(
   const tentativa =
     compensacao.historicoTentativas[0];
 
+  const recurso =
+    identificarRecursoCompensavel(
+      pendencia,
+      pg.plano,
+    );
+
   if (
     !tentativa ||
     pg.id !== pagamentoId ||
     pg.provider !== "MERCADOPAGO" ||
     pg.status !== "PENDENTE" ||
     pg.reembolsadoEm !== null ||
-    pg.plano !== `EVENTO:${pendencia.eventoId}` ||
+    !recurso ||
     pg.providerRef !== compensacao.providerRef ||
     pendencia.providerRef !== compensacao.providerRef ||
     pendencia.pagamentoId !== pagamentoId ||
-    pendencia.motivo !==
-      "BILLING_EVENT_CAPACITY_EXCEEDED" ||
     !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
       pendencia.status
     ) ||
+    pendencia.resolvidoEm !== null ||
     !pg.valor.equals(compensacao.valor) ||
     !pendencia.valor.equals(compensacao.valor) ||
     pg.moeda !== "BRL" ||
@@ -126,21 +136,20 @@ export async function consultarListaEstornosCompensacaoQa(
     );
   }
 
-  const [beneficios, inscricoes] =
-    await Promise.all([
-      prisma.pagamentoBeneficio.count({
-        where: { pagamentoId },
-      }),
-      prisma.inscricaoEvento.count({
-        where: {
-          eventoId: pendencia.eventoId,
-          usuarioId: pg.usuarioId,
-          status: { not: "CANCELADA" },
-        },
-      }),
-    ]);
+  const acessos =
+    await consultarImpedimentosCompensacao(
+      prisma,
+      {
+        pagamentoId,
+        usuarioId: pg.usuarioId,
+        recurso,
+      },
+    );
 
-  if (beneficios > 0 || inscricoes > 0) {
+  if (
+    acessos.possuiBeneficio ||
+    acessos.possuiAcesso
+  ) {
     throw new Error(
       "QA_VINCULO_ESTORNOS_ACESSO_EXISTENTE"
     );

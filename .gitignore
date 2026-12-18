@@ -16,6 +16,9 @@ uploads/
 public/uploads/
 server/public/uploads/
 server/deploy-eb/public/uploads/
+# Backups locais do banco de dados
+/backups/
+*.dump
 # se você também tem pasta de uploads dentro do client (se existir)
 client/public/uploads/
 # opcional: ignorar gifs grandes também se forem uploads

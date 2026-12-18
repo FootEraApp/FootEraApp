@@ -2,7 +2,6 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { sendError } from "../utils/httpError.js";
 import {
-  FuncaoMembroOrganizacao,
   StatusResponsavelAtleta,
   StatusUsuarioPapel,
   TipoUsuario,
@@ -15,6 +14,12 @@ import {
 import {
   diagnosticarExclusaoConta,
 } from "../services/diagnosticoExclusaoConta.js";
+import {
+  canPermission,
+} from "../services/permissions.js";
+import {
+  executarTransacaoAutorizacao,
+} from "../services/transacaoAutorizacaoService.js";
 
 function normalizaTipo(
   raw: string
@@ -1065,64 +1070,173 @@ async function totalVinculadosDoUsuario(
   return total;
 }
 
-export async function patchAdminUser(req: Request, res: Response) {
-  const { id } = req.params;
-  const { verificado, destaque } = req.body as {
-    verificado?: boolean;
-    destaque?: boolean;
-  };
+export async function patchAdminUser(
+  req: Request,
+  res: Response,
+) {
+  try {
+    const { id } = req.params;
 
-  const data: any = {};
+    const adminId = String(
+      req.userId ?? ""
+    ).trim();
 
-  if (typeof verificado === "boolean") {
-    data.verified = verificado;
-  }
+    if (!adminId) {
+      return res.status(401).json({
+        message: "Não autenticado.",
+      });
+    }
 
-  if (typeof destaque === "boolean") {
-    data.destaque = destaque;
-  }
+    const {
+      verificado,
+      destaque,
+    } = req.body ?? {};
 
-  if (!Object.keys(data).length) {
-    return res.status(400).json({
-      message: "Nenhum campo válido para atualizar.",
+    if (
+      typeof verificado !== "boolean" &&
+      typeof destaque !== "boolean"
+    ) {
+      return res.status(400).json({
+        message:
+          "Nenhum campo válido para atualizar.",
+      });
+    }
+
+    const u =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          if (
+            !(await canPermission(
+              adminId,
+              "VER_ADMIN",
+              tx,
+            ))
+          ) {
+            throw new Error(
+              "ADMIN_ACCESS_REVOKED"
+            );
+          }
+
+          const atual =
+            await tx.usuario.findUnique({
+              where: { id },
+
+              select: {
+                id: true,
+                verified: true,
+                deletedAt: true,
+              },
+            });
+
+          if (!atual || atual.deletedAt) {
+            throw new Error(
+              "USUARIO_INDISPONIVEL"
+            );
+          }
+
+          return tx.usuario.update({
+            where: {
+              id,
+              deletedAt: null,
+            },
+
+            data: {
+              ...(typeof verificado === "boolean"
+                ? {
+                    verified: verificado,
+
+                    ...(verificado !== atual.verified
+                      ? {
+                          tokenVersion: {
+                            increment: 1,
+                          },
+                        }
+                      : {}),
+                  }
+                : {}),
+
+              ...(typeof destaque === "boolean"
+                ? { destaque }
+                : {}),
+            },
+
+            select: {
+              id: true,
+              nome: true,
+              nomeDeUsuario: true,
+              email: true,
+              tipo: true,
+              foto: true,
+              dataCriacao: true,
+              verified: true,
+              destaque: true,
+              status: true,
+              blockedAt: true,
+              blockedReason: true,
+              deletedAt: true,
+            },
+          });
+        },
+      );
+
+    return res.json({
+      id: u.id,
+      nome: u.nome,
+      nomeDeUsuario: u.nomeDeUsuario,
+      email: u.email ?? null,
+      tipo: u.tipo,
+      foto: u.foto ?? null,
+      criadoEm: u.dataCriacao,
+      verificado: u.verified,
+      destaque: u.destaque,
+      status: u.status,
+      blockedAt: u.blockedAt,
+      blockedReason: u.blockedReason,
+      deletedAt: u.deletedAt,
+    });
+  } catch (error: any) {
+    if (
+      error?.message ===
+      "ADMIN_ACCESS_REVOKED"
+    ) {
+      return res.status(403).json({
+        code: "ADMIN_ACCESS_REVOKED",
+        message:
+          "Acesso administrativo revogado.",
+      });
+    }
+
+    if (
+      error?.message ===
+      "USUARIO_INDISPONIVEL"
+    ) {
+      return res.status(404).json({
+        message:
+          "Usuário indisponível.",
+      });
+    }
+
+    if (
+      error?.code === "P2034" ||
+      error?.code === "P2025"
+    ) {
+      return res.status(409).json({
+        code: "ACCOUNT_STATE_CHANGED",
+        message:
+          "Os dados foram alterados simultaneamente.",
+      });
+    }
+
+    console.error(
+      "[patchAdminUser]",
+      error,
+    );
+
+    return res.status(500).json({
+      message:
+        "Erro ao atualizar usuário.",
     });
   }
-
-  const u = await prisma.usuario.update({
-    where: { id },
-    data,
-    select: {
-      id: true,
-      nome: true,
-      nomeDeUsuario: true,
-      email: true,
-      tipo: true,
-      foto: true,
-      dataCriacao: true,
-      verified: true,
-      destaque: true,
-      status: true,
-      blockedAt: true,
-      blockedReason: true,
-      deletedAt: true,
-    },
-  });
-
-  return res.json({
-    id: u.id,
-    nome: u.nome,
-    nomeDeUsuario: u.nomeDeUsuario,
-    email: u.email ?? null,
-    tipo: u.tipo,
-    foto: u.foto ?? null,
-    criadoEm: u.dataCriacao,
-    verificado: u.verified,
-    destaque: u.destaque,
-    status: u.status,
-    blockedAt: u.blockedAt,
-    blockedReason: u.blockedReason,
-    deletedAt: u.deletedAt,
-  });
 }
 
 export async function banUser(_req: Request, res: Response) {
@@ -1221,98 +1335,29 @@ export async function hardDeleteUsuario(
       });
     }
 
-    const [administrador, organizacoesProprietario] =
-      await Promise.all([
-        prisma.administrador.findUnique({
-          where: { usuarioId },
-          select: { id: true },
-        }),
-        prisma.membroOrganizacao.findMany({
-          where: {
-            usuarioId,
-            ativo: true,
-            funcao: FuncaoMembroOrganizacao.PROPRIETARIO,
-          },
-          select: {
-            organizacaoId: true,
-            organizacao: {
-              select: {
-                id: true,
-                nome: true,
-                tipo: true,
-                ativo: true,
-              },
-            },
-          },
-        }),
-      ]);
+    const diagnostico =
+      await diagnosticarExclusaoConta(usuarioId);
 
-    if (administrador) {
-      return res.status(409).json({
-        code: "ADMIN_ACCOUNT_PROTECTED",
-        message:
-          "Esta conta possui acesso administrativo. Utilize o procedimento específico de remoção de administradores.",
+    if (!diagnostico.encontrado) {
+      return res.status(404).json({
+        code: "ACCOUNT_NOT_FOUND",
+        message: "Conta não encontrada.",
       });
     }
 
-    const organizacoesPendentes = organizacoesProprietario.map(
-      (membro) => ({
-        organizacaoId: membro.organizacaoId,
-        nome: membro.organizacao.nome,
-        tipo: membro.organizacao.tipo,
-        motivo: "PROPRIETARIO",
-        ativo: membro.organizacao.ativo,
-        orientacao:
-          "Transfira a propriedade ou solicite o encerramento institucional.",
-      }),
-    );
-
-    const vinculosLegados = [
-      usuario.clube && {
-        tipo: "CLUBE",
-        legadoId: usuario.clube.id,
-      },
-      usuario.escolinha && {
-        tipo: "ESCOLA",
-        legadoId: usuario.escolinha.id,
-      },
-      usuario.marca && {
-        tipo: "MARCA",
-        legadoId: usuario.marca.id,
-      },
-      usuario.federacao && {
-        tipo: "FEDERACAO",
-        legadoId: usuario.federacao.id,
-      },
-    ].filter(
-      (item): item is {
-        tipo: string;
-        legadoId: string;
-      } => Boolean(item)
-    );
-
-    const possuiVinculosLegados = Boolean(
-      usuario.clube ||
-      usuario.escolinha ||
-      usuario.marca ||
-      usuario.federacao
-    );
-
-    if (
-      organizacoesPendentes.length > 0 ||
-      possuiVinculosLegados
-    ) {
+    if (diagnostico.excluido) {
       return res.status(409).json({
-        code: "ORGANIZATION_OWNER",
+        code: "ACCOUNT_ALREADY_SCHEDULED",
+        message: "Esta conta já está na lixeira.",
+      });
+    }
+
+    if (!diagnostico.podeSolicitarExclusao) {
+      return res.status(409).json({
+        code: "ACCOUNT_DELETE_BLOCKED",
         message:
-          "Existem responsabilidades institucionais pendentes antes da exclusão.",
-        details: {
-          organizacoes: organizacoesPendentes,
-          vinculosLegados,
-          possuiVinculosLegados,
-          orientacao:
-            "Resolva todas as propriedades institucionais antes de solicitar a exclusão.",
-        },
+          "Este usuário possui responsabilidades que precisam ser resolvidas antes da exclusão.",
+        details: diagnostico,
       });
     }
 

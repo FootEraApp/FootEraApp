@@ -5,6 +5,9 @@ import {
   TipoUsuario,
   CreatorTipo,
 } from "@prisma/client";
+import {
+  solicitarRevogacaoSessoesTx,
+} from "./liveTransmissaoSessaoService.js";
 import { prisma } from "../prisma.js";
 
 export class ErroTransferencia extends Error {
@@ -512,6 +515,22 @@ export async function responderTransferenciaPropriedade(params: {
           tokenVersion: { increment: 1 },
         },
       });
+
+      await solicitarRevogacaoSessoesTx(
+        tx,
+        {
+          usuarioId: anterior.id,
+          motivo: "TRANSFERENCIA_PROPRIEDADE",
+        },
+      );
+
+      await solicitarRevogacaoSessoesTx(
+        tx,
+        {
+          usuarioId: destinatario.id,
+          motivo: "TOKEN_VERSION_ALTERADA",
+        },
+      );
 
       const pedidoAtualizado =
         await tx.transferenciaPropriedade.updateMany({

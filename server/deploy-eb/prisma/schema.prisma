@@ -24,55 +24,56 @@ model Usuario {
 
   foto String?
   tipo TipoUsuario
-  aniversarioElegivelApartirDe DateTime?
 
+  aniversarioElegivelApartirDe   DateTime?
+  cancelamentosInscricao         BillingCancelamentoInscricao[]
   solicitacoesCorrecaoNascimento SolicitacaoCorrecaoNascimento[]
-  cuponsAniversario          CupomAniversarioUso[]
-  papeis                     UsuarioPapel[]
-  atletasSobResponsabilidade ResponsavelAtleta[]   @relation("ResponsavelAtletaResponsavel")
-  membrosOrganizacao         MembroOrganizacao[]
-  contextoOrganizacaoId      String?
-  contextoOrganizacao        Organizacao?          @relation("ContextoOrganizacaoAtivo", fields: [contextoOrganizacaoId], references: [id], onDelete: SetNull)
-  organizacoesSeguidas       OrganizacaoSeguidor[]
-  convitesCriados            Convite[]             @relation("ConviteCriador")
-  convitesRecebidos          Convite[]             @relation("ConviteDestinatario")
-  convitesUsados             ConviteUso[]
-  cidade                     String?
-  estado                     String?
-  pais                       String?
-  logradouro                 String?
-  cep                        String?
-  cpf                        String?
-  dataNascimento             DateTime?
-  responsavelNome            String?
-  responsavelEmail           String?
-  responsavelTelefone        String?
-  configuracoesPrivacidade   Json?
-  configuracoesNotificacoes  Json?
-  dataCriacao                DateTime              @default(now())
-  codigo                     String?
-  verified                   Boolean               @default(false)
-  destaque                   Boolean               @default(false)
-  deletedAt                  DateTime?
-  deleteScheduledAt          DateTime?
-  lastSeenAt                 DateTime?
-  lastLoginAt                DateTime?
-  lastLogoutAt               DateTime?
-  parceiro                   Boolean               @default(false)
-  parceiroInfo               Parceiro?
-  EmailVerification          EmailVerification[]
-  assinatura                 Assinatura[]
-  pagamentoBeneficios        PagamentoBeneficio[]
-  administrador              Administrador?
-  tokenVersion               Int                   @default(0)
-  senhaAtualizadaEm          DateTime?
-  status                     AccountStatus         @default(ATIVO)
-  blockedAt                  DateTime?
-  blockedReason              String?
-  reactivatedAt              DateTime?
-  learningProfile            LearningProfile?
-  federacao                  Federacao?
-  marca                      Marca?
+  cuponsAniversario              CupomAniversarioUso[]
+  papeis                         UsuarioPapel[]
+  atletasSobResponsabilidade     ResponsavelAtleta[]             @relation("ResponsavelAtletaResponsavel")
+  membrosOrganizacao             MembroOrganizacao[]
+  contextoOrganizacaoId          String?
+  contextoOrganizacao            Organizacao?                    @relation("ContextoOrganizacaoAtivo", fields: [contextoOrganizacaoId], references: [id], onDelete: SetNull)
+  organizacoesSeguidas           OrganizacaoSeguidor[]
+  convitesCriados                Convite[]                       @relation("ConviteCriador")
+  convitesRecebidos              Convite[]                       @relation("ConviteDestinatario")
+  convitesUsados                 ConviteUso[]
+  cidade                         String?
+  estado                         String?
+  pais                           String?
+  logradouro                     String?
+  cep                            String?
+  cpf                            String?
+  dataNascimento                 DateTime?
+  responsavelNome                String?
+  responsavelEmail               String?
+  responsavelTelefone            String?
+  configuracoesPrivacidade       Json?
+  configuracoesNotificacoes      Json?
+  dataCriacao                    DateTime                        @default(now())
+  codigo                         String?
+  verified                       Boolean                         @default(false)
+  destaque                       Boolean                         @default(false)
+  deletedAt                      DateTime?
+  deleteScheduledAt              DateTime?
+  lastSeenAt                     DateTime?
+  lastLoginAt                    DateTime?
+  lastLogoutAt                   DateTime?
+  parceiro                       Boolean                         @default(false)
+  parceiroInfo                   Parceiro?
+  EmailVerification              EmailVerification[]
+  assinatura                     Assinatura[]
+  pagamentoBeneficios            PagamentoBeneficio[]
+  administrador                  Administrador?
+  tokenVersion                   Int                             @default(0)
+  senhaAtualizadaEm              DateTime?
+  status                         AccountStatus                   @default(ATIVO)
+  blockedAt                      DateTime?
+  blockedReason                  String?
+  reactivatedAt                  DateTime?
+  learningProfile                LearningProfile?
+  federacao                      Federacao?
+  marca                          Marca?
 
   amigosDe                        Amigo[]                       @relation("AmigoUsuario")
   amigos                          Amigo[]                       @relation("UsuarioAmigo")
@@ -126,6 +127,7 @@ model Usuario {
   AvaliacaoTreino                 AvaliacaoTreino[]
   AvaliacaoMetodologia            AvaliacaoMetodologia[]
   aulasAoVivoComoConvidadoEmLista AulaAoVivoConvidado[]         @relation("AulaAoVivoConvidadoUsuario")
+  respostasConvitesLive           AulaAoVivoConviteResposta[]
   treinosCriadosComoAdmin         TreinoProgramado[]            @relation("TreinoProgramadoCriadorUsuario")
   aulasAoVivoComoConvidado        AulaAoVivo[]                  @relation("AulaAoVivoConvidado")
   creator                         Creator?
@@ -144,14 +146,42 @@ model Usuario {
   learningFavoritos               LearningFavorito[]
   treinosFavoritos                TreinoFavorito[]
   pushSubscriptions               PushSubscription[]
+  progressosVideo                 AulaAoVivoProgressoVideo[]
   lembretesNotificacaoEnviados    LembreteNotificacaoEnviado[]
   pushDeviceTokens                PushDeviceToken[]
   visualizacoesPontuacaoFeitas    PerfilPontuacaoVisualizacao[] @relation("PerfilPontuacaoViewer")
   visualizacoesPontuacaoRecebidas PerfilPontuacaoVisualizacao[] @relation("PerfilPontuacaoAlvo")
+  progressosVideoMetodologia      MetodologiaProgressoVideo[]
 
   @@index([deletedAt])
   @@index([deleteScheduledAt])
   @@index([contextoOrganizacaoId])
+}
+
+model MetodologiaProgressoVideo {
+  id            String @id @default(uuid())
+  usuarioId     String
+  origemTipo    String
+  metodologiaId String
+  itemId        String
+
+  posicaoSegundos Float    @default(0)
+  duracaoSegundos Float?
+  capturadoEm     DateTime @default(now())
+  atualizadoEm    DateTime @updatedAt
+  criadoEm        DateTime @default(now())
+
+  trechosAssistidos         Json?
+  ultimaSessaoId            String?
+  ultimaAmostraPosicao      Float?
+  ultimaAmostraEm           DateTime?
+  ultimaAmostraReproduzindo Boolean   @default(false)
+  versao                    Int       @default(0)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, origemTipo, metodologiaId, itemId])
+  @@index([usuarioId, atualizadoEm])
 }
 
 model UsuarioPapel {
@@ -427,6 +457,7 @@ model Organizacao {
   membros                  MembroOrganizacao[]
   usuariosComContextoAtivo Usuario[]           @relation("ContextoOrganizacaoAtivo")
   creatorInstitucional     Creator?            @relation("CreatorDaOrganizacao")
+  replaysAssociados        AulaAoVivo[]        @relation("ReplaysAssociadosOrganizacao")
 
   seguidores          OrganizacaoSeguidor[]
   postagens           Postagem[]
@@ -601,28 +632,28 @@ model Olheiro {
 }
 
 model Mensagem {
-  id        String          @id @default(uuid())
-  deId      String
-  paraId    String
-  conteudo  String
-  criadaEm  DateTime        @default(now())
-  lida      Boolean         @default(false)
-  atletaId  String?
-  desafioId String?
-  postId    String?
-  tipo      TipoMensagem    @default(NORMAL)
-  usuarioId String?
-  audioKey          String? @unique
+  id                String       @id @default(uuid())
+  deId              String
+  paraId            String
+  conteudo          String
+  criadaEm          DateTime     @default(now())
+  lida              Boolean      @default(false)
+  atletaId          String?
+  desafioId         String?
+  postId            String?
+  tipo              TipoMensagem @default(NORMAL)
+  usuarioId         String?
+  audioKey          String?      @unique
   audioMime         String?
   audioDuracaoMs    Int?
   audioTamanhoBytes Int?
 
-  atleta    Atleta?         @relation("AtletaMensagens", fields: [atletaId], references: [id], onDelete: SetNull)
-  de        Usuario         @relation("MensagensEnviadas", fields: [deId], references: [id], onDelete: Cascade)
-  desafio   DesafioOficial? @relation("DesafioMensagemReferencia", fields: [desafioId], references: [id])
-  para      Usuario         @relation("MensagensRecebidas", fields: [paraId], references: [id], onDelete: Cascade)
-  post      Postagem?       @relation("PostMensagemReferencia", fields: [postId], references: [id])
-  usuario   Usuario?        @relation("UsuarioMensagemReferencia", fields: [usuarioId], references: [id], onDelete: Cascade)
+  atleta  Atleta?         @relation("AtletaMensagens", fields: [atletaId], references: [id], onDelete: SetNull)
+  de      Usuario         @relation("MensagensEnviadas", fields: [deId], references: [id], onDelete: Cascade)
+  desafio DesafioOficial? @relation("DesafioMensagemReferencia", fields: [desafioId], references: [id])
+  para    Usuario         @relation("MensagensRecebidas", fields: [paraId], references: [id], onDelete: Cascade)
+  post    Postagem?       @relation("PostMensagemReferencia", fields: [postId], references: [id])
+  usuario Usuario?        @relation("UsuarioMensagemReferencia", fields: [usuarioId], references: [id], onDelete: Cascade)
 }
 
 model Atleta {
@@ -1327,16 +1358,18 @@ model AulaAoVivo {
   contextoPerfilId             String?
   contextoOrganizacaoId        String?
   contextoLegacyOrganizationId String?
+  replayOrganizacaoId          String?
 
   criadorUsuarioId   String?
-  criadorUsuario     Usuario?              @relation("AulaAoVivoCriador", fields: [criadorUsuarioId], references: [id], onDelete: SetNull)
+  criadorUsuario     Usuario?                    @relation("AulaAoVivoCriador", fields: [criadorUsuarioId], references: [id], onDelete: SetNull)
   convidadoUsuarioId String?
-  convidadoUsuario   Usuario?              @relation("AulaAoVivoConvidado", fields: [convidadoUsuarioId], references: [id], onDelete: SetNull)
+  convidadoUsuario   Usuario?                    @relation("AulaAoVivoConvidado", fields: [convidadoUsuarioId], references: [id], onDelete: SetNull)
   convidadoNome      String?
   convidadoDescricao String?
   convidados         AulaAoVivoConvidado[]
+  respostasConvites  AulaAoVivoConviteResposta[]
   metodologiaId      String?
-  metodologia        Metodologia?          @relation(fields: [metodologiaId], references: [id], onDelete: Cascade)
+  metodologia        Metodologia?                @relation(fields: [metodologiaId], references: [id], onDelete: Cascade)
 
   estruturaId String?
   estrutura   MetodologiaEstrutura? @relation(fields: [estruturaId], references: [id], onDelete: Cascade)
@@ -1356,19 +1389,35 @@ model AulaAoVivo {
   precoAcesso Decimal? @db.Decimal(10, 2)
   acessoPago  Boolean  @default(false)
 
-  mensagens AulaAoVivoMensagem[]
-  acessos   AulaAoVivoAcesso[]
-  presencas AulaAoVivoPresenca[]
+  vagas         Int?
+  linkInscricao String?
 
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  mensagens           AulaAoVivoMensagem[]
+  acessos             AulaAoVivoAcesso[]
+  vendasCreator       CreatorVenda[]
+  presencas           AulaAoVivoPresenca[]
+  progressosVideo     AulaAoVivoProgressoVideo[]
+  eventoVinculado     Evento?                    @relation("EventoAulaAoVivo")
+  sessaoTransmissao   LiveTransmissaoSessao?
+  provisionamentosIvs LiveIvsProvisionamento[]
+  partesReplay        AulaAoVivoReplayParte[]
+  sessoesPlayback     LivePlaybackSessao[]
+
+  organizacaoReplay Organizacao? @relation("ReplaysAssociadosOrganizacao", fields: [replayOrganizacaoId], references: [id], onDelete: SetNull)
+
+  criadoEm       DateTime  @default(now())
+  atualizadoEm   DateTime  @updatedAt
+  arquivadoEm    DateTime?
+  arquivadoPorId String?
 
   @@index([status])
   @@index([dataInicio])
+  @@index([arquivadoEm])
   @@index([criadorUsuarioId])
   @@index([metodologiaId])
   @@index([estruturaId])
   @@index([metodologiaAvulsaId])
+  @@index([replayOrganizacaoId])
   @@index([estruturaAvulsaId])
   @@index([ivsRecordingId])
   @@index([contextoKind])
@@ -1420,6 +1469,29 @@ model AulaAoVivoConvidado {
   @@index([usuarioId])
 }
 
+enum LiveConviteRespostaStatus {
+  PENDENTE
+  ACEITO
+  RECUSADO
+}
+
+model AulaAoVivoConviteResposta {
+  aulaAoVivoId String
+  usuarioId    String
+
+  status LiveConviteRespostaStatus @default(PENDENTE)
+
+  respondidoEm DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  aulaAoVivo AulaAoVivo @relation(fields: [aulaAoVivoId], references: [id], onDelete: Cascade)
+  usuario    Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([aulaAoVivoId, usuarioId])
+  @@index([usuarioId, status])
+}
+
 model AulaAoVivoMensagem {
   id String @id @default(uuid())
 
@@ -1458,13 +1530,45 @@ model AulaAoVivoPresenca {
   ultimoPingEm DateTime  @default(now())
   saiuEm       DateTime?
 
-  entrouAoVivo Boolean @default(false)
+  segundosAoVivoAcumulados Float   @default(0)
+  ultimoPingReproduzindo   Boolean @default(false)
+  entrouAoVivo             Boolean @default(false)
 
   @@unique([aulaAoVivoId, usuarioId])
   @@index([aulaAoVivoId])
   @@index([usuarioId])
   @@index([ultimoPingEm])
   @@index([entrouAoVivo])
+}
+
+model AulaAoVivoProgressoVideo {
+  id String @id @default(uuid())
+
+  aulaAoVivoId String
+  usuarioId    String
+
+  posicaoSegundos Float  @default(0)
+  duracaoSegundos Float?
+
+  concluido   Boolean   @default(false)
+  concluidoEm DateTime?
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  capturadoEm               DateTime  @default(now())
+  trechosAssistidos         Json?
+  ultimaSessaoId            String?
+  ultimaAmostraPosicao      Float?
+  ultimaAmostraEm           DateTime?
+  ultimaAmostraReproduzindo Boolean   @default(false)
+  versao                    Int       @default(0)
+
+  aulaAoVivo AulaAoVivo @relation(fields: [aulaAoVivoId], references: [id], onDelete: Cascade)
+  usuario    Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([aulaAoVivoId, usuarioId])
+  @@index([usuarioId, atualizadoEm])
 }
 
 model DesafioOficial {
@@ -1800,30 +1904,30 @@ model SubmissaoDesafio {
 }
 
 model SubmissaoTreino {
-  id                   String            @id @default(uuid())
-  atletaId             String
-  treinoAgendadoId     String
-  aprovado             Boolean?
-  observacao           String?
-  criadoEm             DateTime          @default(now())
-  atualizadoEm         DateTime          @updatedAt
-  usuarioId            String?
-  duracaoMinutos       Int?
-  pontosCreditados     Int?
-  pontuacaoSnapshot    Int?
-  tipoTreinoSnapshot   TipoTreino?
-  treinoTituloSnapshot String?
-  midiaUrl             String?
-  midiaTipo            TipoMidia?
+  id                        String            @id @default(uuid())
+  atletaId                  String
+  treinoAgendadoId          String
+  aprovado                  Boolean?
+  observacao                String?
+  criadoEm                  DateTime          @default(now())
+  atualizadoEm              DateTime          @updatedAt
+  usuarioId                 String?
+  duracaoMinutos            Int?
+  pontosCreditados          Int?
+  pontuacaoSnapshot         Int?
+  tipoTreinoSnapshot        TipoTreino?
+  treinoTituloSnapshot      String?
+  midiaUrl                  String?
+  midiaTipo                 TipoMidia?
   estatisticasProcessadasEm DateTime?
-  midias               Midia[]           @relation("Midias_SubmissaoTreino")
-  atleta               Atleta            @relation(fields: [atletaId], references: [id], onDelete: Cascade)
-  treinoAgendado       TreinoAgendado    @relation(fields: [treinoAgendadoId], references: [id])
-  Usuario              Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
-  duracaoSegundos      Int?
-  repeticoes           Int?
-  avaliacaoTreino      AvaliacaoTreino[]
-  curtidas             Curtida[]         @relation("Curtidas_SubmissaoTreino")
+  midias                    Midia[]           @relation("Midias_SubmissaoTreino")
+  atleta                    Atleta            @relation(fields: [atletaId], references: [id], onDelete: Cascade)
+  treinoAgendado            TreinoAgendado    @relation(fields: [treinoAgendadoId], references: [id])
+  Usuario                   Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  duracaoSegundos           Int?
+  repeticoes                Int?
+  avaliacaoTreino           AvaliacaoTreino[]
+  curtidas                  Curtida[]         @relation("Curtidas_SubmissaoTreino")
 
   @@unique([atletaId, treinoAgendadoId])
 }
@@ -1917,15 +2021,15 @@ model Grupo {
 }
 
 model MembroGrupo {
-  id        String     @id @default(uuid())
-  grupoId   String
-  criadoEm  DateTime   @default(now())
-  ultimaLeituraEm DateTime @default(now())
-  tipo      TipoMembro @default(MEMBRO)
-  updatedAt DateTime   @updatedAt
-  usuarioId String
-  grupo     Grupo      @relation(fields: [grupoId], references: [id], onDelete: Cascade)
-  usuario   Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  id              String     @id @default(uuid())
+  grupoId         String
+  criadoEm        DateTime   @default(now())
+  ultimaLeituraEm DateTime   @default(now())
+  tipo            TipoMembro @default(MEMBRO)
+  updatedAt       DateTime   @updatedAt
+  usuarioId       String
+  grupo           Grupo      @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  usuario         Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@unique([grupoId, usuarioId])
   @@index([usuarioId])
@@ -1933,25 +2037,25 @@ model MembroGrupo {
 }
 
 model MensagemGrupo {
-  id               String          @id @default(uuid())
-  grupoId          String
-  usuarioId        String
-  conteudo         String
-  tipo             TipoMensagem    @default(NORMAL)
-  criadaEm         DateTime        @default(now())
-  excluida         Boolean         @default(false)
-  excluidaEm       DateTime?
-  excluidaPor      String?
-  conteudoJson     Json?
-  desafioEmGrupoId String?
-  audioKey          String? @unique
+  id                String       @id @default(uuid())
+  grupoId           String
+  usuarioId         String
+  conteudo          String
+  tipo              TipoMensagem @default(NORMAL)
+  criadaEm          DateTime     @default(now())
+  excluida          Boolean      @default(false)
+  excluidaEm        DateTime?
+  excluidaPor       String?
+  conteudoJson      Json?
+  desafioEmGrupoId  String?
+  audioKey          String?      @unique
   audioMime         String?
   audioDuracaoMs    Int?
   audioTamanhoBytes Int?
 
-  desafioEmGrupo   DesafioEmGrupo? @relation(fields: [desafioEmGrupoId], references: [id])
-  grupo            Grupo           @relation(fields: [grupoId], references: [id])
-  usuario          Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  desafioEmGrupo DesafioEmGrupo? @relation(fields: [desafioEmGrupoId], references: [id])
+  grupo          Grupo           @relation(fields: [grupoId], references: [id])
+  usuario        Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([grupoId])
   @@index([usuarioId])
@@ -2057,21 +2161,49 @@ model TreinoAgendado {
   turmaId              String?
   turma                Turma?     @relation(fields: [turmaId], references: [id], onDelete: SetNull)
 
+  metodologiaOrigemId    String?
+  metodologiaEstruturaId String?
+  metodologiaItemId      String?
+  metodologiaOrigemTipo  String?
+
   execucaoStatus  TreinoStatus @default(PENDING)
   startedAt       DateTime?
   finishedAt      DateTime?
   duracaoSegundos Int?
 
-  atleta           Atleta?           @relation(fields: [atletaId], references: [id], onDelete: Cascade)
-  treinoProgramado TreinoProgramado? @relation(fields: [treinoProgramadoId], references: [id])
-  submissaoTreinos SubmissaoTreino[]
-  avaliacaoTreino  AvaliacaoTreino[]
+  tempoAtivoAcumuladoMs BigInt    @default(0)
+  tempoAtivoDesde       DateTime?
+
+  sessaoTreinoTurmaId String?
+  sessaoTreinoTurma   SessaoTreinoTurma? @relation(fields: [sessaoTreinoTurmaId], references: [id], onDelete: SetNull)
+
+  atleta              Atleta?                            @relation(fields: [atletaId], references: [id], onDelete: Cascade)
+  treinoProgramado    TreinoProgramado?                  @relation(fields: [treinoProgramadoId], references: [id])
+  progressoExercicios TreinoAgendadoExercicioProgresso[]
+  submissaoTreinos    SubmissaoTreino[]
+  avaliacaoTreino     AvaliacaoTreino[]
 
   @@unique([atletaId, treinoProgramadoId, dataTreino])
   @@index([criadoPorProfessorId])
+  @@index([sessaoTreinoTurmaId])
   @@index([status])
   @@index([dataTreino])
   @@index([treinoRotinaAtribuicaoId])
+}
+
+model TreinoAgendadoExercicioProgresso {
+  id               String    @id @default(uuid())
+  treinoAgendadoId String
+  exercicioChave   String
+  concluido        Boolean   @default(false)
+  concluidoEm      DateTime?
+  criadoEm         DateTime  @default(now())
+  atualizadoEm     DateTime  @updatedAt
+
+  treinoAgendado TreinoAgendado @relation(fields: [treinoAgendadoId], references: [id], onDelete: Cascade)
+
+  @@unique([treinoAgendadoId, exercicioChave])
+  @@index([treinoAgendadoId])
 }
 
 model TreinoLivre {
@@ -2097,7 +2229,7 @@ model TreinoRealizacaoDiaria {
   realizadoEm   DateTime
   registradoEm  DateTime @default(now())
 
-  atleta Atleta @relation( fields: [atletaId], references: [id], onDelete: Cascade)
+  atleta Atleta @relation(fields: [atletaId], references: [id], onDelete: Cascade)
 
   @@unique([atletaId, origem, origemId])
   @@index([atletaId, diaReferencia])
@@ -2221,6 +2353,10 @@ model SubmissaoDesafioEmGrupo {
   dataEnvio          DateTime         @default(now())
   aprovado           Boolean?
   pontosGanhos       Int?
+  invalidadoEm       DateTime?
+  invalidadoPorId    String?
+  motivoInvalidacao  String?
+  bonusRecebido      Int              @default(0)
   dentroDoPrazo      Boolean          @default(false)
   desafioEmGrupo     DesafioEmGrupo   @relation(fields: [desafioEmGrupoId], references: [id])
   submissaoDesafio   SubmissaoDesafio @relation(fields: [submissaoDesafioId], references: [id])
@@ -2331,6 +2467,8 @@ model Evento {
   status           EventoStatus @default(ABERTO)
   criadoEm         DateTime     @default(now())
   atualizadoEm     DateTime     @updatedAt
+  arquivadoEm      DateTime?
+  arquivadoPorId   String?
   creatorUsuarioId String?
   creatorTipo      String?
 
@@ -2345,7 +2483,11 @@ model Evento {
   inscricoes       InscricaoEvento[]
   EventoConvocacao EventoConvocacao[]
   EventoConvocado  EventoConvocado[]
+  vendasCreator    CreatorVenda[]
+  aulaAoVivoId     String?            @unique
+  aulaAoVivo       AulaAoVivo?        @relation("EventoAulaAoVivo", fields: [aulaAoVivoId], references: [id], onDelete: SetNull)
 
+  @@index([arquivadoEm])
   @@index([organizacaoId])
 }
 
@@ -2815,41 +2957,6 @@ model TreinoRotinaAtribuicao {
   @@index([atletaObservadoId])
 }
 
-
-enum PagamentoBeneficioTipo {
-  ASSINATURA
-  METODOLOGIA
-  METODOLOGIA_AVULSA
-  AULA_AO_VIVO
-  EVENTO
-}
-
-model PagamentoBeneficio {
-  id          String                 @id @default(uuid())
-  pagamentoId String
-  itemKey     String
-  tipo        PagamentoBeneficioTipo
-  recursoId   String
-  usuarioId   String
-
-  contextoKind           String?
-  contextoTipo           String?
-  contextoPerfilId       String?
-  contextoOrganizacaoId  String?
-  motivoRevogacao        String?
-
-  concedidoEm DateTime @default(now())
-  revogadoEm  DateTime?
-
-  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
-  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
-
-  @@unique([pagamentoId, itemKey])
-  @@index([usuarioId, tipo, recursoId])
-  @@index([pagamentoId])
-  @@index([revogadoEm])
-}
-
 model Pagamento {
   id                           String          @id @default(uuid())
   usuarioId                    String
@@ -2872,27 +2979,34 @@ model Pagamento {
   canceladoEm                  DateTime?
   reembolsadoEm                DateTime?
   updatedAt                    DateTime        @updatedAt
-  pagadorNome                  String?
-  pagadorEmail                 String?
-  pagadorCpf                   String?
-  pagadorTelefone              String?
-  cardBrand                    String?
-  cardLast4                    String?
-  cardExpMes                   Int?
-  cardExpAno                   Int?
-  pixCopiaECola                String?
-  boletoLinhaDigitavel         String?
-  meta                         Json?
-  CupomResgate                 CupomResgate[]
-  cupom                        Cupom?          @relation(fields: [cupomId], references: [id], onDelete: SetNull)
-  usuario                      Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  beneficios                   PagamentoBeneficio[]
-  creatorVendas                CreatorVenda[]
-  reservasCupom                CupomReserva[]
-  pendenciaEvento              BillingPendenciaEvento?
-  compensacaoEvento            BillingCompensacaoEvento?
-  autorizacaoEstorno           BillingAutorizacaoEstorno?
-  operacaoCheckout             BillingCheckoutOperacao?
+
+  pagadorNome     String?
+  pagadorEmail    String?
+  pagadorCpf      String?
+  pagadorTelefone String?
+
+  cardBrand  String?
+  cardLast4  String?
+  cardExpMes Int?
+  cardExpAno Int?
+
+  pixCopiaECola        String?
+  boletoLinhaDigitavel String?
+
+  meta Json?
+
+  cancelamentosInscricao BillingCancelamentoInscricao[]
+  usuario                Usuario                        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  cupom                  Cupom?                         @relation(fields: [cupomId], references: [id], onDelete: SetNull)
+  CupomResgate           CupomResgate[]
+  creatorVendas          CreatorVenda[]
+  beneficios             PagamentoBeneficio[]
+  reservasCupom          CupomReserva[]
+  pendenciaEvento        BillingPendenciaEvento?
+  compensacaoEvento      BillingCompensacaoEvento?
+  autorizacaoEstorno     BillingAutorizacaoEstorno?
+  cancelamentoRecurso    BillingCancelamentoRecurso?
+  operacaoCheckout       BillingCheckoutOperacao?
 
   @@unique([provider, providerRef])
   @@index([usuarioId, criadoEm])
@@ -2929,14 +3043,17 @@ model BillingAutorizacaoEstorno {
 
   status BillingAutorizacaoEstornoStatus @default(PENDENTE)
 
-  criadoEm    DateTime  @default(now())
-  atualizadoEm DateTime @updatedAt
-  aprovadoEm  DateTime?
-  expiraEm    DateTime?
-  consumidoEm DateTime?
-  revogadoEm  DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+  aprovadoEm   DateTime?
+  expiraEm     DateTime?
+  consumidoEm  DateTime?
+  revogadoEm   DateTime?
 
-  pagamento Pagamento @relation( fields: [pagamentoId], references: [id], onDelete: Restrict)
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+
+  tentativaCancelamento          BillingCancelamentoRecursoTentativa?
+  tentativaCancelamentoInscricao BillingCancelamentoInscricaoTentativa?
 
   @@index([status, criadoEm])
   @@index([solicitanteId])
@@ -2952,28 +3069,180 @@ enum BillingCheckoutOperacaoStatus {
 }
 
 model BillingCheckoutOperacao {
-  id                    String @id @default(uuid())
-  pagamentoId           String @unique
-  usuarioId             String
-  chaveCliente          String
-  chaveOperacao         String @unique
-  modalidade            String
-  status                BillingCheckoutOperacaoStatus @default(PREPARADA)
+  id            String                        @id @default(uuid())
+  pagamentoId   String                        @unique
+  usuarioId     String
+  chaveCliente  String
+  chaveOperacao String                        @unique
+  modalidade    String
+  status        BillingCheckoutOperacaoStatus @default(PREPARADA)
 
   fingerprintRequisicao String
   providerRef           String?
   ultimoErro            String?
 
-  envioPossivelEm       DateTime?
-  confirmadoEm          DateTime?
-  criadoEm              DateTime @default(now())
-  atualizadoEm          DateTime @updatedAt
+  envioPossivelEm DateTime?
+  confirmadoEm    DateTime?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
 
-  pagamento Pagamento @relation( fields: [pagamentoId], references: [id], onDelete: Restrict)
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
 
   @@unique([usuarioId, chaveCliente])
   @@index([status, criadoEm])
   @@index([usuarioId, criadoEm])
+}
+
+enum BillingCancelamentoInscricaoStatus {
+  SOLICITADO
+  EM_ANALISE
+  AGUARDANDO_CONCILIACAO
+  AGUARDANDO_ESTORNO
+  CONCLUIDO
+  RECUSADO
+  REVISAO_MANUAL
+}
+
+model BillingCancelamentoInscricao {
+  id                  String                             @id @default(uuid())
+  usuarioId           String
+  pagamentoId         String
+  eventoId            String?
+  aulaAoVivoId        String?
+  plano               String
+  chaveIdempotencia   String                             @unique
+  status              BillingCancelamentoInscricaoStatus @default(SOLICITADO)
+  motivo              String?
+  valorSolicitado     Decimal?                           @db.Decimal(10, 2)
+  valorReembolsado    Decimal?                           @db.Decimal(10, 2)
+  moeda               String                             @default("BRL")
+  solicitadoEm        DateTime                           @default(now())
+  resolvidoEm         DateTime?
+  atualizadoEm        DateTime                           @updatedAt
+  observacao          String?
+  analisadoPorId      String?
+  analisadoEm         DateTime?
+  motivoDecisao       String?
+  providerRef         String?
+  estornoProviderRef  String?                            @unique
+  intencaoEstornoEm   DateTime?
+  estornoConfirmadoEm DateTime?
+
+  pagamento Pagamento                              @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+  usuario   Usuario                                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  tentativa BillingCancelamentoInscricaoTentativa?
+
+  @@unique([pagamentoId, plano])
+  @@index([usuarioId, status])
+  @@index([eventoId])
+  @@index([aulaAoVivoId])
+  @@index([status, solicitadoEm])
+  @@index([pagamentoId, status])
+}
+
+model BillingCancelamentoInscricaoTentativa {
+  id                         String                             @id @default(uuid())
+  solicitacaoId              String                             @unique
+  autorizacaoId              String                             @unique
+  executorId                 String
+  status                     BillingCancelamentoTentativaStatus @default(INTENCAO_REGISTRADA)
+  ambiente                   String
+  chaveIdempotencia          String                             @unique
+  providerRef                String
+  valor                      Decimal                            @db.Decimal(10, 2)
+  moeda                      String                             @default("BRL")
+  postAutorizacaoConsumidaEm DateTime?
+  estornoProviderRef         String?                            @unique
+  operacaoExternaExecutada   Boolean                            @default(false)
+  evidenciaConfirmadaEm      DateTime?
+  evidencia                  Json?
+  observacao                 String?
+  criadoEm                   DateTime                           @default(now())
+  atualizadoEm               DateTime                           @updatedAt
+  confirmadoEm               DateTime?
+
+  solicitacao BillingCancelamentoInscricao @relation(fields: [solicitacaoId], references: [id], onDelete: Restrict)
+  autorizacao BillingAutorizacaoEstorno    @relation(fields: [autorizacaoId], references: [id], onDelete: Restrict)
+
+  @@index([status, criadoEm])
+  @@index([executorId])
+}
+
+enum BillingCancelamentoRecursoStatus {
+  PENDENTE_ANALISE
+  AGUARDANDO_ESTORNO
+  ESTORNO_CONFIRMADO
+  REVISAO_MANUAL
+}
+
+model BillingCancelamentoRecurso {
+  id String @id @default(uuid())
+
+  pagamentoId String @unique
+
+  eventoId     String?
+  aulaAoVivoId String?
+
+  usuarioId             String
+  canceladoPorUsuarioId String
+
+  motivo String
+
+  status BillingCancelamentoRecursoStatus @default(PENDENTE_ANALISE)
+
+  providerRef String
+  valor       Decimal @db.Decimal(10, 2)
+  moeda       String  @default("BRL")
+
+  observacao String?
+
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+  resolvidoEm  DateTime?
+
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+
+  tentativa BillingCancelamentoRecursoTentativa?
+
+  @@index([eventoId])
+  @@index([aulaAoVivoId])
+  @@index([usuarioId])
+  @@index([status, criadoEm])
+}
+
+enum BillingCancelamentoTentativaStatus {
+  INTENCAO_REGISTRADA
+  RESULTADO_DESCONHECIDO
+  CONFIRMACAO_EXTERNA_PENDENTE
+  CONFIRMADA
+  REVISAO_MANUAL
+}
+
+model BillingCancelamentoRecursoTentativa {
+  id                         String                             @id @default(uuid())
+  cancelamentoId             String                             @unique
+  autorizacaoId              String                             @unique
+  executorId                 String
+  status                     BillingCancelamentoTentativaStatus @default(INTENCAO_REGISTRADA)
+  ambiente                   String
+  chaveIdempotencia          String                             @unique
+  providerRef                String
+  valor                      Decimal                            @db.Decimal(10, 2)
+  moeda                      String                             @default("BRL")
+  postAutorizacaoConsumidaEm DateTime?
+  estornoProviderRef         String?                            @unique
+  operacaoExternaExecutada   Boolean                            @default(false)
+  evidenciaConfirmadaEm      DateTime?
+  evidencia                  Json?
+  observacao                 String?
+  criadoEm                   DateTime                           @default(now())
+  atualizadoEm               DateTime                           @updatedAt
+  confirmadoEm               DateTime?
+  cancelamento               BillingCancelamentoRecurso         @relation(fields: [cancelamentoId], references: [id], onDelete: Restrict)
+  autorizacao                BillingAutorizacaoEstorno          @relation(fields: [autorizacaoId], references: [id], onDelete: Restrict)
+
+  @@index([status, criadoEm])
+  @@index([executorId])
 }
 
 enum BillingPendenciaEventoStatus {
@@ -2985,27 +3254,29 @@ enum BillingPendenciaEventoStatus {
 }
 
 model BillingPendenciaEvento {
-  id          String @id @default(uuid())
-  pagamentoId String @unique
-  eventoId    String
+  id           String  @id @default(uuid())
+  pagamentoId  String  @unique
+  eventoId     String?
+  aulaAoVivoId String?
 
   motivo String
   status BillingPendenciaEventoStatus @default(PENDENTE_ANALISE)
 
   providerRef String
   valor       Decimal @db.Decimal(10, 2)
-  moeda       String @default("BRL")
+  moeda       String  @default("BRL")
 
-  observacao  String?
-  criadoEm    DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
-  resolvidoEm DateTime?
+  observacao   String?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+  resolvidoEm  DateTime?
 
-  pagamento   Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+  pagamento   Pagamento                 @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
   compensacao BillingCompensacaoEvento?
 
   @@index([status, criadoEm])
   @@index([eventoId])
+  @@index([aulaAoVivoId])
 }
 
 enum BillingCompensacaoEventoStatus {
@@ -3027,22 +3298,22 @@ model BillingCompensacaoEvento {
 
   status BillingCompensacaoEventoStatus @default(PREPARADA)
 
-  valor Decimal @db.Decimal(10, 2)
-  moeda String @default("BRL")
+  valor       Decimal @db.Decimal(10, 2)
+  moeda       String  @default("BRL")
   providerRef String
 
   tentativas Int @default(0)
 
-  ultimoErro String?
+  ultimoErro   String?
   confirmadoEm DateTime?
 
-  criadoEm DateTime @default(now())
+  criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
   pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
 
-  pendencia           BillingPendenciaEvento @relation(fields: [pendenciaId], references: [id], onDelete: Restrict)
-  historicoTentativas BillingCompensacaoTentativa[]
+  pendencia            BillingPendenciaEvento                  @relation(fields: [pendenciaId], references: [id], onDelete: Restrict)
+  historicoTentativas  BillingCompensacaoTentativa[]
   consultasRecuperacao BillingCompensacaoConsultaRecuperacao[]
 
   @@index([status, criadoEm])
@@ -3065,10 +3336,10 @@ model BillingCompensacaoTentativa {
   ambiente                 String  @default("QA")
   operacaoExternaExecutada Boolean @default(false)
 
-  estornoProviderRef          String?   @unique
-  chaveIdempotenciaOperacao   String?   @unique
-  requisicaoEnviadaEm         DateTime?
-  postAutorizacaoConsumidaEm  DateTime?
+  estornoProviderRef         String?   @unique
+  chaveIdempotenciaOperacao  String?   @unique
+  requisicaoEnviadaEm        DateTime?
+  postAutorizacaoConsumidaEm DateTime?
 
   iniciadoEm  DateTime  @default(now())
   encerradoEm DateTime?
@@ -3087,24 +3358,24 @@ model BillingCompensacaoConsultaRecuperacao {
   compensacaoId String
   tentativaId   String
 
-  ambiente  String @default("QA")
-  simulada  Boolean @default(true)
+  ambiente String  @default("QA")
+  simulada Boolean @default(true)
 
-  tipoEvidencia       String
-  decisao             String
-  motivo              String
+  tipoEvidencia        String
+  decisao              String
+  motivo               String
   identidadeConfirmada Boolean @default(false)
 
-  providerRef String
-  estornoId   String?
+  providerRef   String
+  estornoId     String?
   statusEstorno String?
-  valorEstorno Decimal? @db.Decimal(10, 2)
-  moedaEstorno String?
+  valorEstorno  Decimal? @db.Decimal(10, 2)
+  moedaEstorno  String?
 
   consultadoEm DateTime @default(now())
 
-  compensacao BillingCompensacaoEvento @relation(fields: [compensacaoId], references: [id], onDelete: Restrict)
-  tentativa BillingCompensacaoTentativa @relation(fields: [tentativaId, compensacaoId], references: [id, compensacaoId], onDelete: Restrict)
+  compensacao BillingCompensacaoEvento    @relation(fields: [compensacaoId], references: [id], onDelete: Restrict)
+  tentativa   BillingCompensacaoTentativa @relation(fields: [tentativaId, compensacaoId], references: [id, compensacaoId], onDelete: Restrict)
 
   @@index([compensacaoId, consultadoEm])
   @@index([tentativaId])
@@ -3133,9 +3404,9 @@ model CupomReserva {
   consumidaEm DateTime?
   liberadaEm  DateTime?
 
-  cupom Cupom @relation(fields: [cupomId], references: [id], onDelete: Restrict)
+  cupom     Cupom     @relation(fields: [cupomId], references: [id], onDelete: Restrict)
   pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
-  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
   @@index([cupomId, status])
   @@index([usuarioId, status])
@@ -3192,19 +3463,19 @@ enum StatusCorrecaoNascimento {
 }
 
 model SolicitacaoCorrecaoNascimento {
-  id                 String @id @default(uuid())
-  usuarioId          String
-  dataSolicitada     DateTime
-  motivo             String
-  status             StatusCorrecaoNascimento @default(PENDENTE_VERIFICACAO)
-  verificacaoRef     String?
-  verificadoEm       DateTime?
-  revisadoPorId      String?
-  revisadoEm         DateTime?
-  criadoEm           DateTime @default(now())
+  id             String                   @id @default(uuid())
+  usuarioId      String
+  dataSolicitada DateTime
+  motivo         String
+  status         StatusCorrecaoNascimento @default(PENDENTE_VERIFICACAO)
+  verificacaoRef String?
+  verificadoEm   DateTime?
+  revisadoPorId  String?
+  revisadoEm     DateTime?
+  criadoEm       DateTime                 @default(now())
 
-  usuario     Usuario @relation( fields: [usuarioId], references: [id], onDelete: Cascade)
-  documento   DocumentoCorrecaoNascimento?
+  usuario   Usuario                      @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  documento DocumentoCorrecaoNascimento?
 
   @@index([usuarioId, status])
   @@index([status, criadoEm])
@@ -3219,13 +3490,13 @@ enum StatusSegurancaDocumentoNascimento {
 }
 
 model DocumentoCorrecaoNascimento {
-  id            String    @id @default(uuid())
-  solicitacaoId String    @unique
-  s3Key         String    @unique
+  id            String   @id @default(uuid())
+  solicitacaoId String   @unique
+  s3Key         String   @unique
   mimeType      String
   tamanhoBytes  Int
   sha256        String
-  criadoEm      DateTime  @default(now())
+  criadoEm      DateTime @default(now())
 
   statusSeguranca StatusSegurancaDocumentoNascimento @default(PENDENTE)
   analisadoEm     DateTime?
@@ -3236,7 +3507,7 @@ model DocumentoCorrecaoNascimento {
 
   expiraEm DateTime?
 
-  solicitacao   SolicitacaoCorrecaoNascimento @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  solicitacao SolicitacaoCorrecaoNascimento @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
 
   @@index([statusSeguranca, scannerReservadoAte])
   @@index([statusSeguranca, criadoEm])
@@ -3251,20 +3522,20 @@ enum CupomAniversarioStatus {
 }
 
 model CupomAniversarioUso {
-  id          String @id @default(uuid())
-  usuarioId   String
-  ano         Int
-  codigo      String @default("20PARABENS")
+  id        String @id @default(uuid())
+  usuarioId String
+  ano       Int
+  codigo    String @default("20PARABENS")
 
   pagamentoId String? @unique
 
-  status      CupomAniversarioStatus    @default(RESERVADO)
+  status CupomAniversarioStatus @default(RESERVADO)
 
-  criadoEm    DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
-  consumidoEm DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+  consumidoEm  DateTime?
 
-  usuario Usuario @relation( fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@unique([usuarioId, ano])
   @@index([status, criadoEm])
@@ -3331,14 +3602,14 @@ model EventoPagamento {
   providerEventId String @unique
   tipo            String
 
-  status          EventoPagamentoStatus @default(RECEBIDO)
-  tentativas      Int @default(0)
-  ultimoErro      String?
-  processandoEm   DateTime?
-  concluidoEm     DateTime?
+  status        EventoPagamentoStatus @default(RECEBIDO)
+  tentativas    Int                   @default(0)
+  ultimoErro    String?
+  processandoEm DateTime?
+  concluidoEm   DateTime?
 
-  recebidoEm      DateTime @default(now())
-  atualizadoEm    DateTime @updatedAt
+  recebidoEm   DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   @@index([status, processandoEm])
 }
@@ -3404,24 +3675,29 @@ model AtletaHistoricoVinculo {
 }
 
 model SessaoTreinoTurma {
-  id                 String                  @id @default(uuid())
-  treinoProgramadoId String
-  turmaId            String
-  criadorId          String
-  data               DateTime
-  status             StatusSessaoTreinoTurma @default(AGENDADO)
-  startedAt          DateTime?
-  finishedAt         DateTime?
-  observacoes        String?
-  duracaoMinutosReal Int?
-  penalidadeAtraso   Boolean                 @default(false)
+  id                    String                  @id @default(uuid())
+  treinoProgramadoId    String
+  turmaId               String
+  criadorId             String
+  data                  DateTime
+  status                StatusSessaoTreinoTurma @default(AGENDADO)
+  startedAt             DateTime?
+  finishedAt            DateTime?
+  tempoAtivoAcumuladoMs BigInt                  @default(0)
+  tempoAtivoDesde       DateTime?
+  observacoes           String?
+  duracaoMinutosReal    Int?
+  penalidadeAtraso      Boolean                 @default(false)
 
   treino  TreinoProgramado @relation(fields: [treinoProgramadoId], references: [id], onDelete: Cascade)
   turma   Turma            @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   criador Usuario          @relation(fields: [criadorId], references: [id], onDelete: Cascade)
 
-  presencas  PresencaSessaoTreino[]
-  exercicios SessaoTreinoTurmaExercicio[]
+  presencas        PresencaSessaoTreino[]
+  treinosAgendados TreinoAgendado[]
+  exercicios       SessaoTreinoTurmaExercicio[]
+
+  @@unique([turmaId, treinoProgramadoId, data])
 }
 
 model PresencaSessaoTreino {
@@ -3496,18 +3772,18 @@ model EventoConvocado {
 }
 
 model Notificacao {
-  id        String          @id @default(uuid())
-  usuarioId String
-  titulo    String
-  mensagem  String
-  link      String?
-  lida      Boolean         @default(false)
-  createdAt DateTime        @default(now())
-  tipo      NotificacaoTipo @default(GENERICA)
-  actorId   String?
-  agrupamentoKey String? @unique
-  actor     Usuario?        @relation("NotificacaoActor", fields: [actorId], references: [id], onDelete: SetNull)
-  usuario   Usuario         @relation("NotificacaoUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  id             String          @id @default(uuid())
+  usuarioId      String
+  titulo         String
+  mensagem       String
+  link           String?
+  lida           Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  tipo           NotificacaoTipo @default(GENERICA)
+  actorId        String?
+  agrupamentoKey String?         @unique
+  actor          Usuario?        @relation("NotificacaoActor", fields: [actorId], references: [id], onDelete: SetNull)
+  usuario        Usuario         @relation("NotificacaoUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId, createdAt])
   @@index([actorId])
@@ -3639,8 +3915,12 @@ model CreatorVenda {
   metodologiaAvulsaId String?
   metodologiaAvulsa   MetodologiaAvulsa? @relation(fields: [metodologiaAvulsaId], references: [id], onDelete: SetNull)
 
-  pagamentoId         String?
-  pagamento           Pagamento?         @relation( fields: [pagamentoId], references: [id], onDelete: Restrict)
+  pagamentoId String?
+  pagamento   Pagamento? @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+
+  eventoId      String?
+  aulaAoVivoId  String?
+  tituloRecurso String?
 
   valorBruto        Decimal @db.Decimal(10, 2)
   percentualFootera Decimal @default(0.15) @db.Decimal(5, 4)
@@ -3657,12 +3937,17 @@ model CreatorVenda {
   pagoEm    DateTime?
   updatedAt DateTime  @updatedAt
 
+  evento     Evento?     @relation(fields: [eventoId], references: [id], onDelete: SetNull)
+  aulaAoVivo AulaAoVivo? @relation(fields: [aulaAoVivoId], references: [id], onDelete: SetNull)
+
   @@unique([provider, providerRef])
   @@index([creatorId])
   @@index([compradorId])
   @@index([metodologiaId])
   @@index([metodologiaAvulsaId])
   @@index([status])
+  @@index([eventoId])
+  @@index([aulaAoVivoId])
   @@index([pagamentoId])
 }
 
@@ -3828,30 +4113,30 @@ model PushDeviceToken {
 }
 
 model ExclusaoDocumentoNascimentoPendente {
-  id                 String    @id @default(uuid())
-  s3Key              String    @unique
+  id                 String   @id @default(uuid())
+  s3Key              String   @unique
   motivo             String
-  tentativas         Int       @default(0)
+  tentativas         Int      @default(0)
   ultimoErro         String?
-  proximaTentativaEm DateTime  @default(now())
+  proximaTentativaEm DateTime @default(now())
 
   // Reserva exclusiva do worker
-  reservadoPor        String?
-  reservadoAte        DateTime?
+  reservadoPor String?
+  reservadoAte DateTime?
 
-  criadoEm           DateTime  @default(now())
-  atualizadoEm       DateTime  @updatedAt
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   @@index([proximaTentativaEm])
   @@index([reservadoAte])
 }
 
 model ExclusaoAudioMensagemPendente {
-  id                 String   @id @default(uuid())
-  audioKey           String   @unique
-  criadoEm           DateTime @default(now())
-  tentativas         Int      @default(0)
-  proximaTentativaEm DateTime @default(now())
+  id                 String    @id @default(uuid())
+  audioKey           String    @unique
+  criadoEm           DateTime  @default(now())
+  tentativas         Int       @default(0)
+  proximaTentativaEm DateTime  @default(now())
   ultimoErro         String?
   reservadoPor       String?
   reservadoAte       DateTime?
@@ -3864,6 +4149,40 @@ enum StatusResponsavelAtleta {
   PENDENTE
   ATIVO
   REVOGADO
+}
+
+enum PagamentoBeneficioTipo {
+  ASSINATURA
+  METODOLOGIA
+  METODOLOGIA_AVULSA
+  AULA_AO_VIVO
+  EVENTO
+}
+
+model PagamentoBeneficio {
+  id          String                 @id @default(uuid())
+  pagamentoId String
+  itemKey     String
+  tipo        PagamentoBeneficioTipo
+  recursoId   String
+  usuarioId   String
+
+  contextoKind          String?
+  contextoTipo          String?
+  contextoPerfilId      String?
+  contextoOrganizacaoId String?
+  motivoRevogacao       String?
+
+  concedidoEm DateTime  @default(now())
+  revogadoEm  DateTime?
+
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@unique([pagamentoId, itemKey])
+  @@index([usuarioId, tipo, recursoId])
+  @@index([pagamentoId])
+  @@index([revogadoEm])
 }
 
 enum OrigemSolicitacaoResponsavel {
@@ -4139,6 +4458,7 @@ enum EventoTipo {
   SHOWCASE
   WORKSHOP
   PALESTRA
+  AULA_AO_VIVO
 }
 
 enum AuthProvider {
@@ -4382,4 +4702,177 @@ model BillingComunicacao {
   @@unique([assinaturaId, cicloKey, evento, canal])
   @@index([status, proximaTentativaEm])
   @@index([assinaturaId])
+}
+
+enum LiveTransmissaoSessaoStatus {
+  RESERVADA
+  ATIVA
+  REVOGACAO_PENDENTE
+  REVOGANDO
+  REVOGADA
+}
+
+model LiveTransmissaoSessao {
+  id            String @id @default(uuid())
+  aulaAoVivoId  String @unique
+  usuarioId     String
+  tokenVersion  Int
+  dispositivoId String
+  tokenHash     String
+
+  contextoKey                  String
+  contextoKind                 String
+  contextoTipo                 String?
+  contextoPerfilId             String?
+  contextoOrganizacaoId        String?
+  contextoLegacyOrganizationId String?
+
+  status LiveTransmissaoSessaoStatus @default(RESERVADA)
+
+  reservadaEm  DateTime  @default(now())
+  ativadaEm    DateTime?
+  ultimoPingEm DateTime  @default(now())
+  expiraEm     DateTime
+
+  revogacaoSolicitadaEm DateTime?
+  revogadaEm            DateTime?
+  motivoRevogacao       String?
+
+  ivsChannelArn   String?
+  ivsStreamKeyArn String?
+
+  tentativasRevogacao   Int       @default(0)
+  proximaTentativaEm    DateTime?
+  revogacaoReservadaAte DateTime?
+  revogacaoReservaId    String?
+  ultimoErroRevogacao   String?
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  aulaAoVivo AulaAoVivo @relation(fields: [aulaAoVivoId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([contextoOrganizacaoId, status])
+  @@index([status, expiraEm])
+  @@index([status, proximaTentativaEm])
+  @@index([status, revogacaoReservadaAte])
+}
+
+enum LiveIvsProvisionamentoStatus {
+  RESERVADO
+  CRIANDO
+  CONFIGURADO
+  REVOGACAO_PENDENTE
+  REVOGANDO
+  REVOGADO
+  RECONCILIACAO_PENDENTE
+}
+
+model LiveIvsProvisionamento {
+  id           String @id @default(uuid())
+  aulaAoVivoId String
+  sessaoId     String @unique
+
+  nomeCanal String @unique
+
+  status LiveIvsProvisionamentoStatus @default(RESERVADO)
+
+  ivsChannelArn   String? @unique
+  ivsStreamKeyArn String? @unique
+  ingestEndpoint  String?
+  playbackUrl     String?
+
+  recordingConfigurationArn String?
+  recordingS3Prefix         String?
+  recordingId               String?
+
+  operacaoReservaId    String?
+  operacaoIniciadaEm   DateTime?
+  operacaoReservadaAte DateTime?
+
+  tentativas         Int       @default(0)
+  proximaTentativaEm DateTime?
+  ultimoErro         String?
+
+  configuradoEm DateTime?
+  revogadoEm    DateTime?
+
+  criadoEm     DateTime                @default(now())
+  atualizadoEm DateTime                @updatedAt
+  partesReplay AulaAoVivoReplayParte[]
+
+  aulaAoVivo AulaAoVivo @relation(fields: [aulaAoVivoId], references: [id], onDelete: Restrict)
+
+  @@index([aulaAoVivoId, status])
+  @@index([status, proximaTentativaEm])
+  @@index([status, operacaoReservadaAte])
+}
+
+model AulaAoVivoReplayParte {
+  id String @id @default(uuid())
+
+  aulaAoVivoId      String
+  provisionamentoId String?
+
+  channelArn  String
+  recordingId String
+
+  bucket    String
+  masterKey String
+
+  ordem Int
+
+  duracaoSegundos Float
+  inicioSegundos  Float
+
+  iniciouEm   DateTime
+  finalizouEm DateTime
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  aulaAoVivo      AulaAoVivo              @relation(fields: [aulaAoVivoId], references: [id], onDelete: Restrict)
+  provisionamento LiveIvsProvisionamento? @relation(fields: [provisionamentoId], references: [id], onDelete: Restrict)
+
+  @@unique([bucket, masterKey])
+  @@unique([aulaAoVivoId, ordem])
+  @@index([aulaAoVivoId, iniciouEm])
+  @@index([provisionamentoId])
+}
+
+enum LivePlaybackSessaoStatus {
+  ATIVA
+  REVOGACAO_PENDENTE
+  REVOGANDO
+  REVOGADA
+}
+
+model LivePlaybackSessao {
+  id                    String                   @id @default(uuid())
+  aulaAoVivoId          String
+  usuarioId             String
+  tokenVersion          Int
+  channelArn            String
+  viewerId              String
+  versao                BigInt
+  status                LivePlaybackSessaoStatus @default(ATIVA)
+  ultimoPingEm          DateTime                 @default(now())
+  expiraEm              DateTime
+  revogacaoSolicitadaEm DateTime?
+  revogadaEm            DateTime?
+  motivoRevogacao       String?
+  tentativas            Int                      @default(0)
+  proximaTentativaEm    DateTime?
+  revogacaoReservaId    String?
+  revogacaoReservadaAte DateTime?
+  criadoEm              DateTime                 @default(now())
+  atualizadoEm          DateTime                 @updatedAt
+  aulaAoVivo            AulaAoVivo               @relation(fields: [aulaAoVivoId], references: [id], onDelete: Restrict)
+
+  @@unique([aulaAoVivoId, usuarioId, channelArn, versao])
+  @@index([usuarioId, status])
+  @@index([status, expiraEm])
+  @@index([status, proximaTentativaEm])
+  @@index([status, revogacaoReservadaAte])
 }

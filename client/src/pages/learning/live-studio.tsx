@@ -36,7 +36,6 @@ type AulaAoVivoDetalhe = {
   iniciouEm?: string | null;
   finalizouEm?: string | null;
   urlStream?: string | null;
-  streamKey?: string | null;
   provedorStream?: string | null;
   videoGravadoUrl?: string | null;
   thumbUrl?: string | null;
@@ -46,6 +45,7 @@ type AulaAoVivoDetalhe = {
   totalMensagens?: number;
   totalParticipantes?: number;
   totalOnline?: number;
+  contextoTipo?: string | null;
   metodologia?: {
     id: string;
     titulo: string;
@@ -75,6 +75,18 @@ type BroadcastConfig = {
   ingestEndpoint: string;
   streamKey: string;
   playbackUrl?: string | null;
+  sessaoId?: string;
+  tokenSessao?: string;
+  expiraEm?: string;
+};
+
+type SessaoTransmissaoEstudio = {
+  aulaId: string;
+  sessaoId: string;
+  tokenSessao: string;
+  expiraEm: number;
+  geracao: number;
+  tokenAutenticacao: string;
 };
 
 function getToken() {
@@ -146,6 +158,7 @@ export default function LearningLiveStudioPage() {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const consultandoEstudioRef = useRef(false);
 
   const conectarPreviewCamera =
     useCallback(
@@ -212,6 +225,50 @@ export default function LearningLiveStudioPage() {
   const [aulaId] = useState(() => getAulaIdFromUrl());
   const [aula, setAula] = useState<AulaAoVivoDetalhe | null>(null);
   const [loadingAula, setLoadingAula] = useState(true);
+  const [estudioAutorizado, setEstudioAutorizado] =
+    useState(false);
+
+  const estudioAutorizadoRef = useRef(false);
+  const estudioGeracaoRef = useRef(0);
+  const estudioMontadoRef = useRef(true);
+
+  const estudioAutorizadoAteRef = useRef(0);
+  const inicioEmAndamentoRef = useRef(false);
+  const finalizacaoEmAndamentoRef = useRef(false);
+  const estudioSessaoInvalidadaRef = useRef(false);
+  const broadcastClientRef = useRef<any>(null);
+
+  const broadcastConectadoRef =
+    useRef(false);
+
+  const broadcastDesconectadoDesdeRef =
+    useRef<number | null>(null);
+
+  const sessaoTransmissaoRef =
+    useRef<SessaoTransmissaoEstudio | null>(
+      null
+    );
+
+  function obterSessaoTransmissaoAtual():
+    SessaoTransmissaoEstudio | null {
+
+    return sessaoTransmissaoRef.current;
+  }
+
+  const dispositivoTransmissaoRef =
+    useRef("");
+
+  const renovandoSessaoTransmissaoRef =
+    useRef<string | null>(null);
+
+  function obterDispositivoTransmissao() {
+    if (!dispositivoTransmissaoRef.current) {
+      dispositivoTransmissaoRef.current =
+        crypto.randomUUID();
+    }
+
+    return dispositivoTransmissaoRef.current;
+  }
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -239,7 +296,7 @@ export default function LearningLiveStudioPage() {
 
   const [micStream, setMicStream] = useState<MediaStream | null>(null);
 
-  const [usandoPlaceholderCamera, setUsandoPlaceholderCamera] = useState(false);  
+  const [usandoPlaceholderCamera, setUsandoPlaceholderCamera] = useState(false);
 
   const [broadcastClient, setBroadcastClient] = useState<any>(null);
   const [broadcastConfig, setBroadcastConfig] = useState<BroadcastConfig>({
@@ -266,13 +323,27 @@ export default function LearningLiveStudioPage() {
   const [micInputVolume, setMicInputVolume] = useState(70);
   const [micMonitorVolume, setMicMonitorVolume] = useState(45);
 
-  const isLive = aula?.status === "AO_VIVO";
-  const isFinished = aula?.status === "FINALIZADA";
+  const isLive =
+    aula?.status === "AO_VIVO";
+
+  const isFinished =
+    aula?.status === "FINALIZADA";
+
+  const transmitindoNesteEstudio =
+    Boolean(broadcastClient) &&
+    isLive &&
+    !starting &&
+    !stopping;
+
+  const podeIniciarOuRetomar =
+    aula?.status === "AGENDADA" ||
+    aula?.status === "AO_VIVO";
+
   const isNativeApp =
     window.location.protocol === "capacitor:" ||
     window.location.protocol === "ionic:" ||
     (window.location.hostname === "localhost" && navigator.userAgent.includes("wv"));
-    
+
   const userAgent = navigator.userAgent.toLowerCase();
 
   const isOpera =
@@ -291,7 +362,13 @@ export default function LearningLiveStudioPage() {
   const metodologiaTitulo =
     aula?.metodologia?.titulo ||
     aula?.metodologiaAvulsa?.titulo ||
-    "FootEra Learning";
+    (
+      aula?.contextoTipo === "CLUBE"
+        ? "FootEra Clube"
+        : aula?.contextoTipo === "ESCOLA"
+          ? "FootEra Escolinha"
+          : "FootEra Learning"
+    );
 
   const viewerCount = aula?.totalOnline ?? 0;
 
@@ -326,45 +403,222 @@ export default function LearningLiveStudioPage() {
   }, [aula]);
 
   useEffect(() => {
+    estudioMontadoRef.current = true;
+
     if (!aulaId) {
       setLoadingAula(false);
       return;
     }
 
-    carregarAula();
-    carregarMensagens();
+    void carregarAula().then(() => {
+      if (
+        estudioMontadoRef.current &&
+        estudioAutorizadoRef.current &&
+        !estudioSessaoInvalidadaRef.current
+      ) {
+        void carregarMensagens();
+      }
+    });
 
     const interval = window.setInterval(() => {
-      carregarAula(false);
-      carregarMensagens(false);
+      void carregarAula(false).then(() => {
+        if (
+          estudioMontadoRef.current &&
+          estudioAutorizadoRef.current &&
+          !estudioSessaoInvalidadaRef.current
+        ) {
+          void carregarMensagens(false);
+        }
+      });
     }, 8000);
 
-    return () => window.clearInterval(interval);
-  }, [aulaId]);
+    const verificarExpiracaoAutorizacao = () => {
+      const sessao =
+        sessaoTransmissaoRef.current;
 
-  useEffect(() => {
-    if (!aulaId) return;
+      const sessaoExpirada =
+        Boolean(
+          sessao &&
+          (
+            Date.now() >=
+              sessao.expiraEm ||
 
-    registrarPresenca(false);
+            sessao.geracao !==
+              estudioGeracaoRef.current ||
 
-    const interval = window.setInterval(() => {
-      registrarPresenca(false);
-    }, 12000);
+            sessao.tokenAutenticacao !==
+              getToken()
+          )
+        );
+
+      const autorizacaoExpirada =
+        estudioAutorizadoRef.current &&
+        Date.now() >=
+          estudioAutorizadoAteRef.current;
+
+      if (
+        sessaoExpirada ||
+        autorizacaoExpirada
+      ) {
+        revogarAcessoEstudio();
+
+        if (estudioMontadoRef.current) {
+          setBroadcastError(
+            "A autorização do estúdio expirou. " +
+            "A transmissão foi interrompida por segurança."
+          );
+        }
+      }
+    };
+
+    const intervaloAutorizacao =
+      window.setInterval(
+        verificarExpiracaoAutorizacao,
+        1000
+      );
+
+    const intervaloRenovacaoSessao =
+      window.setInterval(
+        () => {
+          void renovarSessaoTransmissaoEstudio();
+        },
+
+        8000
+      );
+
+    window.addEventListener(
+      "offline",
+      verificarExpiracaoAutorizacao
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      verificarExpiracaoAutorizacao
+    );
+
+    const tratarMudancaSessao = () => {
+      estudioSessaoInvalidadaRef.current = true;
+
+      revogarAcessoEstudio();
+      setAula(null);
+      setMessages([]);
+      setBroadcastError(
+        "Sua sessão ou perfil ativo foi alterado. " +
+        "Abra novamente o estúdio para transmitir."
+      );
+    };
+
+    const tratarMudancaStorage = (
+      event: StorageEvent
+    ) => {
+      if (
+        event.key === null ||
+        [
+          "token",
+          "usuarioId",
+          "activeContext",
+          "tipoUsuario",
+          "tipoUsuarioId",
+        ].includes(event.key)
+      ) {
+        tratarMudancaSessao();
+      }
+    };
+
+    window.addEventListener(
+      "footera:auth-changed",
+      tratarMudancaSessao
+    );
+
+    window.addEventListener(
+      "storage",
+      tratarMudancaStorage
+    );
+
+    const tratarSaidaPagina = () => {
+      estudioGeracaoRef.current += 1;
+
+      estudioAutorizadoRef.current =
+        false;
+
+      estudioAutorizadoAteRef.current =
+        0;
+
+      estudioSessaoInvalidadaRef.current =
+        true;
+
+      invalidarSessaoTransmissaoLocal();
+
+      const client =
+        broadcastClientRef.current;
+
+      broadcastClientRef.current =
+        null;
+
+      if (client) {
+        void pararBroadcastSeguro(client);
+      }
+
+      encerrarCapturasLocais();
+    };
+
+    window.addEventListener(
+      "pagehide",
+      tratarSaidaPagina
+    );
 
     return () => {
+      estudioMontadoRef.current = false;
+      estudioAutorizadoRef.current = false;
+      estudioGeracaoRef.current += 1;
+      invalidarSessaoTransmissaoLocal();
+
       window.clearInterval(interval);
 
-      const token = getToken();
-      if (!token) return;
+      window.clearInterval(intervaloAutorizacao);
+      window.clearInterval(
+        intervaloRenovacaoSessao
+      );
 
-      fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/presenca/sair`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        keepalive: true,
-      }).catch(() => null);
+      window.removeEventListener(
+        "offline",
+        verificarExpiracaoAutorizacao
+      );
+
+      window.removeEventListener(
+        "pagehide",
+        tratarSaidaPagina
+      );
+
+      document.removeEventListener(
+        "visibilitychange",
+        verificarExpiracaoAutorizacao
+      );
+
+      window.removeEventListener(
+        "footera:auth-changed",
+        tratarMudancaSessao
+      );
+
+      window.removeEventListener(
+        "storage",
+        tratarMudancaStorage
+      );
+
+      estudioAutorizadoAteRef.current = 0;
+
+      const client = broadcastClientRef.current;
+
+      broadcastClientRef.current = null;
+
+      if (client) {
+        void pararBroadcastSeguro(client);
+      }
+
+      encerrarCapturasLocais();
     };
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aulaId]);
 
   useEffect(() => {
@@ -380,7 +634,11 @@ export default function LearningLiveStudioPage() {
   }, [micMonitorVolume, micTestListening]);
 
   useEffect(() => {
-    inicializarDispositivos();
+    if (!estudioAutorizado) {
+      return;
+    }
+
+    void inicializarDispositivos();
 
     return () => {
       pararStream(cameraStreamRef.current);
@@ -393,7 +651,7 @@ export default function LearningLiveStudioPage() {
       fecharTesteMicrofone();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [estudioAutorizado]);
 
   useEffect(() => {
     const elemento =
@@ -492,25 +750,477 @@ export default function LearningLiveStudioPage() {
     }
   }
 
+  async function solicitarEncerramentoSessaoTransmissao(
+    sessao: SessaoTransmissaoEstudio,
+  ) {
+    if (
+      !sessao.aulaId ||
+      !sessao.sessaoId ||
+      !sessao.tokenSessao ||
+      !sessao.tokenAutenticacao
+    ) {
+      return;
+    }
+
+    try {
+      await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${sessao.aulaId}/sessao/encerrar`,
+        {
+          method: "POST",
+
+          keepalive: true,
+
+          headers: {
+            "Content-Type":
+              "application/json",
+
+            Authorization:
+              `Bearer ${sessao.tokenAutenticacao}`,
+          },
+
+          body: JSON.stringify({
+            sessaoId:
+              sessao.sessaoId,
+
+            tokenSessao:
+              sessao.tokenSessao,
+          }),
+        },
+      );
+
+    } catch {
+      // Se a requisicao nao chegar ao servidor,
+      // o prazo da sessao e o worker devem
+      // recuperar a revogacao.
+    }
+  }
+
+  function invalidarSessaoTransmissaoLocal() {
+    const sessao =
+      sessaoTransmissaoRef.current;
+
+    sessaoTransmissaoRef.current =
+      null;
+
+    if (sessao) {
+      void solicitarEncerramentoSessaoTransmissao(
+        sessao
+      );
+    }
+  }
+
+  function exigirSessaoTransmissaoLocal(
+    sessaoId?: string,
+  ) {
+    // Compatibilidade temporaria
+    // com o fluxo legado.
+
+    if (!sessaoId) {
+      return;
+    }
+
+    const sessao =
+      sessaoTransmissaoRef.current;
+
+    if (
+      !sessao ||
+
+      sessao.sessaoId !==
+        sessaoId ||
+
+      sessao.geracao !==
+        estudioGeracaoRef.current ||
+
+      sessao.tokenAutenticacao !==
+        getToken() ||
+
+      Date.now() >=
+        sessao.expiraEm
+    ) {
+      revogarAcessoEstudio();
+
+      throw new Error(
+        "A sessão de transmissão expirou ou foi revogada."
+      );
+    }
+  }
+
+  useEffect(() => {
+    const intervalo =
+      window.setInterval(() => {
+        const client =
+          broadcastClientRef.current;
+
+        if (
+          !client ||
+          !estudioMontadoRef.current ||
+          !broadcastConectadoRef.current
+        ) {
+          return;
+        }
+
+        const desde =
+          broadcastDesconectadoDesdeRef.current;
+
+        if (
+          desde === null ||
+          Date.now() - desde < 15000
+        ) {
+          return;
+        }
+
+        broadcastConectadoRef.current =
+          false;
+
+        broadcastDesconectadoDesdeRef.current =
+          null;
+
+        invalidarSessaoTransmissaoLocal();
+
+        broadcastClientRef.current =
+          null;
+
+        setBroadcastClient(null);
+
+        setBroadcastConfig({
+          ingestEndpoint: "",
+          streamKey: "",
+          playbackUrl: "",
+        });
+
+        void pararBroadcastSeguro(client);
+
+        setBroadcastError(
+          "A conexão com a transmissão foi interrompida. Verifique sua internet antes de tentar transmitir novamente."
+        );
+
+      }, 1000);
+
+    return () => {
+      window.clearInterval(intervalo);
+    };
+  }, []);
+
+  async function renovarSessaoTransmissaoEstudio() {
+    const sessao =
+      sessaoTransmissaoRef.current;
+
+    if (
+      !sessao ||
+
+      renovandoSessaoTransmissaoRef.current ===
+        sessao.sessaoId
+    ) {
+      return;
+    }
+
+    if (
+      !estudioMontadoRef.current ||
+
+      estudioSessaoInvalidadaRef.current ||
+
+      !estudioAutorizadoRef.current ||
+
+      sessao.geracao !==
+        estudioGeracaoRef.current ||
+
+      sessao.tokenAutenticacao !==
+        getToken() ||
+
+      Date.now() >= sessao.expiraEm
+    ) {
+      revogarAcessoEstudio();
+      return;
+    }
+
+    renovandoSessaoTransmissaoRef.current =
+      sessao.sessaoId;
+
+    const controlador =
+      new AbortController();
+
+    const inicioRequisicao =
+      Date.now();
+
+    const timeout =
+      window.setTimeout(
+        () => controlador.abort(),
+        5000
+      );
+
+    try {
+      const res =
+        await fetch(
+          `${API.BASE_URL}/api/aulas-ao-vivo/${sessao.aulaId}/sessao/renovar`,
+          {
+            method: "POST",
+
+            cache: "no-store",
+
+            signal:
+              controlador.signal,
+
+            headers: {
+              "Content-Type":
+                "application/json",
+
+              Authorization:
+                `Bearer ${sessao.tokenAutenticacao}`,
+            },
+
+            body: JSON.stringify({
+              sessaoId:
+                sessao.sessaoId,
+
+              tokenSessao:
+                sessao.tokenSessao,
+            }),
+          }
+        );
+
+      const json =
+        await res.json().catch(
+          () => ({})
+        );
+
+      const atual =
+        sessaoTransmissaoRef.current;
+
+      if (
+        !atual ||
+
+        atual.sessaoId !==
+          sessao.sessaoId ||
+
+        atual.geracao !==
+          sessao.geracao ||
+
+        sessao.geracao !==
+          estudioGeracaoRef.current ||
+
+        !estudioMontadoRef.current
+      ) {
+        return;
+      }
+
+      if (
+        !estudioAutorizadoRef.current ||
+
+        estudioSessaoInvalidadaRef.current ||
+
+        sessao.tokenAutenticacao !==
+          getToken() ||
+
+        Date.now() >= atual.expiraEm
+      ) {
+        revogarAcessoEstudio();
+        return;
+      }
+
+      if (!res.ok) {
+        revogarAcessoEstudio();
+
+        setBroadcastError(
+          json?.message ||
+          "A autorização da transmissão foi revogada."
+        );
+
+        return;
+      }
+
+      const novaExpiracao =
+        Math.min(
+          Date.parse(
+            String(json?.expiraEm ?? "")
+          ),
+
+          inicioRequisicao + 30_000
+        );
+
+      if (
+        json?.ok !== true ||
+
+        !Number.isFinite(
+          novaExpiracao
+        ) ||
+
+        novaExpiracao <= Date.now()
+      ) {
+        revogarAcessoEstudio();
+
+        setBroadcastError(
+          "Não foi possível renovar a autorização da transmissão."
+        );
+
+        return;
+      }
+
+      sessaoTransmissaoRef.current = {
+        ...atual,
+
+        expiraEm:
+          novaExpiracao,
+      };
+
+    } catch {
+      const atual =
+        sessaoTransmissaoRef.current;
+
+      if (
+        atual?.sessaoId ===
+          sessao.sessaoId &&
+
+        atual.geracao ===
+          sessao.geracao &&
+
+        Date.now() >=
+          atual.expiraEm
+      ) {
+        revogarAcessoEstudio();
+
+        if (estudioMontadoRef.current) {
+          setBroadcastError(
+            "A conexão com o servidor foi perdida. A transmissão foi interrompida."
+          );
+        }
+      }
+
+      // Uma falha temporaria de rede nao
+      // aumenta o prazo da autorizacao.
+
+    } finally {
+      window.clearTimeout(timeout);
+
+      if (
+        renovandoSessaoTransmissaoRef.current ===
+          sessao.sessaoId
+      ) {
+        renovandoSessaoTransmissaoRef.current =
+          null;
+      }
+    }
+  }
+
+  function revogarAcessoEstudio() {
+    invalidarSessaoTransmissaoLocal();
+
+    estudioAutorizadoRef.current = false;
+    estudioAutorizadoAteRef.current = 0;
+    estudioGeracaoRef.current += 1;
+
+    setEstudioAutorizado(false);
+
+    setBroadcastConfig({
+      ingestEndpoint: "",
+      streamKey: "",
+      playbackUrl: "",
+    });
+
+    const client = broadcastClientRef.current;
+
+    broadcastClientRef.current = null;
+
+    if (client) {
+      void pararBroadcastSeguro(client);
+    }
+
+    setBroadcastClient(null);
+
+    encerrarCapturasLocais();
+  }
+
   async function carregarAula(showLoading = true) {
+    if (
+      estudioSessaoInvalidadaRef.current ||
+      !estudioMontadoRef.current ||
+      consultandoEstudioRef.current
+    ) {
+      return;
+    }
+
+    consultandoEstudioRef.current = true;
+
+    const geracaoConsulta =
+      estudioGeracaoRef.current;
+
+    const controlador = new AbortController();
+
+    const timeoutConsulta = window.setTimeout(
+      () => controlador.abort(),
+      10000
+    );
+
     try {
       if (showLoading) setLoadingAula(true);
 
       const token = getToken();
 
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const res = await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}`,
+        {
+          cache: "no-store",
+
+          signal: controlador.signal,
+
+          headers: token
+            ? { Authorization: `Bearer ${token}` }
+            : {},
+        }
+      );
 
       const json = await res.json().catch(() => ({}));
 
+      if (
+        estudioSessaoInvalidadaRef.current ||
+        !estudioMontadoRef.current ||
+        geracaoConsulta !== estudioGeracaoRef.current
+      ) {
+        return;
+      }
+
       if (!res.ok) {
-        throw new Error(json?.message || "Erro ao carregar aula ao vivo.");
+        if (
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 404
+        ) {
+          revogarAcessoEstudio();
+          setAula(null);
+        }
+
+        throw new Error(
+          json?.message || "Erro ao carregar aula ao vivo."
+        );
       }
 
       const item = json?.item || json?.aula || json;
 
+      if (json?.isOwner !== true) {
+        revogarAcessoEstudio();
+        setAula(null);
+
+        throw new Error(
+          "Você não possui autorização para acessar este estúdio."
+        );
+      }
+
       setAula(item);
+
+      const podeUtilizarDispositivos =
+        item.status === "AGENDADA" ||
+        item.status === "AO_VIVO";
+
+      if (!podeUtilizarDispositivos) {
+        revogarAcessoEstudio();
+        return;
+      }
+
+      estudioAutorizadoAteRef.current =
+        Date.now() + 20_000;
+
+      estudioAutorizadoRef.current = true;
+
+      setEstudioAutorizado(true);
 
       setBroadcastConfig((prev) => ({
         ingestEndpoint:
@@ -518,30 +1228,106 @@ export default function LearningLiveStudioPage() {
           item?.ingestEndpoint ||
           item?.ivsIngestEndpoint ||
           "",
-        streamKey: prev.streamKey || item?.streamKey || "",
+        streamKey: prev.streamKey || "",
         playbackUrl: prev.playbackUrl || item?.urlStream || "",
       }));
     } catch (e: any) {
-      setBroadcastError(e?.message || "Erro ao carregar aula.");
+      if (
+        estudioMontadoRef.current &&
+        geracaoConsulta === estudioGeracaoRef.current
+      ) {
+        if (
+          estudioAutorizadoRef.current &&
+          Date.now() >= estudioAutorizadoAteRef.current
+        ) {
+          revogarAcessoEstudio();
+        }
+
+        setBroadcastError(
+          e?.message ||
+          "Não foi possível confirmar a autorização do estúdio."
+        );
+      }
     } finally {
-      if (showLoading) setLoadingAula(false);
+      window.clearTimeout(timeoutConsulta);
+
+      consultandoEstudioRef.current = false;
+
+      if (
+        showLoading &&
+        estudioMontadoRef.current
+      ) {
+        setLoadingAula(false);
+      }
     }
   }
 
-  async function carregarMensagens(showError = false) {
-    if (!aulaId) return;
+  async function carregarMensagens(
+    showError = false
+  ) {
+    if (
+      !aulaId ||
+      !estudioMontadoRef.current ||
+      estudioSessaoInvalidadaRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return;
+    }
+
+    const geracao =
+      estudioGeracaoRef.current;
+
+    const token = getToken();
+
+    if (!token) {
+      return;
+    }
+
+    const controlador =
+      new AbortController();
+
+    const timeout = window.setTimeout(
+      () => controlador.abort(),
+      10000
+    );
 
     try {
-      const token = getToken();
+      const res = await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`,
+        {
+          cache: "no-store",
 
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+          signal: controlador.signal,
 
-      const json = await res.json().catch(() => ({}));
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const json =
+        await res.json().catch(() => ({}));
+
+      if (
+        !estudioMontadoRef.current ||
+        estudioSessaoInvalidadaRef.current ||
+        !estudioAutorizadoRef.current ||
+        geracao !== estudioGeracaoRef.current
+      ) {
+        return;
+      }
 
       if (!res.ok) {
-        throw new Error(json?.message || "Erro ao carregar chat.");
+        if ([401, 403, 404].includes(res.status)) {
+          revogarAcessoEstudio();
+
+          setMessages([]);
+        }
+
+        throw new Error(
+          json?.message ||
+          "Erro ao carregar chat."
+        );
       }
 
       const lista = Array.isArray(json?.items)
@@ -554,9 +1340,18 @@ export default function LearningLiveStudioPage() {
 
       setMessages(lista);
     } catch (e: any) {
-      if (showError) {
-        toast.error(e?.message || "Falha ao carregar chat.");
+      if (
+        showError &&
+        estudioMontadoRef.current &&
+        geracao === estudioGeracaoRef.current
+      ) {
+        toast.error(
+          e?.message ||
+          "Falha ao carregar chat."
+        );
       }
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
@@ -1130,7 +1925,7 @@ export default function LearningLiveStudioPage() {
         width: VIDEO_FULL_HD.width,
         height: VIDEO_FULL_HD.height,
       };
-      
+
       await client.addVideoInputDevice(
         programaStream,
         "program",
@@ -1149,7 +1944,104 @@ export default function LearningLiveStudioPage() {
     }
   }
 
+  function exigirEstudioAutorizado(
+    geracaoEsperada?: number
+  ) {
+    if (
+      estudioSessaoInvalidadaRef.current ||
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current ||
+      (
+        geracaoEsperada !== undefined &&
+        geracaoEsperada !== estudioGeracaoRef.current
+      )
+    ) {
+      throw new Error(
+        "Você não possui mais autorização para utilizar este estúdio."
+      );
+    }
+
+    if (
+      Date.now() >= estudioAutorizadoAteRef.current
+    ) {
+      revogarAcessoEstudio();
+
+      throw new Error(
+        "A autorização da transmissão expirou."
+      );
+    }
+  }
+
+  async function obterMidiaAutorizada(
+    constraints: MediaStreamConstraints
+  ): Promise<MediaStream> {
+    exigirEstudioAutorizado();
+
+    const geracao = estudioGeracaoRef.current;
+
+    const stream =
+      await navigator.mediaDevices.getUserMedia(
+        constraints
+      );
+
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current ||
+      geracao !== estudioGeracaoRef.current
+    ) {
+      pararStream(stream);
+
+      throw new Error(
+        "A autorização do estúdio foi encerrada."
+      );
+    }
+
+    return stream;
+  }
+
+  async function obterTelaAutorizada(
+    options?: DisplayMediaStreamOptions
+  ): Promise<MediaStream> {
+    exigirEstudioAutorizado();
+
+    const geracao = estudioGeracaoRef.current;
+
+    const stream =
+      await obterTelaAutorizada(
+        options
+      );
+
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current ||
+      geracao !== estudioGeracaoRef.current
+    ) {
+      pararStream(stream);
+
+      throw new Error(
+        "A autorização do estúdio foi encerrada."
+      );
+    }
+
+    return stream;
+  }
+
   async function inicializarDispositivos() {
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return;
+    }
+
+    const geracaoInicial =
+      estudioGeracaoRef.current;
+
+    const inicializacaoValida = () =>
+      estudioMontadoRef.current &&
+      estudioAutorizadoRef.current &&
+      geracaoInicial === estudioGeracaoRef.current;
+
     try {
       setBroadcastError(null);
 
@@ -1160,7 +2052,7 @@ export default function LearningLiveStudioPage() {
       }
 
       try {
-        const permissaoAudio = await navigator.mediaDevices.getUserMedia({
+        const permissaoAudio = await obterMidiaAutorizada({
           video: false,
           audio: true,
         });
@@ -1171,6 +2063,10 @@ export default function LearningLiveStudioPage() {
       }
 
       const dispositivos = await navigator.mediaDevices.enumerateDevices();
+      if (!inicializacaoValida()) {
+        return;
+      }
+
       const cams = dispositivos.filter((d) => d.kind === "videoinput");
       const mics = dispositivos.filter((d) => d.kind === "audioinput");
 
@@ -1182,8 +2078,20 @@ export default function LearningLiveStudioPage() {
       setCameras(cams);
       setMicrophones(mics);
 
-      const cameraIdInicial = selectedCameraId || cams[0]?.deviceId || "";
-      const micIdInicial = selectedMicId || mics[0]?.deviceId || "";
+      const cameraSelecionadaExiste = cams.some(
+        (cam) => cam.deviceId === selectedCameraId
+      );
+
+      const cameraIdInicial = cameraSelecionadaExiste
+        ? selectedCameraId
+        : cams[0]?.deviceId || "";
+      const micSelecionadoExiste = mics.some(
+        (mic) => mic.deviceId === selectedMicId
+      );
+
+      const micIdInicial = micSelecionadoExiste
+        ? selectedMicId
+        : mics[0]?.deviceId || "";
 
       setSelectedCameraId(cameraIdInicial);
       setSelectedMicId(micIdInicial);
@@ -1193,7 +2101,7 @@ export default function LearningLiveStudioPage() {
 
       if (cams.length > 0) {
         try {
-          const novoVideoStream = await navigator.mediaDevices.getUserMedia({
+          const novoVideoStream = await obterMidiaAutorizada({
             video: cameraIdInicial
               ? { deviceId: { exact: cameraIdInicial } }
               : true,
@@ -1217,6 +2125,10 @@ export default function LearningLiveStudioPage() {
 
           abriuCameraReal = true;
         } catch (cameraError: any) {
+          if (!inicializacaoValida()) {
+            return;
+          }
+
           console.warn("[LIVE] Câmera real falhou. Usando placeholder:", cameraError);
 
           const placeholder = criarPlaceholderVideoStream("Câmera indisponível");
@@ -1250,14 +2162,44 @@ export default function LearningLiveStudioPage() {
         setCameraEnabled(false);
       }
 
+      if (!inicializacaoValida()) {
+        return;
+      }
+
       if (mics.length > 0) {
         try {
-          const novoAudioStream = await navigator.mediaDevices.getUserMedia({
-            video: false,
-            audio: micIdInicial
-              ? { deviceId: { exact: micIdInicial } }
-              : true,
-          });
+          let novoAudioStream: MediaStream;
+
+          try {
+            novoAudioStream =
+              await obterMidiaAutorizada({
+                video: false,
+                audio: micIdInicial
+                  ? {
+                      deviceId: {
+                        exact: micIdInicial,
+                      },
+                    }
+                  : true,
+              });
+          } catch (error: any) {
+            if (
+              error?.name === "OverconstrainedError" ||
+              error?.name === "NotFoundError"
+            ) {
+              console.warn(
+                "[LIVE] Microfone selecionado indisponível. Tentando dispositivo padrão."
+              );
+
+              novoAudioStream =
+                await obterMidiaAutorizada({
+                  video: false,
+                  audio: true,
+                });
+            } else {
+              throw error;
+            }
+          }
 
           novoAudioStream.getAudioTracks().forEach((track) => {
             track.enabled = micEnabled;
@@ -1270,6 +2212,13 @@ export default function LearningLiveStudioPage() {
 
           abriuMicrofone = true;
         } catch (micError: any) {
+          if (
+            !estudioMontadoRef.current ||
+            !inicializacaoValida()
+          ) {
+            return;
+          }
+
           console.error("[LIVE] Erro ao abrir microfone:", micError);
 
           setBroadcastError(
@@ -1292,6 +2241,10 @@ export default function LearningLiveStudioPage() {
         console.log("[LIVE] Microfone ativo.");
       }
     } catch (e: any) {
+      if (!inicializacaoValida()) {
+        return;
+      }
+
       console.error("[LIVE] Erro geral ao inicializar dispositivos:", e);
 
       let mensagem =
@@ -1317,12 +2270,20 @@ export default function LearningLiveStudioPage() {
   }
 
   async function trocarCameraDuranteLive(cameraId: string) {
-    if (!broadcastClient) return false;
+    if (
+      !broadcastClient ||
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return false;
+    }
+
+    const geracao = estudioGeracaoRef.current;
 
     let novoVideoStream: MediaStream;
 
     try {
-      novoVideoStream = await navigator.mediaDevices.getUserMedia({
+      novoVideoStream = await obterMidiaAutorizada({
         video: cameraId ? { deviceId: { exact: cameraId } } : true,
         audio: false,
       });
@@ -1333,6 +2294,14 @@ export default function LearningLiveStudioPage() {
 
       setUsandoPlaceholderCamera(false);
     } catch (e) {
+      if (
+        !estudioMontadoRef.current ||
+        !estudioAutorizadoRef.current ||
+        geracao !== estudioGeracaoRef.current
+      ) {
+        return false;
+      }
+
       console.warn("[IVS] Câmera falhou durante a live. Usando placeholder:", e);
 
       novoVideoStream = criarPlaceholderVideoStream("Câmera indisponível");
@@ -1357,9 +2326,17 @@ export default function LearningLiveStudioPage() {
   }
 
   async function trocarMicrofoneDuranteLive(micId: string) {
-    if (!broadcastClient) return false;
+    if (
+      !broadcastClient ||
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return false;
+    }
 
-    const novoAudioStream = await navigator.mediaDevices.getUserMedia({
+    const geracao = estudioGeracaoRef.current;
+
+    const novoAudioStream = await obterMidiaAutorizada({
       video: false,
       audio: micId ? { deviceId: { exact: micId } } : true,
     });
@@ -1376,7 +2353,27 @@ export default function LearningLiveStudioPage() {
 
     const audioProcessado = criarAudioLiveComVolume(novoAudioStream);
 
-    await broadcastClient.addAudioInputDevice(audioProcessado, "microphone");
+    try {
+      await broadcastClient.addAudioInputDevice(
+        audioProcessado,
+        "microphone"
+      );
+    } catch (error) {
+      pararStream(novoAudioStream);
+      pararStream(audioProcessado);
+      throw error;
+    }
+
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current ||
+      geracao !== estudioGeracaoRef.current
+    ) {
+      pararStream(novoAudioStream);
+      pararStream(audioProcessado);
+
+      return false;
+    }
 
     pararStream(micStreamRef.current);
 
@@ -1391,7 +2388,20 @@ export default function LearningLiveStudioPage() {
     micId = selectedMicId,
     tipo?: "camera" | "microfone" | "ambos"
   ) {
-    if (switchingDevice) return;
+    if (
+      switchingDevice ||
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return;
+    }
+
+    const geracao = estudioGeracaoRef.current;
+
+    const operacaoValida = () =>
+      estudioMontadoRef.current &&
+      estudioAutorizadoRef.current &&
+      geracao === estudioGeracaoRef.current;
 
     try {
       setSwitchingDevice(true);
@@ -1416,7 +2426,7 @@ export default function LearningLiveStudioPage() {
         let novoVideoStream: MediaStream;
 
         try {
-          novoVideoStream = await navigator.mediaDevices.getUserMedia({
+          novoVideoStream = await obterMidiaAutorizada({
             video: cameraId ? { deviceId: { exact: cameraId } } : true,
             audio: false,
           });
@@ -1427,6 +2437,10 @@ export default function LearningLiveStudioPage() {
 
           setUsandoPlaceholderCamera(false);
         } catch (cameraError) {
+          if (!operacaoValida()) {
+            return;
+          }
+
           console.warn("[LIVE] Falha ao trocar câmera. Usando placeholder:", cameraError);
 
           novoVideoStream = criarPlaceholderVideoStream("Câmera indisponível");
@@ -1445,9 +2459,13 @@ export default function LearningLiveStudioPage() {
         }
       }
 
+      if (!operacaoValida()) {
+        return;
+      }
+
       if (tipo === "microfone" || tipo === "ambos" || !tipo) {
         try {
-          const novoAudioStream = await navigator.mediaDevices.getUserMedia({
+          const novoAudioStream = await obterMidiaAutorizada({
             video: false,
             audio: micId ? { deviceId: { exact: micId } } : true,
           });
@@ -1461,6 +2479,10 @@ export default function LearningLiveStudioPage() {
           setMicStream(novoAudioStream);
           micStreamRef.current = novoAudioStream;
         } catch (micError: any) {
+          if (!operacaoValida()) {
+            return;
+          }
+
           console.error("[LIVE] Falha ao trocar microfone:", micError);
 
           setBroadcastError(
@@ -1478,17 +2500,49 @@ export default function LearningLiveStudioPage() {
     stream.getTracks().forEach((track) => track.stop());
   }
 
-  async function pararBroadcastSeguro(client: any) {
-    if (!client?.stopBroadcast) return;
+  async function pararBroadcastSeguro(
+    client: any,
+    propagarErro = false,
+  ): Promise<void> {
+    if (
+      broadcastClientRef.current === client ||
+      broadcastClientRef.current === null
+    ) {
+      broadcastConectadoRef.current = false;
+
+      broadcastDesconectadoDesdeRef.current =
+        null;
+    }
+
+    if (!client?.stopBroadcast) {
+      if (propagarErro) {
+        throw new Error(
+          "Cliente de transmissão indisponível."
+        );
+      }
+
+      return;
+    }
 
     try {
-      const result = client.stopBroadcast();
+      const result =
+        client.stopBroadcast();
 
-      if (result && typeof result.then === "function") {
+      if (
+        result &&
+        typeof result.then === "function"
+      ) {
         await result;
       }
     } catch (e) {
-      console.warn("[IVS] Erro ignorado ao parar broadcast:", e);
+      console.warn(
+        "[IVS] Erro ao parar broadcast:",
+        e,
+      );
+
+      if (propagarErro) {
+        throw e;
+      }
     }
   }
 
@@ -1673,7 +2727,7 @@ export default function LearningLiveStudioPage() {
         throw new Error("Seu navegador não permite testar microfone nesta página.");
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await obterMidiaAutorizada({
         video: false,
         audio: micId
           ? {
@@ -1818,6 +2872,15 @@ export default function LearningLiveStudioPage() {
   }
 
   async function toggleCamera() {
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return;
+    }
+
+    const geracao = estudioGeracaoRef.current;
+
     const next = !cameraEnabled;
 
     if (!next) {
@@ -1842,7 +2905,7 @@ export default function LearningLiveStudioPage() {
     }
 
     try {
-      const novoVideoStream = await navigator.mediaDevices.getUserMedia({
+      const novoVideoStream = await obterMidiaAutorizada({
         video: selectedCameraId
           ? { deviceId: { exact: selectedCameraId } }
           : true,
@@ -1869,6 +2932,14 @@ export default function LearningLiveStudioPage() {
         await atualizarProgramaIvs(broadcastClient);
       }
     } catch (e) {
+      if (
+        !estudioMontadoRef.current ||
+        !estudioAutorizadoRef.current ||
+        geracao !== estudioGeracaoRef.current
+      ) {
+        return;
+      }
+
       console.warn("[LIVE] Não foi possível ligar câmera real. Mantendo placeholder:", e);
 
       const placeholder = criarPlaceholderVideoStream("Câmera indisponível");
@@ -1892,18 +2963,31 @@ export default function LearningLiveStudioPage() {
     }
   }
 
-  function toggleMic() {
-    if (!micStream) return;
+  async function toggleMic() {
+    const streamAtual = micStreamRef.current;
 
-    const next = !micEnabled;
+    if (!streamAtual) {
+      try {
+        await inicializarDispositivos();
+      } catch (error) {
+        console.error(
+          "[LIVE] Falha ao tentar reativar microfone:",
+          error
+        );
+      }
 
-    micStream.getAudioTracks().forEach((track) => {
-      track.enabled = next;
+      return;
+    }
+
+    const proximoEstado = !micEnabled;
+
+    streamAtual.getAudioTracks().forEach((track) => {
+      track.enabled = proximoEstado;
     });
 
-    setMicEnabled(next);
+    setMicEnabled(proximoEstado);
 
-    if (next) {
+    if (proximoEstado) {
       fecharTesteMicrofone();
     }
   }
@@ -1974,6 +3058,21 @@ export default function LearningLiveStudioPage() {
   }
 
   async function toggleScreenShare() {
+    if (
+      !estudioMontadoRef.current ||
+      !estudioAutorizadoRef.current
+    ) {
+      return;
+    }
+
+    const geracao =
+      estudioGeracaoRef.current;
+
+    const operacaoValida = () =>
+      estudioMontadoRef.current &&
+      estudioAutorizadoRef.current &&
+      geracao === estudioGeracaoRef.current;
+
     if (isNativeApp) {
       setBroadcastError(
         "Compartilhar tela está disponível apenas pelo site no navegador. No app Android, use câmera e microfone."
@@ -1992,8 +3091,7 @@ export default function LearningLiveStudioPage() {
 
     try {
       const stream =
-        await navigator.mediaDevices
-          .getDisplayMedia({
+        await obterTelaAutorizada({
             video: {
               width: {
                 ideal: 1920,
@@ -2010,6 +3108,11 @@ export default function LearningLiveStudioPage() {
 
             audio: false,
           });
+
+      if (!operacaoValida()) {
+        pararStream(stream);
+        return;
+      }
 
       const track =
         stream.getVideoTracks()[0];
@@ -2036,6 +3139,13 @@ export default function LearningLiveStudioPage() {
       track.addEventListener(
         "ended",
         () => {
+          if (
+            !operacaoValida() ||
+            screenStreamRef.current !== stream
+          ) {
+            return;
+          }
+
           void encerrarCompartilhamentoTela(
             true
           );
@@ -2054,6 +3164,11 @@ export default function LearningLiveStudioPage() {
         await screenPreviewRef.current
           .play()
           .catch(() => null);
+      }
+
+      if (!operacaoValida()) {
+        pararStream(stream);
+        return;
       }
 
       if (
@@ -2079,6 +3194,10 @@ export default function LearningLiveStudioPage() {
         );
       }
     } catch (error: any) {
+      if (!operacaoValida()) {
+        return;
+      }
+
       if (
         error?.name ===
         "NotAllowedError"
@@ -2098,43 +3217,259 @@ export default function LearningLiveStudioPage() {
     }
   }
 
-  async function buscarBroadcastConfig() {
+  async function buscarBroadcastConfig(): Promise<BroadcastConfig> {
+    const geracao =
+      estudioGeracaoRef.current;
+
+    exigirEstudioAutorizado(geracao);
+
     const token = getToken();
 
-    const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/broadcast-config`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
+    if (!token) {
+      revogarAcessoEstudio();
 
-    const json = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      throw new Error(json?.message || "Erro ao buscar configuração da transmissão.");
+      throw new Error(
+        "Sua sessão foi encerrada."
+      );
     }
 
-    const config = json?.item || json?.config || json;
-
-    if (!config?.ingestEndpoint || !config?.streamKey) {
-      throw new Error("Configuração IVS incompleta. Falta ingestEndpoint ou streamKey.");
+    if (sessaoTransmissaoRef.current) {
+      throw new Error(
+        "Já existe uma sessão de transmissão neste estúdio."
+      );
     }
 
-    setBroadcastConfig({
-      ingestEndpoint: config.ingestEndpoint,
-      streamKey: config.streamKey,
-      playbackUrl: config.playbackUrl || config.urlStream || "",
-    });
+    const controlador =
+      new AbortController();
 
-    return {
-      ingestEndpoint: config.ingestEndpoint,
-      streamKey: config.streamKey,
-      playbackUrl: config.playbackUrl || config.urlStream || "",
-    };
+    const inicioRequisicao =
+      Date.now();
+
+    const timeout = window.setTimeout(
+      () => controlador.abort(),
+      15000
+    );
+
+    try {
+      const res = await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/broadcast-config`,
+        {
+          method: "POST",
+
+          cache: "no-store",
+
+          signal: controlador.signal,
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            dispositivoId:
+              obterDispositivoTransmissao(),
+          }),
+        }
+      );
+
+      const json =
+        await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (
+          [401, 403, 404].includes(res.status)
+        ) {
+          revogarAcessoEstudio();
+        }
+
+        throw new Error(
+          json?.message ||
+          "Erro ao buscar configuração da transmissão."
+        );
+      }
+
+      const config =
+        json?.item ||
+        json?.config ||
+        json;
+
+      const possuiDadosSessao =
+        config?.sessaoId != null ||
+        config?.tokenSessao != null ||
+        config?.expiraEm != null;
+
+      let novaSessao:
+        SessaoTransmissaoEstudio | null = null;
+
+      if (possuiDadosSessao) {
+        const sessaoId =
+          config?.sessaoId;
+
+        const tokenSessao =
+          config?.tokenSessao;
+
+        const expiraEm =
+          Date.parse(
+            String(config?.expiraEm ?? "")
+          );
+
+        if (
+          typeof sessaoId !== "string" ||
+
+          !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+            .test(sessaoId) ||
+
+          typeof tokenSessao !== "string" ||
+
+          !/^[a-f0-9]{64}$/
+            .test(tokenSessao)
+        ) {
+          throw new Error(
+            "Credenciais de transmissão inválidas."
+          );
+        }
+
+        novaSessao = {
+          aulaId,
+          sessaoId,
+          tokenSessao,
+
+          expiraEm: Math.min(
+            expiraEm,
+            inicioRequisicao + 30_000
+          ),
+
+          geracao,
+
+          tokenAutenticacao:
+            token,
+        };
+
+        // Uma resposta atrasada nao pode
+        // reativar uma sessao encerrada.
+
+        if (
+          !estudioMontadoRef.current ||
+
+          estudioSessaoInvalidadaRef.current ||
+
+          !estudioAutorizadoRef.current ||
+
+          geracao !==
+            estudioGeracaoRef.current ||
+
+          token !== getToken() ||
+
+          Date.now() >=
+            estudioAutorizadoAteRef.current ||
+
+          !Number.isFinite(
+            novaSessao.expiraEm
+          ) ||
+
+          novaSessao.expiraEm <=
+            Date.now()
+        ) {
+          void solicitarEncerramentoSessaoTransmissao(
+            novaSessao
+          );
+
+          throw new Error(
+            "A autorização da transmissão foi alterada."
+          );
+        }
+
+        sessaoTransmissaoRef.current =
+          novaSessao;
+      }
+
+      exigirEstudioAutorizado(geracao);
+
+      if (
+        typeof config?.ingestEndpoint !== "string" ||
+
+        !config.ingestEndpoint.trim() ||
+
+        typeof config?.streamKey !== "string" ||
+
+        !config.streamKey.trim()
+      ) {
+        invalidarSessaoTransmissaoLocal();
+
+        throw new Error(
+          "Configuração IVS incompleta."
+        );
+      }
+
+      const resultado: BroadcastConfig = {
+        ingestEndpoint:
+          config.ingestEndpoint,
+
+        streamKey:
+          config.streamKey,
+
+        playbackUrl:
+          config.playbackUrl ||
+          config.urlStream ||
+          "",
+
+        ...(novaSessao
+          ? {
+              sessaoId:
+                novaSessao.sessaoId,
+
+              expiraEm:
+                new Date(
+                  novaSessao.expiraEm
+                ).toISOString(),
+            }
+          : {}),
+      };
+
+      // O token exclusivo fica somente na ref.
+      // Nao armazenar no estado visual.
+
+      setBroadcastConfig({
+        ingestEndpoint:
+          resultado.ingestEndpoint,
+
+        streamKey: "",
+
+        playbackUrl:
+          resultado.playbackUrl,
+      });
+
+      return resultado;
+
+    } catch (error) {
+      const sessao =
+        sessaoTransmissaoRef.current;
+
+      if (
+        sessao &&
+        sessao.geracao === geracao
+      ) {
+        invalidarSessaoTransmissaoLocal();
+      }
+
+      throw error;
+
+    } finally {
+      window.clearTimeout(timeout);
+    }
   }
 
   async function criarBroadcastClient(config: BroadcastConfig) {
+    const geracaoCliente =
+      estudioGeracaoRef.current;
+
+    exigirEstudioAutorizado(
+      geracaoCliente
+    );
+
+    exigirSessaoTransmissaoLocal(
+      config.sessaoId
+    );
 
     if (!cameraStream?.getVideoTracks().length && !screenStream?.getVideoTracks().length) {
       throw new Error("Ligue a câmera ou compartilhe a tela antes de iniciar a live.");
@@ -2193,49 +3528,94 @@ export default function LearningLiveStudioPage() {
       setMicEnabled(true);
     }
 
-    console.log("[IVS] Criando client corrigido:", {
-      endpointOriginal: config.ingestEndpoint,
-      endpointIvs,
-      streamConfig,
-      streamConfigKeys: Object.keys(streamConfig || {}),
-      hasClientStaticPreset: !!IVSBroadcastClient.STANDARD_LANDSCAPE,
-      cameraVideoTracks: cameraStream?.getVideoTracks().map((track) => ({
-        id: track.id,
-        label: track.label,
-        enabled: track.enabled,
-        readyState: track.readyState,
-        settings: track.getSettings?.(),
-      })) || [],
-      micAudioTracks: micStream?.getAudioTracks().map((track) => ({
-        id: track.id,
-        label: track.label,
-        enabled: track.enabled,
-        readyState: track.readyState,
-        settings: track.getSettings?.(),
-      })) || [],
-      screenVideoTracks: screenStream?.getVideoTracks().map((track) => ({
-        id: track.id,
-        label: track.label,
-        enabled: track.enabled,
-        readyState: track.readyState,
-        settings: track.getSettings?.(),
-      })) || [],
-    });
+    if (import.meta.env.DEV) {
+      console.debug("[IVS] Preparando cliente de transmissão.");
+    }
+
+    exigirEstudioAutorizado(
+      geracaoCliente
+    );
+
+    exigirSessaoTransmissaoLocal(
+      config.sessaoId
+    );
 
     const client = IVSBroadcastClient.create({
       streamConfig,
       ingestEndpoint: endpointIvs,
     });
 
-  console.log("[IVS DEBUG] canvasDimensions logo após create:", client.getCanvasDimensions?.());
-  console.log("[IVS DEBUG] client criado com streamConfig:", streamConfig);
+    broadcastClientRef.current =
+      client;
 
-    client.on?.("connectionStateChange", (state: any) => {
-      console.log("[IVS] connectionStateChange:", state);
-    });
+    try {
+    broadcastConectadoRef.current = false;
 
-    client.on?.("error", (err: any) => {
-      console.error("[IVS] client error:", err);
+    broadcastDesconectadoDesdeRef.current =
+      null;
+
+    client.on?.(
+      "connectionStateChange",
+      (state: unknown) => {
+        if (
+          broadcastClientRef.current !== client ||
+          !estudioMontadoRef.current
+        ) {
+          return;
+        }
+
+        const estado =
+          String(state ?? "")
+            .trim()
+            .toLowerCase();
+
+        if (import.meta.env.DEV) {
+          console.debug(
+            "[IVS] Estado da conexão:",
+            estado
+          );
+        }
+
+        if (
+          estado === "connected" ||
+          estado === "active"
+        ) {
+          broadcastConectadoRef.current = true;
+
+          broadcastDesconectadoDesdeRef.current =
+            null;
+
+          return;
+        }
+
+        if (
+          broadcastConectadoRef.current &&
+
+          (
+            estado === "disconnected" ||
+            estado === "failed" ||
+            estado === "closed" ||
+            estado === "connecting" ||
+            estado === "reconnecting"
+          )
+        ) {
+          broadcastDesconectadoDesdeRef.current ??=
+            Date.now();
+        }
+      }
+    );
+
+    client.on?.("clientError", () => {
+      if (
+        broadcastClientRef.current !== client ||
+        !estudioMontadoRef.current
+      ) {
+        return;
+      }
+
+      console.error(
+        "[IVS] Erro no cliente de transmissão."
+      );
     });
 
     if (micStream?.getAudioTracks().length) {
@@ -2263,26 +3643,26 @@ export default function LearningLiveStudioPage() {
 
     const programaStream = criarProgramaIvsStream(telaAtual, cameraReal);
 
-  console.log("[IVS DEBUG] programaStream tracks:", programaStream.getVideoTracks().map((track) => ({
-    id: track.id,
-    label: track.label,
-    enabled: track.enabled,
-    readyState: track.readyState,
-    settings: track.getSettings?.(),
-  })));
+    console.log("[IVS DEBUG] programaStream tracks:", programaStream.getVideoTracks().map((track) => ({
+      id: track.id,
+      label: track.label,
+      enabled: track.enabled,
+      readyState: track.readyState,
+      settings: track.getSettings?.(),
+    })));
 
     const dimensao = client.getCanvasDimensions?.() || {
       width: VIDEO_FULL_HD.width,
       height: VIDEO_FULL_HD.height,
     };
 
-  console.log("[IVS DEBUG] posição enviada para addVideoInputDevice:", {
-    index: 0,
-    x: 0,
-    y: 0,
-    width: dimensao.width,
-    height: dimensao.height,
-  });
+    console.log("[IVS DEBUG] posição enviada para addVideoInputDevice:", {
+      index: 0,
+      x: 0,
+      y: 0,
+      width: dimensao.width,
+      height: dimensao.height,
+    });
 
     await client.addVideoInputDevice(
       programaStream,
@@ -2310,99 +3690,437 @@ export default function LearningLiveStudioPage() {
       canvasDimensions: client.getCanvasDimensions?.(),
     });
 
+    exigirEstudioAutorizado(
+      geracaoCliente
+    );
+
+    exigirSessaoTransmissaoLocal(
+      config.sessaoId
+    );
+
+    if (
+      broadcastClientRef.current !== client
+    ) {
+      throw new Error(
+        "O cliente de transmissão foi invalidado."
+      );
+    }
+
     setBroadcastClient(client);
+
     return client;
+
+    } catch (error) {
+      if (
+        broadcastClientRef.current === client
+      ) {
+        broadcastClientRef.current =
+          null;
+      }
+
+      await pararBroadcastSeguro(client);
+
+      if (estudioMontadoRef.current) {
+        setBroadcastClient(null);
+      }
+
+      throw error;
+    }
   }
 
   async function iniciarLive() {
+    if (
+      inicioEmAndamentoRef.current ||
+      finalizacaoEmAndamentoRef.current ||
+      broadcastClientRef.current ||
+      obterSessaoTransmissaoAtual() ||
+      stopping
+    ) {
+      return;
+    }
+
+    inicioEmAndamentoRef.current = true;
+
+    const geracaoInicio =
+      estudioGeracaoRef.current;
+
+    let clienteInicio: any = null;
+
     try {
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
+
       setStarting(true);
       setBroadcastError(null);
 
-      const config = await buscarBroadcastConfig();
+      const config =
+        await buscarBroadcastConfig();
 
-      const client = await criarBroadcastClient(config);
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
 
-const streamKeyLimpa = String(config.streamKey || "").trim();
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
 
-console.log("[IVS] Tentando iniciar broadcast:", {
-  endpointOriginal: config.ingestEndpoint,
-  endpointNormalizado: normalizarIvsIngestEndpoint(config.ingestEndpoint),
-  playbackUrl: config.playbackUrl,
-  hasStreamKey: !!streamKeyLimpa,
-  streamKeyLength: streamKeyLimpa.length,
-});
+      const client =
+        await criarBroadcastClient(config);
 
-const startResult = await client.startBroadcast(streamKeyLimpa);
+      clienteInicio = client;
 
-console.log("[IVS] Resultado startBroadcast:", startResult);
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
 
-if (startResult) {
-  throw new Error(
-    startResult?.message ||
-      startResult?.name ||
-      JSON.stringify(startResult) ||
-      "O IVS recusou o início da transmissão."
-  );
-}
+      const streamKeyLimpa = String(config.streamKey || "").trim();
 
-await new Promise((resolve) => setTimeout(resolve, 8000));
+      if (import.meta.env.DEV) {
+        console.debug("[IVS] Iniciando transmissão.", {
+          configuracaoPresente: Boolean(
+            config.ingestEndpoint &&
+            streamKeyLimpa
+          ),
+        });
+      }
 
-const estadoConexao = client.getConnectionState?.();
-const sessionId = client.getSessionId?.();
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
 
-console.log("[IVS] Connection state após 8s:", estadoConexao);
-console.log("[IVS] Session ID após 8s:", sessionId);
+      if (config.sessaoId) {
+        await renovarSessaoTransmissaoEstudio();
+      }
 
-const transmissaoAceita =
-  estadoConexao === "connected" ||
-  estadoConexao === "active" ||
-  !!sessionId;
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
 
-if (!transmissaoAceita) {
-  await pararBroadcastSeguro(client);
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
 
-  throw new Error(
-    "A transmissão não conectou ao IVS. Tente usar Google Chrome ou Edge, sem VPN ou bloqueadores ativos."
-  );
-}
+      const startResult = await client.startBroadcast(streamKeyLimpa);
 
-console.log("[IVS] Broadcast conectado com sucesso.");
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
 
-const token = getToken();
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
 
-const iniciarRes = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/iniciar`, {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  },
-  body: JSON.stringify({
-    playbackUrl: config.playbackUrl || null,
-    urlStream: config.playbackUrl || null,
-  }),
-});
+      if (
+        !estudioAutorizadoRef.current ||
+        geracaoInicio !== estudioGeracaoRef.current ||
+        Date.now() >= estudioAutorizadoAteRef.current
+      ) {
+        await pararBroadcastSeguro(client);
 
-const iniciarJson = await iniciarRes.json().catch(() => ({}));
+        throw new Error(
+          "A autorização da transmissão foi encerrada."
+        );
+      }
 
-if (!iniciarRes.ok) {
-  throw new Error(iniciarJson?.message || "A transmissão conectou, mas não foi possível marcar a aula como ao vivo.");
-}
+      if (startResult) {
+        throw new Error(
+          "O IVS recusou o início da transmissão."
+        );
+      }
+
+      const limiteConexao =
+        Date.now() + 15000;
+
+      while (Date.now() < limiteConexao) {
+        exigirEstudioAutorizado(
+          geracaoInicio
+        );
+
+        exigirSessaoTransmissaoLocal(
+          config.sessaoId
+        );
+
+        if (
+          broadcastClientRef.current !== client
+        ) {
+          throw new Error(
+            "A transmissão foi interrompida."
+          );
+        }
+
+        const estadoAtual =
+          String(
+            client.getConnectionState?.() ?? ""
+          ).trim().toLowerCase();
+
+        if (
+          estadoAtual === "connected" ||
+          estadoAtual === "active"
+        ) {
+          break;
+        }
+
+        if (
+          estadoAtual === "failed" ||
+          estadoAtual === "closed"
+        ) {
+          throw new Error(
+            "Não foi possível estabelecer a conexão com o IVS."
+          );
+        }
+
+        await new Promise<void>(
+          resolve =>
+            window.setTimeout(resolve, 250)
+        );
+      }
+
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
+
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
+
+      if (
+        !estudioAutorizadoRef.current ||
+        geracaoInicio !== estudioGeracaoRef.current ||
+        Date.now() >= estudioAutorizadoAteRef.current
+      ) {
+        await pararBroadcastSeguro(client);
+
+        throw new Error(
+          "Você não possui mais autorização para transmitir."
+        );
+      }
+
+      const estadoConexao = client.getConnectionState?.();
+
+      if (import.meta.env.DEV) {
+        console.debug(
+          "[IVS] Estado da conexão:",
+          estadoConexao
+        );
+      }
+
+      const estadoNormalizado =
+        String(
+          estadoConexao ?? ""
+        ).toLowerCase();
+
+      const transmissaoAceita =
+        estadoNormalizado === "connected" ||
+        estadoNormalizado === "active";
+
+      if (!transmissaoAceita) {
+        await pararBroadcastSeguro(client);
+
+        throw new Error(
+          "A transmissão não conectou ao IVS. Tente usar Google Chrome ou Edge, sem VPN ou bloqueadores ativos."
+        );
+      }
+
+      broadcastConectadoRef.current = true;
+
+      broadcastDesconectadoDesdeRef.current =
+        null;
+
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
+
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
+
+      const sessao =
+        obterSessaoTransmissaoAtual();
+
+      if (
+        config.sessaoId &&
+        (
+          !sessao ||
+          sessao.sessaoId !== config.sessaoId
+        )
+      ) {
+        throw new Error(
+          "A sessão de transmissão não está mais disponível."
+        );
+      }
+
+      const token =
+        sessao?.tokenAutenticacao ??
+        getToken();
+
+      if (!token) {
+        throw new Error(
+          "Sua sessão foi encerrada."
+        );
+      }
+
+      let aulaConfirmada:
+        AulaAoVivoDetalhe | null = null;
+
+      try {
+        const iniciarRes = await fetch(
+          `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/iniciar`,
+          {
+            method: "POST",
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000),
+            headers: {
+              "Content-Type": "application/json",
+
+              ...(token
+                ? {
+                    Authorization: `Bearer ${token}`,
+                  }
+                : {}),
+            },
+
+            body: JSON.stringify(
+              sessao
+                ? {
+                    sessaoId:
+                      sessao.sessaoId,
+
+                    tokenSessao:
+                      sessao.tokenSessao,
+                  }
+                : {}
+            ),
+          },
+        );
+
+        const iniciarJson =
+          await iniciarRes.json().catch(
+            () => ({})
+          );
+
+        exigirEstudioAutorizado(
+          geracaoInicio
+        );
+
+        exigirSessaoTransmissaoLocal(
+          config.sessaoId
+        );
+
+        if (!iniciarRes.ok) {
+          throw new Error(
+            iniciarJson?.message ||
+              "A transmissão não foi autorizada pelo servidor."
+          );
+        }
+
+        if (
+          !iniciarJson?.item ||
+
+          iniciarJson.item.id !== aulaId ||
+
+          iniciarJson.item.status !== "AO_VIVO"
+        ) {
+          throw new Error(
+            "O servidor não confirmou o início da transmissão."
+          );
+        }
+
+        aulaConfirmada =
+          iniciarJson.item;
+      } catch (error) {
+        try {
+          await pararBroadcastSeguro(
+            client,
+            true,
+          );
+        } catch (stopError) {
+          console.error(
+            "[IVS] Erro ao interromper transmissão:",
+            stopError,
+          );
+
+          throw new Error(
+            "O servidor recusou o início da live, " +
+            "mas não foi possível confirmar a interrupção " +
+            "da transmissão. Encerre a transmissão " +
+            "e atualize o estúdio."
+          );
+        }
+
+        throw error;
+      }
+
+      exigirEstudioAutorizado(
+        geracaoInicio
+      );
+
+      exigirSessaoTransmissaoLocal(
+        config.sessaoId
+      );
+
+      if (!aulaConfirmada) {
+        throw new Error(
+          "Não foi possível confirmar os dados da transmissão."
+        );
+      }
+
+      const dadosConfirmados =
+        aulaConfirmada;
 
       setAula((prev) =>
         prev
           ? {
               ...prev,
-              status: "AO_VIVO",
-              iniciouEm: new Date().toISOString(),
-              urlStream: config.playbackUrl || prev.urlStream,
+              ...dadosConfirmados,
             }
-          : prev
+          : dadosConfirmados
       );
     } catch (e: any) {
-      setBroadcastError(e?.message || "Falha ao iniciar transmissão.");
+      const sessao =
+        obterSessaoTransmissaoAtual();
+
+      if (
+        sessao &&
+        sessao.geracao === geracaoInicio
+      ) {
+        invalidarSessaoTransmissaoLocal();
+      }
+
+      if (estudioMontadoRef.current) {
+        setBroadcastConfig({
+          ingestEndpoint: "",
+          streamKey: "",
+          playbackUrl: "",
+        });
+      }
+
+      if (clienteInicio) {
+        await pararBroadcastSeguro(
+          clienteInicio
+        );
+
+        if (
+          broadcastClientRef.current === clienteInicio
+        ) {
+          broadcastClientRef.current = null;
+
+          setBroadcastClient(null);
+        }
+      }
+
+      if (estudioMontadoRef.current) {
+        setBroadcastError(
+          e?.message ||
+          "Falha ao iniciar transmissão."
+        );
+      }
     } finally {
-      setStarting(false);
+      inicioEmAndamentoRef.current = false;
+
+      if (estudioMontadoRef.current) {
+        setStarting(false);
+      }
     }
   }
 
@@ -2411,7 +4129,10 @@ if (!iniciarRes.ok) {
 
     if (!aulaId) return false;
 
-    if (aula?.replayDisponivel && (aula.videoGravadoUrl || aula.urlStream)) {
+    if (
+      aula?.status === "FINALIZADA" &&
+      aula.replayDisponivel === true
+    ) {
       setBroadcastError(null);
       return true;
     }
@@ -2483,15 +4204,63 @@ if (!iniciarRes.ok) {
   }
 
   async function finalizarLive() {
+    if (
+      inicioEmAndamentoRef.current ||
+      finalizacaoEmAndamentoRef.current
+    ) {
+      return;
+    }
+
+    finalizacaoEmAndamentoRef.current =
+      true;
+
+    const geracaoFinalizacao =
+      estudioGeracaoRef.current;
+
+    const tokenFinalizacao =
+      getToken();
+
     try {
       setStopping(true);
       setBroadcastError(null);
 
-      if (broadcastClient) {
-        await pararBroadcastSeguro(broadcastClient);
+      exigirEstudioAutorizado();
+
+      const client =
+        broadcastClientRef.current;
+
+      broadcastClientRef.current =
+        null;
+
+      setBroadcastClient(null);
+
+      invalidarSessaoTransmissaoLocal();
+
+      if (client) {
+        await pararBroadcastSeguro(client);
       }
 
-      const token = getToken();
+      setBroadcastConfig({
+        ingestEndpoint: "",
+        streamKey: "",
+        playbackUrl: "",
+      });
+
+      exigirEstudioAutorizado(
+        geracaoFinalizacao
+      );
+
+      if (
+        !tokenFinalizacao ||
+        tokenFinalizacao !== getToken()
+      ) {
+        throw new Error(
+          "Sua sessão ou perfil ativo foi alterado."
+        );
+      }
+
+      const token =
+        tokenFinalizacao;
 
       const finalizarRes = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/finalizar`, {
         method: "POST",
@@ -2503,33 +4272,78 @@ if (!iniciarRes.ok) {
 
       const finalizarJson = await finalizarRes.json().catch(() => ({}));
 
+      if (
+        !estudioMontadoRef.current ||
+
+        estudioSessaoInvalidadaRef.current ||
+
+        geracaoFinalizacao !==
+          estudioGeracaoRef.current ||
+
+        tokenFinalizacao !== getToken()
+      ) {
+        return;
+      }
+
       if (!finalizarRes.ok) {
         throw new Error(finalizarJson?.message || "Erro ao finalizar aula ao vivo.");
       }
 
-      encerrarCapturasLocais();
+      const aulaFinalizada =
+        finalizarJson?.item;
 
-      setBroadcastError("Live finalizada. Processando replay no S3...");
+      if (
+        !aulaFinalizada ||
 
-      window.setTimeout(() => {
-        sincronizarReplayComTentativas(5);
-      }, 60000);
+        aulaFinalizada.id !== aulaId ||
+
+        aulaFinalizada.status !==
+          "FINALIZADA"
+      ) {
+        throw new Error(
+          "O servidor não confirmou a finalização da live."
+        );
+      }
+
+      revogarAcessoEstudio();
 
       setAula((prev) =>
         prev
           ? {
               ...prev,
-              status: "FINALIZADA",
-              finalizouEm: new Date().toISOString(),
+              ...aulaFinalizada,
             }
-          : prev
+          : aulaFinalizada
       );
 
-      setBroadcastClient(null);
+      setBroadcastError(
+        aulaFinalizada.gravacaoAtiva
+          ? "Live finalizada. A gravação será processada automaticamente."
+          : "Live finalizada com sucesso."
+      );
     } catch (e: any) {
-      setBroadcastError(e?.message || "Falha ao finalizar transmissão.");
+      if (
+        estudioMontadoRef.current &&
+
+        !estudioSessaoInvalidadaRef.current &&
+
+        geracaoFinalizacao ===
+          estudioGeracaoRef.current &&
+
+        tokenFinalizacao === getToken()
+      ) {
+        setBroadcastError(
+          e?.message ||
+          "Falha ao finalizar transmissão."
+        );
+      }
     } finally {
-      setStopping(false);
+      finalizacaoEmAndamentoRef.current =
+        false;
+
+      if (estudioMontadoRef.current) {
+        setStopping(false);
+      }
     }
   }
 
@@ -2571,6 +4385,49 @@ if (!iniciarRes.ok) {
         <div className="rounded-2xl bg-white border border-slate-200 px-6 py-5 shadow-sm flex items-center gap-3 text-slate-700">
           <Loader2 className="w-5 h-5 animate-spin" />
           Carregando estúdio da live...
+        </div>
+      </div>
+    );
+  }
+
+  if (!aula) {
+    return (
+      <div className="min-h-screen bg-[#f7f7f4] flex items-center justify-center p-5">
+        <div className="w-full max-w-lg rounded-2xl bg-white border border-red-200 shadow-sm p-6">
+
+          <div className="flex items-center gap-3 text-red-700">
+            <AlertCircle className="w-6 h-6 shrink-0" />
+
+            <h1 className="text-xl font-bold">
+              Estúdio indisponível
+            </h1>
+          </div>
+
+          <p className="mt-3 text-sm text-slate-600">
+            {broadcastError ||
+              "Você não possui autorização para acessar este estúdio."}
+          </p>
+
+          <div className="mt-5 flex flex-wrap gap-3">
+
+            <button
+              type="button"
+              onClick={abrirPaginaDaLive}
+              className="rounded-xl bg-green-800 px-4 py-3 text-sm font-semibold text-white"
+            >
+              Ir para a live
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/perfil")}
+              className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700"
+            >
+              Voltar ao perfil
+            </button>
+
+          </div>
+
         </div>
       </div>
     );
@@ -2667,7 +4524,7 @@ if (!iniciarRes.ok) {
                 </div>
               ) : null}
 
-              {broadcastError ? (
+              {broadcastError && estudioAutorizado ? (
                 <button
                   type="button"
                   onClick={inicializarDispositivos}
@@ -2739,7 +4596,7 @@ if (!iniciarRes.ok) {
                 )}
 
                 <div className="absolute left-4 bottom-4 flex items-center gap-2">
-                  {isLive ? (
+                 {transmitindoNesteEstudio ? (
                     <span className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-black text-white">
                       LIVE
                     </span>
@@ -2760,6 +4617,7 @@ if (!iniciarRes.ok) {
                 <button
                   type="button"
                   onClick={toggleCamera}
+                  disabled={!estudioAutorizado}
                   className="h-16 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 flex flex-col items-center justify-center gap-1 text-sm font-semibold text-slate-700"
                 >
                   {cameraEnabled && !usandoPlaceholderCamera ? (
@@ -2776,6 +4634,7 @@ if (!iniciarRes.ok) {
                 <button
                   type="button"
                   onClick={toggleMic}
+                  disabled={!estudioAutorizado}
                   className="h-16 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 flex flex-col items-center justify-center gap-1 text-sm font-semibold text-slate-700"
                 >
                   {micEnabled ? <Mic className="w-5 h-5 text-[#216c43]" /> : <MicOff className="w-5 h-5 text-red-600" />}
@@ -2785,7 +4644,10 @@ if (!iniciarRes.ok) {
                 <button
                   type="button"
                   onClick={toggleScreenShare}
-                  disabled={isNativeApp}
+                  disabled={
+                    isNativeApp ||
+                    !estudioAutorizado
+                  }
                   title={isNativeApp ? "Disponível apenas no navegador web" : ""}
                   className={[
                     "h-16 rounded-2xl border border-slate-200 bg-white flex flex-col items-center justify-center gap-1 text-sm font-semibold",
@@ -2798,25 +4660,53 @@ if (!iniciarRes.ok) {
                   {isNativeApp ? "Compartilhar tela exclusivo para o site" : screenEnabled ? "Parar tela" : "Compartilhar tela"}
                 </button>
 
-                {!isLive ? (
-                  <button
-                    type="button"
-                    onClick={iniciarLive}
-                    disabled={starting || isFinished}
-                    className="h-16 rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white flex flex-col items-center justify-center gap-1 text-sm font-bold"
-                  >
-                    {starting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Radio className="w-5 h-5" />}
-                    {starting ? "Iniciando..." : "Iniciar live"}
-                  </button>
-                ) : (
+                {podeIniciarOuRetomar &&
+                  !transmitindoNesteEstudio && (
+                    <button
+                      type="button"
+                      onClick={iniciarLive}
+                      disabled={
+                        starting ||
+                        stopping ||
+                        isFinished ||
+                        !estudioAutorizado
+                      }
+                      className="h-16 rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white flex flex-col items-center justify-center gap-1 text-sm font-bold"
+                    >
+                      {starting ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <Radio className="w-5 h-5" />
+                      )}
+
+                      {starting
+                        ? "Iniciando..."
+                        : isLive
+                          ? "Retomar live"
+                          : "Iniciar live"}
+                    </button>
+                  )}
+
+                {isLive && (
                   <button
                     type="button"
                     onClick={finalizarLive}
-                    disabled={stopping}
+                    disabled={
+                      starting ||
+                      stopping ||
+                      !estudioAutorizado
+                    }
                     className="h-16 rounded-2xl bg-slate-900 hover:bg-black disabled:bg-slate-300 text-white flex flex-col items-center justify-center gap-1 text-sm font-bold"
                   >
-                    {stopping ? <Loader2 className="w-5 h-5 animate-spin" /> : <Square className="w-5 h-5" />}
-                    {stopping ? "Finalizando..." : "Finalizar live"}
+                    {stopping ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Square className="w-5 h-5" />
+                    )}
+
+                    {stopping
+                      ? "Finalizando..."
+                      : "Finalizar live"}
                   </button>
                 )}
 
@@ -2830,74 +4720,74 @@ if (!iniciarRes.ok) {
                 </button>
               </div>
 
-{!micEnabled ? (
-  <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-    <div className="flex items-start gap-3">
-      <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-        <MicOff className="w-5 h-5" />
-      </div>
+              {!micEnabled ? (
+                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <MicOff className="w-5 h-5" />
+                    </div>
 
-      <div>
-        <div className="font-black text-amber-900">
-          Microfone desligado
-        </div>
-        <div className="text-sm text-amber-800/80">
-          Você pode testar se o áudio está captando antes de ligar o microfone na live.
-        </div>
-      </div>
-    </div>
+                    <div>
+                      <div className="font-black text-amber-900">
+                        Microfone desligado
+                      </div>
+                      <div className="text-sm text-amber-800/80">
+                        Você pode testar se o áudio está captando antes de ligar o microfone na live.
+                      </div>
+                    </div>
+                  </div>
 
-    <button
-      type="button"
-      onClick={abrirTesteMicrofone}
-      className="h-11 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold"
-    >
-      Testar microfone
-    </button>
-  </div>
-) : null}
+                  <button
+                    type="button"
+                    onClick={abrirTesteMicrofone}
+                    className="h-11 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                  >
+                    Testar microfone
+                  </button>
+                </div>
+              ) : null}
 
-<div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-  <div className="flex items-center justify-between gap-3 mb-3">
-    <div>
-      <div className="font-black text-[#193b2e]">
-        Volume do microfone
-      </div>
-      <div className="text-sm text-slate-500">
-        Controla o volume enviado para a live.
-      </div>
-    </div>
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <div>
+                    <div className="font-black text-[#193b2e]">
+                      Volume do microfone
+                    </div>
+                    <div className="text-sm text-slate-500">
+                      Controla o volume enviado para a live.
+                    </div>
+                  </div>
 
-    <div
-      className={`text-sm font-black ${
-        micInputVolume > 85 ? "text-red-600" : "text-slate-600"
-      }`}
-    >
-      {micInputVolume}%
-    </div>
-  </div>
+                  <div
+                    className={`text-sm font-black ${
+                      micInputVolume > 85 ? "text-red-600" : "text-slate-600"
+                    }`}
+                  >
+                    {micInputVolume}%
+                  </div>
+                </div>
 
-  <input
-    type="range"
-    min={0}
-    max={100}
-    value={micInputVolume}
-    onChange={(e) => setMicInputVolume(Number(e.target.value))}
-    className="w-full accent-[#216c43]"
-  />
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={micInputVolume}
+                  onChange={(e) => setMicInputVolume(Number(e.target.value))}
+                  className="w-full accent-[#216c43]"
+                />
 
-  <div className="mt-2 flex justify-between text-xs text-slate-400">
-    <span>Baixo</span>
-    <span>Recomendado: 60% a 80%</span>
-    <span>Alto</span>
-  </div>
+                <div className="mt-2 flex justify-between text-xs text-slate-400">
+                  <span>Baixo</span>
+                  <span>Recomendado: 60% a 80%</span>
+                  <span>Alto</span>
+                </div>
 
-  {micInputVolume > 85 ? (
-    <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 font-semibold">
-      O volume está alto e pode estourar. Tente reduzir para 70%.
-    </div>
-  ) : null}
-</div>
+                {micInputVolume > 85 ? (
+                  <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 font-semibold">
+                    O volume está alto e pode estourar. Tente reduzir para 70%.
+                  </div>
+                ) : null}
+              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
                 <div>
@@ -2955,10 +4845,15 @@ if (!iniciarRes.ok) {
 
               {manualConfigOpen ? (
                 <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="font-bold text-[#193b2e] mb-2">Configuração IVS temporária</div>
+                  <div className="font-bold text-[#193b2e] mb-2">
+                    Configuração Amazon IVS
+                  </div>
+
                   <p className="text-sm text-slate-600 mb-4">
-                    Enquanto o backend ainda não gera o canal/stream key, você pode colar manualmente
-                    o ingest endpoint e a stream key do IVS para testar a transmissão.
+                    O canal, a chave de transmissão e a URL de reprodução
+                    são preparados automaticamente pelo servidor quando você
+                    clica em Iniciar live. Os dados abaixo são disponibilizados
+                    para diagnóstico, e a chave de transmissão é protegida.
                   </p>
 
                   <div className="space-y-3">
@@ -2968,12 +4863,7 @@ if (!iniciarRes.ok) {
                       </label>
                       <input
                         value={broadcastConfig.ingestEndpoint}
-                        onChange={(e) =>
-                          setBroadcastConfig((prev) => ({
-                            ...prev,
-                            ingestEndpoint: e.target.value,
-                          }))
-                        }
+                        readOnly
                         placeholder="Ex.: xxxxx.global-contribute.live-video.net"
                         className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none"
                       />
@@ -2984,16 +4874,18 @@ if (!iniciarRes.ok) {
                         Stream key
                       </label>
                       <input
-                        value={broadcastConfig.streamKey}
-                        onChange={(e) =>
-                          setBroadcastConfig((prev) => ({
-                            ...prev,
-                            streamKey: e.target.value,
-                          }))
-                        }
-                        placeholder="Cole a stream key do IVS"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none"
+                        type="password"
+                        autoComplete="off"
+                        readOnly
+                        value={broadcastConfig.streamKey ? "****************" : ""}
+                        placeholder="Gerenciada automaticamente pelo servidor"
+                        className="w-full rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 outline-none cursor-default"
                       />
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        A chave de transmissão é gerenciada automaticamente
+                        pelo servidor por motivos de segurança.
+                      </p>
                     </div>
 
                     <div>
@@ -3003,12 +4895,7 @@ if (!iniciarRes.ok) {
                       <div className="flex gap-2">
                         <input
                           value={broadcastConfig.playbackUrl || ""}
-                          onChange={(e) =>
-                            setBroadcastConfig((prev) => ({
-                              ...prev,
-                              playbackUrl: e.target.value,
-                            }))
-                          }
+                          readOnly
                           placeholder="URL HLS para os alunos assistirem"
                           className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none"
                         />

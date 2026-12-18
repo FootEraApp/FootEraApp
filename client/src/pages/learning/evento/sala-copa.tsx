@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import { API } from "@/config.js";
 import PublicShareModal from "../../../components/share/PublicShareModal.js";
+import { Link } from "wouter";
+import CancelarInscricaoLive from "../../../components/learning/CancelarInscricaoLive";
+import ResponderConviteLive from "../../../components/learning/ResponderConviteLive";
 
 type EtapaAcesso =
   | "FORMULARIO"
@@ -43,20 +46,24 @@ type SalaCopaEvento = {
   inscricaoInicio?: string | null;
   inscricaoFim?: string | null;
   dataFim?: string | null;
+  gravacaoAtiva?: boolean;
   status?: "AGENDADA" | "AO_VIVO" | "FINALIZADA" | "CANCELADA";
   thumbUrl?: string | null;
-  videoGravadoUrl?: string | null;
   replayDisponivel?: boolean;
   metodologiaId?: string | null;
   metodologiaAvulsaId?: string | null;
   origem?: "AVULSA" | "LEARNING";
   metodologiaTitulo?: string | null;
   preco?: number | null;
+  vagas?: number | null;
+  vagasDisponiveis?: number | null;
+  linkInscricao?: string | null;
+  exigeInscricao?: boolean;
+  inscricoesAbertas?: boolean;
   precoAcesso?:
     | number
     | string
     | null;
-
   acessoPago?:
     boolean;
   criadorUsuario?: {
@@ -86,11 +93,20 @@ type SalaCopaEvento = {
   pessoaDestaqueDescricao?: string | null;
   isOwner?: boolean;
   acesso?: {
-    temAcesso?: boolean;
-    isOwner?: boolean;
+    temAcesso: boolean;
+    inscritoIndividualmente?: boolean;
+    podeDesinscrever?: boolean;
+    isOwner: boolean;
     isConvidadoFootEra?: boolean;
     precisaLogin?: boolean;
+    precisaInscricao?: boolean;
     precisaPagamento?: boolean;
+    conviteStatus?:
+      | "PENDENTE"
+      | "ACEITO"
+      | "RECUSADO"
+      | null;
+    podeResponderConvite?: boolean;
     produtoTipo?: "METODOLOGIA" | "METODOLOGIA_AVULSA" | "AULA_AO_VIVO";
     planoId?: string | null;
     preco?: number | null;
@@ -104,15 +120,6 @@ function getToken() {
 
 function isLogado() {
   return !!getToken();
-}
-
-function isCreatorPreview() {
-  const params = new URLSearchParams(window.location.search);
-  return (
-    params.get("creator") === "1" ||
-    params.get("studio") === "1" ||
-    params.get("owner") === "1"
-  );
 }
 
 function formatMoney(value: number) {
@@ -363,7 +370,7 @@ export default function SalaCopaEventoPage() {
       : "Creator";
 
   const capaUrl = evento?.thumbUrl || "";
-  const isOwner = !!evento?.isOwner || !!evento?.acesso?.isOwner;
+  const isOwner = evento?.acesso?.isOwner === true;
 
   useEffect(() => {
     carregarSalaCopa();
@@ -394,7 +401,7 @@ export default function SalaCopaEventoPage() {
       const item = json?.evento || json?.item || json;
       setEvento(item);
 
-      if (item?.acesso?.temAcesso || item?.acesso?.isOwner) {
+      if (item?.acesso?.temAcesso === true) {
         setEtapa("ACESSO_LIBERADO");
       } else if (usuarioLogado) {
         setEtapa("AGUARDANDO_PAGAMENTO");
@@ -529,8 +536,6 @@ export default function SalaCopaEventoPage() {
       salvarSessao(json);
 
       await carregarSalaCopa();
-
-      setEtapa("AGUARDANDO_PAGAMENTO");
     } catch (e: any) {
       setErro(e?.message || "Erro ao se inscrever na Sala Copa.");
     } finally {
@@ -538,8 +543,92 @@ export default function SalaCopaEventoPage() {
     }
   }
 
-  function irParaPagamento() {
+  async function irParaPagamento() {
     setErro("");
+
+    if (evento?.acesso?.precisaInscricao) {
+      if (evento.linkInscricao) {
+        try {
+          const url = new URL(
+            evento.linkInscricao
+          );
+
+          if (url.protocol !== "https:") {
+            throw new Error();
+          }
+
+          window.open(
+            url.href,
+            "_blank",
+            "noopener,noreferrer"
+          );
+        } catch {
+          setErro(
+            "O link externo de inscrição é inválido."
+          );
+        }
+
+        return;
+      }
+
+      const token = getToken();
+
+      if (!token) {
+        setEtapa("FORMULARIO");
+        return;
+      }
+
+      try {
+        setLoading(true);
+
+        if (!aulaId) {
+          setErro("Live não identificada.");
+          return;
+        }
+
+        const resposta = await fetch(
+          `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(aulaId)}/comprar`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({}),
+          }
+        );
+
+        const data = await resposta
+          .json()
+          .catch(() => ({}));
+
+        if (!resposta.ok) {
+          throw new Error(
+            data?.message ||
+            "Não foi possível confirmar a inscrição."
+          );
+        }
+
+        await carregarSalaCopa();
+
+      } catch (error: any) {
+        setErro(
+          error?.message ||
+          "Erro ao confirmar inscrição."
+        );
+      } finally {
+        setLoading(false);
+      }
+
+      return;
+    }
+
+    if (!evento?.acesso?.precisaPagamento) {
+      setErro(
+        "Este evento não está disponível para aquisição."
+      );
+      return;
+    }
 
     const planoId = evento?.acesso?.planoId;
 
@@ -563,7 +652,22 @@ export default function SalaCopaEventoPage() {
       return;
     }
 
-    if (isOwner || isCreatorPreview()) {
+    if (evento?.acesso?.temAcesso !== true) {
+      setErro(
+        "Você ainda não possui acesso a esta live."
+      );
+
+      return;
+    }
+
+
+    if (
+      isOwner &&
+      (
+        evento.status === "AGENDADA" ||
+        evento.status === "AO_VIVO"
+      )
+    ) {
       window.location.href = `/learning/live-studio?aulaId=${aulaId}`;
       return;
     }
@@ -600,6 +704,26 @@ export default function SalaCopaEventoPage() {
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
+
+            {isOwner && (
+              <Link
+                href="/eventos/minhas-lives"
+                className="
+                  ml-auto
+                  rounded-xl
+                  border border-white/30
+                  bg-white/10
+                  px-4 py-2
+                  text-sm
+                  font-semibold
+                  text-white
+                  backdrop-blur
+                  hover:bg-white/20
+                "
+              >
+                Gerenciar evento
+              </Link>
+            )}
 
             <button
               type="button"
@@ -824,13 +948,40 @@ export default function SalaCopaEventoPage() {
 
                 {etapa === "AGUARDANDO_PAGAMENTO" ? (
                   <div className="grid gap-4">
+                    {evento?.acesso?.motivo === "EVENT_FULL" && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        Todas as vagas desta live foram preenchidas.
+                      </div>
+                    )}
+
+                    {evento?.acesso?.motivo === "INSCRICOES_FECHADAS" && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        As inscrições ainda não estão abertas ou já foram encerradas.
+                      </div>
+                    )}
+
+                    {(
+                      evento?.acesso?.motivo === "LIVE_CANCELADA" ||
+                      evento?.acesso?.motivo === "LIVE_ARQUIVADA" ||
+                      evento?.acesso?.motivo === "EVENTO_INDISPONIVEL"
+                    ) && (
+                      <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                        Esta live não está disponível para novas inscrições.
+                      </div>
+                    )}
                     <div className="rounded-2xl border border-green-100 bg-green-50 p-4">
                       <div className="text-sm font-black text-slate-700">
-                        {pagamentoTitulo}
+                        {evento?.acesso?.precisaInscricao
+                          ? "Inscrição na live"
+                          : pagamentoTitulo}
                       </div>
 
                       <div className="mt-1 text-3xl font-black text-green-900">
-                        {pagamentoValorLabel}
+                        {evento?.acesso?.precisaInscricao
+                          ? evento.linkInscricao
+                            ? "Inscrição externa"
+                            : "Gratuito"
+                          : pagamentoValorLabel}
                       </div>
 
                       <div className="mt-3 rounded-xl bg-white/70 p-3 text-sm leading-relaxed text-green-950">
@@ -847,23 +998,41 @@ export default function SalaCopaEventoPage() {
                       </div>
 
                       <p className="mt-3 text-sm leading-relaxed text-green-900/75">
-                        {pagamentoDescricao}
+                        {evento?.acesso?.precisaInscricao
+                          ? evento.linkInscricao
+                            ? "Realize sua inscrição no site informado pelo organizador."
+                            : "Confirme sua inscrição para reservar uma vaga nesta live."
+                          : pagamentoDescricao}
                       </p>
                     </div>
 
                     <button
                       type="button"
-                      disabled={loading}
+                      disabled={
+                        loading ||
+                        (
+                          !evento?.acesso?.precisaInscricao &&
+                          !evento?.acesso?.precisaPagamento
+                        )
+                      }
                       onClick={irParaPagamento}
                       className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#073d2a] px-4 text-base font-black text-white shadow-lg hover:bg-[#052f20] disabled:opacity-60"
                     >
                       {loading
                         ? "Processando..."
-                        : produtoTipo === "METODOLOGIA"
-                          ? "Assinar plano Learning"
-                          : produtoTipo === "METODOLOGIA_AVULSA"
-                            ? "Escolher metodologia avulsa"
-                            : "Ir para pagamento"}
+
+                        : evento?.acesso?.precisaInscricao
+                          ? evento.linkInscricao
+                            ? "Inscrever-se no site externo"
+                            : "Confirmar inscrição"
+
+                          : produtoTipo === "METODOLOGIA"
+                            ? "Assinar plano Learning"
+
+                            : produtoTipo === "METODOLOGIA_AVULSA"
+                              ? "Escolher metodologia avulsa"
+
+                              : "Ir para pagamento"}
                       <ChevronRight className="h-5 w-5" />
                     </button>
 
@@ -876,6 +1045,18 @@ export default function SalaCopaEventoPage() {
                     </button>
                   </div>
                 ) : null}
+
+                {aulaId && evento && (
+                  <ResponderConviteLive
+                    aulaId={aulaId}
+                    conviteStatus={
+                      evento.acesso?.conviteStatus
+                    }
+                    podeResponderConvite={
+                      evento.acesso?.podeResponderConvite
+                    }
+                  />
+                )}
 
                 {etapa === "ACESSO_LIBERADO" ? (
                   <div className="grid gap-4">
@@ -900,13 +1081,28 @@ export default function SalaCopaEventoPage() {
                       onClick={entrarNaLive}
                       className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#073d2a] px-4 text-base font-black text-white shadow-lg hover:bg-[#052f20]"
                     >
-                      {isOwner
-                        ? evento?.status === "AO_VIVO"
+                      {isOwner && evento?.status === "AGENDADA"
+                        ? "Preparar transmissão"
+
+                        : isOwner && evento?.status === "AO_VIVO"
                           ? "Gerenciar transmissão"
-                          : "Preparar transmissão"
-                        : statusButtonLabel(evento?.status, evento?.replayDisponivel)}
+
+                          : statusButtonLabel(
+                              evento?.status,
+                              evento?.replayDisponivel
+                            )}
                       <ChevronRight className="h-5 w-5" />
                     </button>
+
+                    {aulaId && evento?.acesso?.podeDesinscrever && (
+                      <CancelarInscricaoLive
+                        key={aulaId}
+                        aulaId={aulaId}
+                        podeDesinscrever={
+                          evento.acesso.podeDesinscrever
+                        }
+                      />
+                    )}
 
                     {!aulaId ? (
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
@@ -947,7 +1143,18 @@ export default function SalaCopaEventoPage() {
                     )}
 
                     <div className="absolute left-2 top-2 rounded-md bg-red-600 px-2 py-1 text-[10px] font-black uppercase">
-                      {evento?.status === "FINALIZADA" ? "Replay" : "Ao vivo"}
+                      {evento?.status === "AO_VIVO"
+                        ? "Ao vivo"
+
+                        : evento?.status === "FINALIZADA"
+                          ? evento.replayDisponivel
+                            ? "Replay"
+                            : "Finalizada"
+
+                          : evento?.status === "CANCELADA"
+                            ? "Cancelada"
+
+                            : "Agendada"}
                     </div>
 
                     {!capaUrl ? (
@@ -983,15 +1190,46 @@ export default function SalaCopaEventoPage() {
                         {fimEventoCompletoTexto}
                       </div>
 
+                      {evento?.vagas != null && (
+                        <div
+                          className="
+                            flex items-center gap-2
+                            rounded-xl bg-green-50
+                            px-3 py-2.5
+                            text-sm font-medium text-green-800
+                          "
+                        >
+                          <Users className="h-4 w-4 shrink-0" />
+
+                          <span>
+                            {evento.linkInscricao ||
+                            evento.vagasDisponiveis == null
+                              ? `${evento.vagas} vagas no total`
+                              : `${evento.vagasDisponiveis}/${evento.vagas} vagas disponíveis`}
+                          </span>
+                        </div>
+                      )}
+
                       <span className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-white/75">
                         <ShieldCheck className="h-3 w-3" />
                         Acesso pelo Learning
                       </span>
                     </div>
 
-                    <span className="mt-2 inline-flex rounded-lg bg-white/10 px-2 py-1 text-[11px] font-bold">
-                      Replay disponível depois
-                    </span>
+                    {evento?.status === "FINALIZADA" ? (
+                      evento.replayDisponivel && (
+                        <span className="mt-2 inline-flex rounded-lg bg-white/10 px-2 py-1 text-[11px] font-bold">
+                          Replay disponível
+                        </span>
+                      )
+                    ) : (
+                      evento?.gravacaoAtiva &&
+                      evento.status !== "CANCELADA" && (
+                        <span className="mt-2 inline-flex rounded-lg bg-white/10 px-2 py-1 text-[11px] font-bold">
+                          Replay disponível depois
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               </div>

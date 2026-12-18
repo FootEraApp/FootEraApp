@@ -1,17 +1,13 @@
-
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
-const MOTIVO =
-  "BILLING_EVENT_CAPACITY_EXCEEDED";
-
-/**
- * Prepara a compensação financeira no banco.
- *
- * NÃO consulta o Mercado Pago.
- * NÃO envia solicitação de reembolso.
- * NÃO muda o status do pagamento.
- */
 export async function prepararCompensacaoEvento(
   pagamentoId: string
 ) {
@@ -41,6 +37,11 @@ export async function prepararCompensacaoEvento(
           "BILLING_COMPENSACAO_PAGAMENTO_NOT_FOUND"
         );
       }
+
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        id
+      );
 
       const existente =
         await tx.billingCompensacaoEvento.findUnique({
@@ -74,64 +75,60 @@ export async function prepararCompensacaoEvento(
 
       const pg = pendencia.pagamento;
 
+      const recurso =
+        identificarRecursoCompensavel(
+          pendencia,
+          pg.plano,
+        );
+
       if (
-        pendencia.motivo !== MOTIVO ||
+        !recurso ||
         ![
           "PENDENTE_ANALISE",
           "EM_ANALISE",
         ].includes(pendencia.status) ||
+        pendencia.resolvidoEm !== null ||
         pg.status !== "PENDENTE" ||
+        pg.reembolsadoEm !== null ||
         pg.provider !== "MERCADOPAGO" ||
-        pg.plano !== `EVENTO:${pendencia.eventoId}` ||
         pg.moeda !== "BRL" ||
+        pendencia.moeda !== "BRL" ||
         pg.providerRef !== pendencia.providerRef ||
         !/^\d+$/.test(pendencia.providerRef) ||
         !pg.valor.equals(pendencia.valor) ||
+        !pg.valor.isFinite() ||
         pg.valor.lessThanOrEqualTo(
           new Prisma.Decimal(0)
-        )
+        ) ||
+        !pg.valor.mul(100).isInteger()
       ) {
         throw new Error(
           "BILLING_COMPENSACAO_INVALID_PAYMENT"
         );
       }
 
-      // Não preparar compensação se o
-      // pagamento já concedeu benefício.
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: {
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
             pagamentoId: id,
+            usuarioId: pg.usuarioId,
+            recurso,
           },
-        });
+        );
 
-      if (beneficios > 0) {
+      if (acessos.possuiBeneficio) {
         throw new Error(
           "BILLING_COMPENSACAO_HAS_BENEFITS"
         );
       }
 
-      // A inscrição também deve estar ausente.
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId: pendencia.eventoId,
-            usuarioId: pg.usuarioId,
-            status: {
-              not: "CANCELADA",
-            },
-          },
-        });
-
-      if (inscricoes > 0) {
+      if (acessos.possuiAcesso) {
         throw new Error(
           "BILLING_COMPENSACAO_HAS_REGISTRATION"
         );
       }
 
-      // Chave determinística por pagamento.
-      // Nunca gerar um UUID novo para cada
-      // tentativa da mesma compensação.
       const chaveIdempotencia =
         `footera-evento-refund-${id}`;
 

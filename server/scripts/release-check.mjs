@@ -370,11 +370,56 @@ if (exists(authDir)) {
 const prismaSchemaPath = path.join(serverRoot, "prisma", "schema.prisma");
 checkFileExists("Prisma schema existe", prismaSchemaPath);
 
+const migrationsGrupo3 = [
+  "20261124190000_evento_aula_ao_vivo_clube_escolinha",
+  "20261126_add_arquivamento_eventos_lives",
+  "20261130121144_add_vagas_link_live_avulsa",
+
+  "20261204211500_add_billing_cancelamento_recurso",
+  "20261207143500_add_billing_cancelamento_tentativa",
+  "20261207180000_generalizar_billing_pendencia_recurso",
+
+  "20261214170000_grupo3_live_transmissao",
+  "20261214170100_grupo3_ivs_provisionamento",
+  "20261214170200_grupo3_playback_replay",
+
+  "20261215180000_add_billing_cancelamento_inscricao",
+  "20261216100000_grupo3_creator_vendas_eventos_lives",
+  "20261216110000_grupo3_resposta_convites_live",
+  "20261217094814_add_cancelamento_inscricao_tentativa",
+];
+
+for (const nome of migrationsGrupo3) {
+  checkFileExists(
+    `Migration Grupo 3: ${nome}`,
+
+    path.join(
+      serverRoot,
+      "prisma",
+      "migrations",
+      nome,
+      "migration.sql"
+    )
+  );
+}
+
 const procfilePath = path.join(serverRoot, "Procfile");
 checkFileExists("Procfile existe para Elastic Beanstalk", procfilePath, false);
 
 const platformPath = path.join(serverRoot, ".platform");
 checkFileExists(".platform existe para configs do Elastic Beanstalk/Nginx", platformPath, false);
+
+checkFileExists(
+  "Logo padrão de avatar da FootEra",
+
+  path.join(
+    clientRoot,
+    "public",
+    "assets",
+    "usuarios",
+    "footera-logo-fundo-verde.png"
+  )
+);
 
 const clientPublicAssets = path.join(clientRoot, "public", "assets");
 if (exists(clientPublicAssets)) {

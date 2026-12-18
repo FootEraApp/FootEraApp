@@ -1493,13 +1493,10 @@ export async function alterarPapelAtivo(
       contextKey;
 
     const activeContext =
-      jaEstavaEmUso &&
-      contextoAntes
-        ? contextoAntes
-        : await definirActiveContext(
-            usuarioId,
-            contextKey
-          );
+      await definirActiveContext(
+        usuarioId,
+        contextKey,
+      );
 
     return res.json({
       papelAtivo:

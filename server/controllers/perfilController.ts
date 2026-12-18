@@ -359,20 +359,33 @@ function pontosDesafioInd(s: any) {
 }
 
 function pontosGrupo(p: any): number {
-  const baseCandidates = [
-    p?.pontosGanhos,
-    p?.desafioEmGrupo?.pontosAcumulados,
-    p?.desafioEmGrupo?.pontosSnapshot,
-  ];
-  const base =
-    baseCandidates
-      .map((v) => Number(v))
-      .find((v) => Number.isFinite(v) && v > 0) ?? 0;
+  if (
+    p?.aprovado === false ||
+    p?.submissaoDesafio?.aprovado === false
+  ) {
+    return 0;
+  }
 
-  const bonus = Number(p?.desafioEmGrupo?.bonus) || 0;
-  const bonusDado = !!p?.desafioEmGrupo?.bonusDado;
+  const pontosRegistrados = p?.pontosGanhos;
 
-  return base + (bonusDado ? bonus : 0);
+  if (
+    pontosRegistrados !== null &&
+    pontosRegistrados !== undefined
+  ) {
+    const valor = Number(pontosRegistrados);
+
+    return Number.isFinite(valor)
+      ? Math.max(0, valor)
+      : 0;
+  }
+
+  const snapshot = Number(
+    p?.desafioEmGrupo?.pontosSnapshot ?? 0
+  );
+
+  return Number.isFinite(snapshot)
+    ? Math.max(0, snapshot)
+    : 0;
 }
 
 async function getParticipacoesGrupo(usuarioId: string, atletaId: string) {
@@ -382,6 +395,11 @@ async function getParticipacoesGrupo(usuarioId: string, atletaId: string) {
         OR: [{ usuarioId }, { submissaoDesafio: { atletaId } }],
       },
       include: {
+        submissaoDesafio: {
+          select: {
+            aprovado: true,
+          },
+        },
         desafioEmGrupo: {
           include: {
             grupo: true,

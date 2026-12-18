@@ -22,7 +22,10 @@ let loaded = false;
 
 for (const file of candidates) {
   if (fs.existsSync(file)) {
-    dotenv.config({ path: file });
+    dotenv.config({
+      path: file,
+      override: false,
+    });
     console.log(`[dotenv] carregado: ${file}`);
     loaded = true;
     break;

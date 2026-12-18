@@ -1,56 +1,76 @@
 import { Router } from "express";
 import * as ctrl from "../controllers/eventosController.js";
 import { authenticateToken, optionalAuthenticateToken } from "../middlewares/auth.js";
+import { criarEventoNoContextoAtivo, listarEventosDoContextoAtivo, obterEventoNoContextoAtivo, atualizarEventoNoContextoAtivo, cancelarEventoNoContextoAtivo, arquivarEventoNoContextoAtivo } from "../controllers/eventosContextoController.js";
+import { getConvocacaoEvento, upsertConvocacaoEvento } from "../controllers/eventoConvocacaoController.js";
 import {
-  getConvocacaoEvento,
-  upsertConvocacaoEvento,
+  cancelarMinhaInscricaoEvento,
+} from "../controllers/eventoDesinscricaoController.js";
+import {
+  responderMinhaConvocacao,
+  listarMinhasConvocacoesEvento,
 } from "../controllers/eventoConvocacaoController.js";
 
 const r = Router();
 
-r.get("/minha-agenda", ctrl.auth, ctrl.minhaAgenda);
-r.get("/atleta", ctrl.auth, ctrl.eventosDoAtleta);
-
-r.get("/creator/me", ctrl.auth, ctrl.listarMeusEventosCreator);
-r.post("/creator", ctrl.auth, ctrl.criarEventoCreator);
-
-r.get("/creator/:id", ctrl.auth, ctrl.getEventoCreatorById);
-r.put("/creator/:id", ctrl.auth, ctrl.atualizarEventoCreator);
-r.delete("/creator/:id", ctrl.auth, ctrl.deletarEventoCreator);
+r.get("/minha-agenda", authenticateToken, ctrl.minhaAgenda);
+r.get("/atleta", authenticateToken, ctrl.eventosDoAtleta);
+r.put(
+  "/contexto/:eventoId",
+  authenticateToken,
+  atualizarEventoNoContextoAtivo
+);
+r.post(
+  "/contexto/:eventoId/cancelar",
+  authenticateToken,
+  cancelarEventoNoContextoAtivo
+);
+r.post(
+  "/contexto/:eventoId/arquivar",
+  authenticateToken,
+  arquivarEventoNoContextoAtivo
+);
+r.get("/contexto", authenticateToken, listarEventosDoContextoAtivo);
+r.get(
+  "/contexto/:eventoId",
+  authenticateToken,
+  obterEventoNoContextoAtivo
+);
+r.post("/contexto", authenticateToken, criarEventoNoContextoAtivo);
+r.get("/creator/me", authenticateToken, ctrl.listarMeusEventosCreator);
+r.post("/creator", authenticateToken, ctrl.criarEventoCreator);
+r.get("/creator/:id", authenticateToken, ctrl.getEventoCreatorById);
+r.put("/creator/:id", authenticateToken, ctrl.atualizarEventoCreator);
+r.delete("/creator/:id", authenticateToken, ctrl.deletarEventoCreator);
 r.get("/clubes/:clubeId", ctrl.listarDoClube);
 r.get("/escolas/:escolinhaId", ctrl.listarDaEscolinha);
-
-r.post(
-  "/clubes/:clubeId",
-  ctrl.auth,
-  ctrl.ehDonoDoClubeOuAdmin,
-  ctrl.criar
+r.post("/clubes/:clubeId", authenticateToken, ctrl.ehDonoDoClubeOuAdmin, ctrl.criar);
+r.post("/escolas/:escolinhaId", authenticateToken, ctrl.ehDonoDaEscolinhaOuAdmin, ctrl.criar);
+r.put("/clubes/:clubeId/:eventoId", authenticateToken, ctrl.ehDonoDoClubeOuAdmin, ctrl.atualizarEventoOrganizacao);
+r.patch("/clubes/:clubeId/:eventoId", authenticateToken, ctrl.ehDonoDoClubeOuAdmin, ctrl.atualizarEventoOrganizacao);
+r.post("/clubes/:clubeId/:eventoId/cancelar", authenticateToken, ctrl.ehDonoDoClubeOuAdmin, ctrl.cancelarEventoOrganizacao);
+r.put("/escolas/:escolinhaId/:eventoId", authenticateToken, ctrl.ehDonoDaEscolinhaOuAdmin, ctrl.atualizarEventoOrganizacao);
+r.patch("/escolas/:escolinhaId/:eventoId", authenticateToken, ctrl.ehDonoDaEscolinhaOuAdmin, ctrl.atualizarEventoOrganizacao);
+r.post("/escolas/:escolinhaId/:eventoId/cancelar", authenticateToken, ctrl.ehDonoDaEscolinhaOuAdmin, ctrl.cancelarEventoOrganizacao);
+r.get(
+  "/:eventoId/minhas-convocacoes",
+  authenticateToken,
+  listarMinhasConvocacoesEvento
 );
-
 r.post(
-  "/escolas/:escolinhaId",
-  ctrl.auth,
-  ctrl.ehDonoDaEscolinhaOuAdmin,
-  ctrl.criar
+  "/:eventoId/convocacoes/:turmaId/responder",
+  authenticateToken,
+  responderMinhaConvocacao
 );
-
 r.get("/:eventoId/convocacao", authenticateToken, getConvocacaoEvento);
 r.put("/:eventoId/convocacao", authenticateToken, upsertConvocacaoEvento);
+r.post("/:id/participar", authenticateToken, ctrl.participarEvento);
 r.post(
-  "/:id/participar",
+  "/:id/desinscrever",
   authenticateToken,
-  ctrl.participarEvento
+  cancelarMinhaInscricaoEvento
 );
-r.get(
-  "/:id",
-  optionalAuthenticateToken,
-  ctrl.obter
-);
-
-r.get(
-  "/",
-  optionalAuthenticateToken,
-  ctrl.listarPublicos
-);
+r.get("/:id", optionalAuthenticateToken, ctrl.obter);
+r.get("/", optionalAuthenticateToken, ctrl.listarPublicos);
 
 export default r;

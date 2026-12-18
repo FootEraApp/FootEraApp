@@ -2,6 +2,9 @@ import cron from "node-cron";
 import { NotificacaoTipo } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { criarNotificacaoEEnviarPush } from "../controllers/notificacoesController.js";
+import {
+  listarDestinatariosNotificacaoEventoTx,
+} from "./eventoNotificacaoAlteracaoService.js";
 
 let schedulerStarted = false;
 
@@ -55,105 +58,21 @@ function dataHoraPtBr(value?: Date | null) {
   }).format(value);
 }
 
-function dataHoraSpLog(value: Date) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    dateStyle: "short",
-    timeStyle: "medium",
-  }).format(value);
-}
-
-async function getDestinatariosAulaAoVivo(aula: any) {
-  const ids = new Set<string>();
-
-  if (aula.criadorUsuarioId) {
-    ids.add(String(aula.criadorUsuarioId));
-  }
-
-  if (aula.metodologia?.criadorUsuarioId) {
-    ids.add(String(aula.metodologia.criadorUsuarioId));
-  }
-
-  if (aula.metodologiaAvulsa?.criadorUsuarioId) {
-    ids.add(String(aula.metodologiaAvulsa.criadorUsuarioId));
-  }
-
-  if (aula.convidadoUsuarioId) {
-    ids.add(String(aula.convidadoUsuarioId));
-  }
-
-  if (Array.isArray(aula.convidados)) {
-    for (const convidado of aula.convidados) {
-      if (convidado?.usuarioId) ids.add(String(convidado.usuarioId));
-      if (convidado?.usuario?.id) ids.add(String(convidado.usuario.id));
-    }
-  }
-
-  if (aula.metodologiaId) {
-    const assinantes = await prisma.metodologiaAssinante.findMany({
-      where: {
-        metodologiaId: aula.metodologiaId,
-        status: "ATIVA",
-      },
-      select: { usuarioId: true },
-    });
-
-    for (const assinante of assinantes) {
-      if (assinante.usuarioId) ids.add(String(assinante.usuarioId));
-    }
-  }
-
-  if (aula.metodologiaAvulsaId) {
-    const assinantes = await prisma.metodologiaAssinante.findMany({
-      where: {
-        metodologiaAvulsaId: aula.metodologiaAvulsaId,
-        status: "ATIVA",
-      },
-      select: { usuarioId: true },
-    });
-
-    for (const assinante of assinantes) {
-      if (assinante.usuarioId) ids.add(String(assinante.usuarioId));
-    }
-  }
-
-  return Array.from(ids);
-}
-
-async function getDestinatariosTreinoAgendado(treino: any) {
-  const ids = new Set<string>();
-
-  if (treino.atleta?.usuarioId) {
-    ids.add(String(treino.atleta.usuarioId));
-  }
-
-  const tp = treino.treinoProgramado;
-
-  if (tp?.criadorProfessor?.usuarioId) {
-    ids.add(String(tp.criadorProfessor.usuarioId));
-  }
-
-  if (tp?.Professor?.usuarioId) {
-    ids.add(String(tp.Professor.usuarioId));
-  }
-
-  if (tp?.clube?.usuarioId) {
-    ids.add(String(tp.clube.usuarioId));
-  }
-
-  if (tp?.escolinha?.usuarioId) {
-    ids.add(String(tp.escolinha.usuarioId));
-  }
-
-  if (Array.isArray(tp?.professores)) {
-    for (const item of tp.professores) {
-      if (item?.professor?.usuarioId) {
-        ids.add(String(item.professor.usuarioId));
+async function getDestinatariosAulaAoVivo(
+  aula: any
+): Promise<string[]> {
+  const { usuariosValidos } =
+    await listarDestinatariosNotificacaoEventoTx(
+      prisma,
+      {
+        aulaId: aula.id,
+        incluirOrganizadores: true,
       }
-    }
-  }
+    );
 
-  return Array.from(ids);
+  return usuariosValidos.map(
+    usuario => usuario.id
+  );
 }
 
 function getResponsaveisTreinoAgendado(treino: any) {
@@ -399,6 +318,7 @@ async function enviarLembretesAulasAoVivo15Min() {
 
   const aulas = await prisma.aulaAoVivo.findMany({
     where: {
+      arquivadoEm: null,
       status: "AGENDADA",
       dataInicio: {
         gte: inicio,
@@ -466,58 +386,25 @@ async function enviarLembretesAulasAoVivo15Min() {
   }
 }
 
-async function getDestinatariosEvento(evento: any) {
-  const ids = new Set<string>();
+async function getDestinatariosEvento(
+  evento: any
+): Promise<string[]> {
+  const { usuariosValidos } =
+    await listarDestinatariosNotificacaoEventoTx(
+      prisma,
+      {
+        eventoId: evento.id,
 
-  if (evento.creatorUsuarioId) {
-    ids.add(String(evento.creatorUsuarioId));
-  }
+        aulaId:
+          evento.aulaAoVivoId ?? null,
 
-  if (evento.clube?.usuarioId) {
-    ids.add(String(evento.clube.usuarioId));
-  }
+        incluirOrganizadores: true,
+      }
+    );
 
-  if (evento.escolinha?.usuarioId) {
-    ids.add(String(evento.escolinha.usuarioId));
-  }
-
-  if (Array.isArray(evento.inscricoes)) {
-    for (const inscricao of evento.inscricoes) {
-      if (inscricao?.usuarioId) ids.add(String(inscricao.usuarioId));
-    }
-  }
-
-  const convocados = await prisma.eventoConvocado.findMany({
-    where: {
-      eventoId: evento.id,
-    },
-    select: {
-      atletaId: true,
-    },
-  });
-
-  const atletaIds = convocados
-    .map((item) => item.atletaId)
-    .filter(Boolean);
-
-  if (atletaIds.length) {
-    const atletas = await prisma.atleta.findMany({
-      where: {
-        id: {
-          in: atletaIds,
-        },
-      },
-      select: {
-        usuarioId: true,
-      },
-    });
-
-    for (const atleta of atletas) {
-      if (atleta.usuarioId) ids.add(String(atleta.usuarioId));
-    }
-  }
-
-  return Array.from(ids);
+  return usuariosValidos.map(
+    usuario => usuario.id
+  );
 }
 
 async function enviarLembretesEventos(params: {
@@ -533,6 +420,7 @@ async function enviarLembretesEventos(params: {
 
   const eventos = await prisma.evento.findMany({
     where: {
+      arquivadoEm: null,
       status: "ABERTO",
       dataEvento: {
         gte: inicio,
@@ -553,6 +441,15 @@ async function enviarLembretesEventos(params: {
         },
       },
       inscricoes: {
+        where: {
+          status: {
+            in: [
+              "PENDENTE",
+              "CONFIRMADA",
+            ],
+          },
+        },
+
         select: {
           usuarioId: true,
         },

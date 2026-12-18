@@ -1,4 +1,3 @@
-// client/src/pages/learning/live.tsx
 import { toast } from "@/lib/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -6,7 +5,6 @@ import {
   ArrowLeft,
   AlertCircle,
   CalendarClock,
-  Trash2,
   CheckCircle2,
   Clock,
   Loader2,
@@ -15,11 +13,15 @@ import {
   Radio,
   Send,
   Users,
+  Trash2,
   Video,
 } from "lucide-react";
 import { API } from "@/config.js";
 import CoverImage from "../../components/shared/CoverImage";
 import Avatar from "../../components/shared/Avatar";
+import ReplayPrivadoPlayer from "../../components/learning/ReplayPrivadoPlayer";
+import CancelarInscricaoLive from "../../components/learning/CancelarInscricaoLive";
+import ResponderConviteLive from "../../components/learning/ResponderConviteLive";
 
 type AulaAoVivoStatus = "AGENDADA" | "AO_VIVO" | "FINALIZADA" | "CANCELADA";
 
@@ -34,64 +36,62 @@ type AulaAoVivoDetalhe = {
   finalizouEm?: string | null;
   urlStream?: string | null;
   videoGravadoUrl?: string | null;
+  replayPrivadoObrigatorio?: boolean;
+  playbackPrivadoObrigatorio?: boolean;
+  playbackCanalId?: string | null;
   thumbUrl?: string | null;
   chatAtivo: boolean;
   gravacaoAtiva: boolean;
   replayDisponivel: boolean;
+  contextoTipo?: string | null;
   replayExpiraEm?:
     | string
     | null;
-
   replayExpirado?:
     boolean;
-
   segundosRestantes?:
     number
     | null;
-
   isOwner?:
     boolean;
-
   acesso?: {
     temAcesso:
       boolean;
-
+    inscritoIndividualmente?: boolean;
+    podeDesinscrever?: boolean;
     isOwner:
       boolean;
-
     isConvidadoFootEra?:
       boolean;
-
     precisaLogin?:
       boolean;
-
+    precisaInscricao?: boolean;
     precisaPagamento?:
       boolean;
-
     produtoTipo?:
       | "METODOLOGIA"
       | "METODOLOGIA_AVULSA"
       | "AULA_AO_VIVO";
-
+    conviteStatus?:
+      | "PENDENTE"
+      | "ACEITO"
+      | "RECUSADO"
+      | null;
+    podeResponderConvite?: boolean;
     planoId?:
       string
       | null;
-
     preco?:
       number
       | null;
-
     replayExpiraEm?:
       string
       | null;
-
     replayExpirado?:
       boolean;
-
     segundosRestantes?:
       number
       | null;
-
     motivo?:
       | "PRECISA_LOGIN"
       | "PRECISA_PAGAMENTO"
@@ -152,6 +152,17 @@ type AulaAoVivoDetalhe = {
   estruturaAvulsaId?: string | null;
   itemId?: string | null;
   itemAvulsaId?: string | null;
+};
+
+type CredencialPlaybackLive = {
+  aulaId: string;
+  canalId: string;
+  url: string;
+  expiraEm: number;
+  geracao: number;
+  tokenAutenticacao: string;
+  sessaoId: string;
+  sessaoExpiraEm: number;
 };
 
 type ChatMessage = {
@@ -281,10 +292,64 @@ export default function LearningLivePage() {
   const [, navigate] = useLocation();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ivsPlayerRef = useRef<any>(null);
+  const [replayTerminou, setReplayTerminou] = useState(false);
+  const [replayConclusaoConfirmada, setReplayConclusaoConfirmada] = useState(false);
+  const salvandoReplayRef = useRef(false);
+
+  const replayPosicaoRef = useRef(0);
+  const replayConcluidoAnteriormenteRef = useRef(false);
+
+  const replayRestauradoRef = useRef(false);
+
+  const replayCarregandoRef = useRef(false);
+  const replaySessaoIdRef = useRef<string>("");
+  const replayReproduzindoRef = useRef(false);
+  const replayPausadoUsuarioRef = useRef(false);
+  const replayRequisicaoAmostraRef = useRef(false);
+  const replayFinalizandoRef = useRef(false);
+  // Um player IVS novo para cada reprodução; não reutilizar a instância em ENDED.
+  const [replayPlayerKey, setReplayPlayerKey] = useState(0);
+  const replayIgnorarRetomadaRef = useRef(false);
+  const replayIniciouRef = useRef(false);
+  const replayTerminouRef = useRef(false);
+  const [replayPercentual, setReplayPercentual] = useState<number | null>(null);
+
   const progressoMarcadoRef = useRef(false);
-  const timerConclusaoAoVivoRef = useRef<number | null>(null);
-  const aulaAoVivoTimerKeyRef = useRef<string | null>(null);
+  const conclusaoEmAndamentoRef = useRef(false);
   const aulaAtualRef = useRef<AulaAoVivoDetalhe | null>(null);
+
+  const geracaoAcessoLiveRef =
+    useRef(0);
+
+  const paginaLiveMontadaRef =
+    useRef(false);
+
+  const consultaAcessoLiveRef =
+    useRef(false);
+
+  const acessoLiveValidoAteRef =
+    useRef(0);
+
+  const credencialPlaybackRef =
+    useRef<CredencialPlaybackLive | null>(null);
+
+  function acessoLiveContinuaValido(
+    geracao: number,
+    token: string,
+  ) {
+    return (
+      paginaLiveMontadaRef.current &&
+
+      geracao ===
+        geracaoAcessoLiveRef.current &&
+
+      token === getToken() &&
+
+      Date.now() <
+        acessoLiveValidoAteRef.current
+    );
+  }
 
   const [aulaId] = useState(() => getAulaIdFromUrl());
   const [aula, setAula] = useState<AulaAoVivoDetalhe | null>(null);
@@ -303,7 +368,6 @@ export default function LearningLivePage() {
     () => getUsuarioIdAtual(),
     []
   );
-
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [playerLoading, setPlayerLoading] = useState(false);
   const [
@@ -317,10 +381,12 @@ export default function LearningLivePage() {
   ] = useState<string | null>(
     null
   );
+
   const isLive = aula?.status === "AO_VIVO";
   const isScheduled = aula?.status === "AGENDADA";
   const isFinished = aula?.status === "FINALIZADA";
   const isCanceled = aula?.status === "CANCELADA";
+
   const totalAcessosUnicos =
     aula?.totalAcessosUnicos ??
     aula?.totalParticipantes ??
@@ -339,11 +405,15 @@ export default function LearningLivePage() {
       : isFinished
       ? "acessos únicos"
       : "participantes";
-      
+
   const metodologiaTitulo =
     aula?.metodologia?.titulo ||
     aula?.metodologiaAvulsa?.titulo ||
-    "FootEra Learning";
+    (aula?.contextoTipo === "CLUBE"
+      ? "FootEra Clube"
+      : aula?.contextoTipo === "ESCOLA"
+        ? "FootEra Escolinha"
+        : "FootEra Learning");
 
   const capaUrl =
     aula?.metodologia?.capaUrl ||
@@ -354,7 +424,11 @@ export default function LearningLivePage() {
   const criadorNome =
     aula?.metodologia?.criadorUsuario?.nome ||
     aula?.metodologiaAvulsa?.criadorUsuario?.nome ||
-    "Professor FootEra";
+    (aula?.contextoTipo === "CLUBE"
+      ? "Clube organizador"
+      : aula?.contextoTipo === "ESCOLA"
+        ? "Escolinha organizadora"
+        : "Professor FootEra");
 
   const criadorFoto =
     aula?.metodologia?.criadorUsuario?.foto ||
@@ -363,27 +437,38 @@ export default function LearningLivePage() {
 
   const streamAtual =
     useMemo(() => {
+      if (
+        aula?.acesso?.temAcesso !== true
+      ) {
+        return "";
+      }
+
       if (isLive) {
-        return aula?.urlStream || "";
+        return aula.urlStream || "";
       }
 
       if (
         isFinished &&
-        aula?.replayDisponivel &&
-        !aula?.replayExpirado
+        aula.replayDisponivel &&
+        !aula.replayExpirado
       ) {
-        return (
-          aula?.videoGravadoUrl ||
-          ""
-        );
+        if (
+          aula.replayPrivadoObrigatorio === true
+        ) {
+          return "";
+        }
+
+        return aula.videoGravadoUrl || "";
       }
 
       return "";
     }, [
+      aula?.acesso?.temAcesso,
       aula?.urlStream,
       aula?.videoGravadoUrl,
       aula?.replayDisponivel,
       aula?.replayExpirado,
+      aula?.replayPrivadoObrigatorio,
       isLive,
       isFinished,
     ]);
@@ -422,22 +507,451 @@ export default function LearningLivePage() {
     aulaAtualRef.current = aula;
   }, [aula]);
 
-  useEffect(() => {
-    if (!aulaId) {
-      setLoadingAula(false);
-      setPageError("Aula ao vivo não encontrada.");
+  const ehReplay =
+    aula?.status === "FINALIZADA" &&
+    aula?.replayDisponivel === true &&
+    aula?.replayExpirado !== true &&
+    aula?.acesso?.temAcesso === true;
+
+  const ehReplayPrivado =
+    ehReplay &&
+    aula?.replayPrivadoObrigatorio === true;
+
+  async function enviarAmostraReplay(reproduzindo: boolean) {
+    if (
+      !paginaLiveMontadaRef.current ||
+
+      Date.now() >=
+        acessoLiveValidoAteRef.current
+    ) {
       return;
     }
 
-    carregarAula();
-    carregarMensagens();
+    if (!ehReplay || !aulaId || !replaySessaoIdRef.current || replayRequisicaoAmostraRef.current) return;
+    const token = getToken();
+    const player = ivsPlayerRef.current;
+    if (!token || !player) return;
+    const posicaoSegundos = Number(player.getPosition?.() ?? NaN);
+    const duracaoSegundos = Number(player.getDuration?.() ?? NaN);
+    if (!Number.isFinite(posicaoSegundos) || posicaoSegundos < 0 ||
+        !Number.isFinite(duracaoSegundos) || duracaoSegundos <= 0) return;
+    const sessaoDaAmostra = replaySessaoIdRef.current;
+    replayRequisicaoAmostraRef.current = true;
 
-    const interval = window.setInterval(() => {
-      carregarAula(false);
-      carregarMensagens(false);
-    }, 8000);
+    const controlador = new AbortController();
 
-    return () => { window.clearInterval(interval); limparTimerConclusaoAoVivo(); };
+    const timeoutAmostra = window.setTimeout(
+      () => controlador.abort(),
+      5000
+    );
+
+    try {
+      const resposta = await fetch(
+        `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(aulaId)}/reproducao`,
+        {
+          signal: controlador.signal,
+
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            sessaoId: sessaoDaAmostra,
+            posicaoSegundos,
+            duracaoSegundos,
+            reproduzindo,
+          }),
+        }
+      );
+      if (!resposta.ok) {
+        console.warn("[REPLAY] Amostra rejeitada:", resposta.status);
+      } else {
+        const dados = await resposta.json().catch(() => ({}));
+        const percentual = Number(dados?.percentualAssistido);
+        // Nunca sobrescrever a porcentagem final com resposta atrasada de amostra.
+        if (
+          sessaoDaAmostra === replaySessaoIdRef.current &&
+          !replayFinalizandoRef.current &&
+          !replayTerminouRef.current &&
+          Number.isFinite(percentual)
+        ) {
+          setReplayPercentual(percentual);
+        }
+      }
+    } catch (e) {
+      console.error("[REPLAY] Falha na amostra:", e);
+    } finally {
+      window.clearTimeout(timeoutAmostra);
+      replayRequisicaoAmostraRef.current = false;
+    }
+  }
+
+  async function buscarProgressoReplay() {
+    if (!aulaId || !ehReplay) return 0;
+
+    const token = getToken();
+
+    if (!token) return 0;
+
+    const resposta = await fetch(
+      `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(
+        aulaId
+      )}/progresso-video`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!resposta.ok) {
+      throw new Error(
+        `Erro ao consultar progresso: ${resposta.status}`
+      );
+    }
+
+    const json = await resposta.json();
+
+    // Ajustar ao formato exato retornado pelo controller.
+    const progresso = json?.item ?? json?.progresso ?? json;
+
+    replayConcluidoAnteriormenteRef.current =
+      progresso?.concluido === true;
+    const percentual = Number(progresso?.percentualAssistido);
+    if (Number.isFinite(percentual)) setReplayPercentual(percentual);
+
+    if (replayConcluidoAnteriormenteRef.current) {
+      return 0;
+    }
+
+    return Math.max(
+      0,
+      Number(
+        progresso?.posicaoSegundos ??
+        progresso?.posicaoAtualSegundos ??
+        0
+      ) || 0
+    );
+  }
+
+  async function salvarProgressoReplay(
+    posicaoSegundos: number,
+    duracaoSegundos: number | null,
+    concluido = false,
+    reiniciar = false
+  ) {
+    if (!aulaId || !ehReplay) {
+      throw new Error(
+        "Replay não identificado."
+      );
+    }
+
+    const token = getToken();
+
+    if (!token) {
+      throw new Error(
+        "Faça login para salvar o progresso."
+      );
+    }
+
+    const controlador = new AbortController();
+
+    const limite = window.setTimeout(
+      () => controlador.abort(),
+      12000
+    );
+
+    try {
+      const resposta = await fetch(
+        `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(
+          aulaId
+        )}/progresso-video`,
+        {
+          signal: controlador.signal,
+
+          method: "PATCH",
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            posicaoSegundos,
+            duracaoSegundos,
+            capturadoEm: new Date().toISOString(),
+            concluido,
+            reiniciar,
+          }),
+        }
+      );
+
+      const resultado = await resposta.json();
+
+      if (!resposta.ok) {
+        const erro: any = new Error(
+          resultado?.message ||
+          `Erro ao salvar progresso: ${resposta.status}`
+        );
+
+        erro.status = resposta.status;
+        erro.code = resultado?.code;
+        erro.percentualAssistido =
+          resultado?.percentualAssistido;
+
+        throw erro;
+      }
+
+      return resultado;
+
+    } catch (error: any) {
+      if (error?.name === "AbortError") {
+        throw new Error(
+          "O servidor demorou para responder. Tente novamente."
+        );
+      }
+
+      throw error;
+
+    } finally {
+      window.clearTimeout(limite);
+    }
+  }
+
+  async function assistirReplayNovamente() {
+    if (!streamAtual || !ehReplay || replayCarregandoRef.current) return;
+
+    // Esconde o aviso imediatamente ao clicar, e invalida as respostas
+    // pendentes da reprodução anterior.
+    replayCarregandoRef.current = true;
+    replayFinalizandoRef.current = true;
+    replayTerminouRef.current = false;
+    replayIniciouRef.current = false;
+    replaySessaoIdRef.current = crypto.randomUUID();
+    setReplayTerminou(false);
+    setReplayConclusaoConfirmada(false);
+    setReplayMensagem(null);
+    setPlayerError(null);
+    setPlayerLoading(true);
+
+    try {
+      await salvarProgressoReplay(
+        0,
+        null,
+        false,
+        false
+      );
+
+      replayPosicaoRef.current = 0;
+      replayRestauradoRef.current = false;
+      replayReproduzindoRef.current = false;
+      replayPausadoUsuarioRef.current = false;
+      replayIgnorarRetomadaRef.current = true;
+
+      // Descarta o player que ficou em ENDED/BUFFERING. React monta um <video>
+      // novo e o effect cria uma instância IVS limpa a partir do segundo zero.
+      setReplayPlayerKey((anterior) => anterior + 1);
+    } catch (error: any) {
+      console.error("[REPLAY] Erro ao reiniciar reprodução:", error);
+      setReplayTerminou(true);
+      replayTerminouRef.current = true;
+      replayFinalizandoRef.current = false;
+      setPlayerLoading(false);
+      setReplayMensagem(
+        error?.message || "Não foi possível reiniciar o replay. Tente novamente."
+      );
+    } finally {
+      replayCarregandoRef.current = false;
+    }
+  }
+
+  async function salvarPosicaoAtualReplay() {
+    if (
+      !ehReplay ||
+      replayFinalizandoRef.current ||
+      replayTerminouRef.current ||
+      replayCarregandoRef.current
+    ) {
+      return;
+    }
+
+    const player = ivsPlayerRef.current;
+
+    if (!player || salvandoReplayRef.current) {
+      return;
+    }
+
+    const posicao = Number(
+      player.getPosition?.() ?? 0
+    );
+
+    const duracao = Number(
+      player.getDuration?.() ?? 0
+    );
+
+    if (
+      !Number.isFinite(posicao) ||
+      posicao <= 0
+    ) {
+      return;
+    }
+
+    salvandoReplayRef.current = true;
+
+    try {
+      await salvarProgressoReplay(
+        posicao,
+        Number.isFinite(duracao) && duracao > 0
+          ? duracao
+          : null
+      );
+    } catch (error) {
+      console.error(
+        "[REPLAY] Erro ao salvar posição:",
+        error
+      );
+    } finally {
+      salvandoReplayRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    paginaLiveMontadaRef.current =
+      true;
+
+    if (!aulaId) {
+      setLoadingAula(false);
+
+      setPageError(
+        "Aula ao vivo não encontrada."
+      );
+
+      return;
+    }
+
+    void carregarAula().then(() => {
+      void carregarMensagens();
+    });
+
+    const interval =
+      window.setInterval(() => {
+        void carregarAula(false).then(() => {
+          void carregarMensagens(false);
+        });
+      }, 8000);
+
+    const verificarAutorizacao = () => {
+      if (
+        acessoLiveValidoAteRef.current > 0 &&
+
+        Date.now() >=
+          acessoLiveValidoAteRef.current
+      ) {
+        geracaoAcessoLiveRef.current += 1;
+
+        acessoLiveValidoAteRef.current =
+          0;
+
+        interromperReproducaoSemAutorizacao();
+
+        setAula(null);
+
+        setPageError(
+          "O acesso à transmissão expirou. Atualize a página para continuar."
+        );
+      }
+    };
+
+    const intervaloAutorizacao =
+      window.setInterval(
+        verificarAutorizacao,
+        1000
+      );
+
+    const tratarMudancaAutenticacao =
+      () => {
+        geracaoAcessoLiveRef.current += 1;
+
+        acessoLiveValidoAteRef.current =
+          0;
+
+        interromperReproducaoSemAutorizacao();
+
+        setAula(null);
+
+        setPageError(
+          "Sua sessão foi alterada. Confirme novamente seu acesso."
+        );
+      };
+
+    const tratarMudancaStorage = (
+      event: StorageEvent
+    ) => {
+      if (
+        event.key === null ||
+
+        [
+          "token",
+          "usuarioId",
+          "activeContext",
+          "tipoUsuario",
+          "tipoUsuarioId",
+        ].includes(event.key)
+      ) {
+        tratarMudancaAutenticacao();
+      }
+    };
+
+    window.addEventListener(
+      "footera:auth-changed",
+      tratarMudancaAutenticacao
+    );
+
+    window.addEventListener(
+      "storage",
+      tratarMudancaStorage
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      verificarAutorizacao
+    );
+
+    return () => {
+      paginaLiveMontadaRef.current =
+        false;
+
+      geracaoAcessoLiveRef.current += 1;
+
+      acessoLiveValidoAteRef.current =
+        0;
+
+      window.clearInterval(interval);
+
+      window.clearInterval(
+        intervaloAutorizacao
+      );
+
+      window.removeEventListener(
+        "footera:auth-changed",
+        tratarMudancaAutenticacao
+      );
+
+      window.removeEventListener(
+        "storage",
+        tratarMudancaStorage
+      );
+
+      document.removeEventListener(
+        "visibilitychange",
+        verificarAutorizacao
+      );
+    };
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aulaId]);
 
   useEffect(() => {
@@ -547,10 +1061,39 @@ export default function LearningLivePage() {
   }, [aulaId]);
 
   useEffect(() => {
-    if (!streamAtual || !videoRef.current) return;
+    if (
+      !streamAtual ||
+      !videoRef.current
+    ) {
+      return;
+    }
+
+    const geracaoPlayer =
+      geracaoAcessoLiveRef.current;
+
+    const tokenPlayer =
+      getToken();
 
     let player: any = null;
     let cancelled = false;
+
+    let removerEventosVideo:
+      (() => void) | null = null;
+
+    function playerAutorizado() {
+      return (
+        !cancelled &&
+
+        acessoLiveContinuaValido(
+          geracaoPlayer,
+          tokenPlayer,
+        )
+      );
+    }
+
+    if (!playerAutorizado()) {
+      return;
+    }
 
     async function prepararPlayerIvs() {
       try {
@@ -560,15 +1103,65 @@ export default function LearningLivePage() {
         const video = videoRef.current;
         if (!video) return;
 
-        const IVSPlayer = await carregarScriptIvsPlayer();
+        setReplayTerminou(false);
+        setReplayConclusaoConfirmada(false);
+        setReplayMensagem(null);
+        replayTerminouRef.current = false;
+        replayIniciouRef.current = false;
+        replaySessaoIdRef.current = crypto.randomUUID();
+        replayFinalizandoRef.current = false;
+        replayReproduzindoRef.current = false;
+        replayPausadoUsuarioRef.current = false;
+        replayRestauradoRef.current = false;
+        replayPosicaoRef.current = 0;
 
-        if (cancelled) return;
+        if (ehReplay && !replayIgnorarRetomadaRef.current) {
+          try {
+            replayCarregandoRef.current = true;
+
+            const posicaoRecuperada =
+              await buscarProgressoReplay();
+
+            if (!playerAutorizado()) {
+              return;
+            }
+
+            replayPosicaoRef.current =
+              posicaoRecuperada;
+
+            console.log(
+              "[REPLAY] Posição recuperada:",
+              replayPosicaoRef.current
+            );
+          } catch (error) {
+            console.error(
+              "[REPLAY] Falha ao recuperar progresso:",
+              error
+            );
+          } finally {
+            replayCarregandoRef.current = false;
+          }
+        }
+
+        // O reinício já foi persistido como posição zero no servidor.
+        replayIgnorarRetomadaRef.current = false;
+        if (!playerAutorizado()) {
+          return;
+        }
+
+        const IVSPlayer =
+          await carregarScriptIvsPlayer();
+
+        if (!playerAutorizado()) {
+          return;
+        }
 
         if (IVSPlayer.isPlayerSupported && !IVSPlayer.isPlayerSupported) {
           throw new Error("Seu navegador não suporta o Amazon IVS Player.");
         }
 
         player = IVSPlayer.create();
+        ivsPlayerRef.current = player;
 
         const PlayerState = IVSPlayer.PlayerState;
         const PlayerEventType = IVSPlayer.PlayerEventType;
@@ -576,53 +1169,640 @@ export default function LearningLivePage() {
         player.attachHTMLVideoElement(video);
 
         player.addEventListener(PlayerState.READY, () => {
+          if (
+            !playerAutorizado() ||
+            ivsPlayerRef.current !== player
+          ) {
+            return;
+          }
+
           console.log("[IVS PLAYER] READY");
+
+          if (
+            !ehReplay ||
+            replayRestauradoRef.current
+          ) {
+            return;
+          }
+
+          const posicao = replayPosicaoRef.current;
+
+          try {
+            if (posicao > 0) {
+              player.seekTo(posicao);
+              console.log("[REPLAY] Posição restaurada:", posicao);
+            }
+            // Também libera a tela quando a posição inicial é zero.
+            replayRestauradoRef.current = true;
+            setPlayerLoading(false);
+          } catch (error) {
+            console.error("[REPLAY] Erro ao restaurar posição:", error);
+            setPlayerLoading(false);
+          }
         });
 
         player.addEventListener(PlayerState.PLAYING, () => {
+          if (
+            !playerAutorizado() ||
+            ivsPlayerRef.current !== player ||
+            replayFinalizandoRef.current ||
+            replayTerminouRef.current
+          ) {
+            return;
+          }
+
           console.log("[IVS PLAYER] PLAYING");
+
+          if (ehReplay) {
+            replayPausadoUsuarioRef.current = false;
+            replayReproduzindoRef.current = true;
+            replayIniciouRef.current = true;
+            // Registra o início da reprodução sem esperar o próximo intervalo.
+            void enviarAmostraReplay(true);
+            // Qualquer aviso antigo deve desaparecer enquanto o replay toca.
+            replayTerminouRef.current = false;
+            setReplayTerminou(false);
+            setReplayMensagem(null);
+          }
+
           setPlayerLoading(false);
           setPlayerError(null);
         });
 
+        player.addEventListener(
+          PlayerState.IDLE,
+          () => {
+            if (
+              !playerAutorizado() ||
+              ivsPlayerRef.current !== player ||
+              replayFinalizandoRef.current ||
+              replayTerminouRef.current ||
+              replayCarregandoRef.current
+            ) {
+              return;
+            }
+
+            if (ehReplay) {
+              replayReproduzindoRef.current = false;
+
+              void enviarAmostraReplay(false);
+              void salvarPosicaoAtualReplay();
+            }
+          }
+        );
+
         player.addEventListener(PlayerState.BUFFERING, () => {
+          if (!playerAutorizado() || replayFinalizandoRef.current || replayTerminouRef.current) return;
           console.log("[IVS PLAYER] BUFFERING");
+          if (ehReplay) {
+            replayReproduzindoRef.current = false;
+            void enviarAmostraReplay(false);
+          }
           setPlayerLoading(true);
         });
 
-        player.addEventListener(PlayerState.ENDED, () => {
-          console.log("[IVS PLAYER] ENDED");
+        // O IVS nem sempre emite ENDED quando a pessoa arrasta até o fim.
+        // Validamos também no evento ended do elemento HTML e após seeked.
+        // A API continua sendo a única autoridade para os 90% assistidos.
+        const finalizarReplay = () => {
+          if (
+            !ehReplay || !playerAutorizado() || ivsPlayerRef.current !== player ||
+            !replayIniciouRef.current || replayFinalizandoRef.current ||
+            replayTerminouRef.current
+          ) return;
+          replayFinalizandoRef.current = true;
+          replayReproduzindoRef.current = false;
+
           setPlayerLoading(false);
 
-          const aulaAtual = aula;
-
-          if (aulaAtual?.status === "FINALIZADA" && aulaAtual?.replayDisponivel) {
-            marcarAulaAoVivoComoConcluida(aulaAtual);
+          try {
+            player.pause?.();
+          } catch (error) {
+            console.warn(
+              "[REPLAY] Falha ao pausar player finalizado:",
+              error
+            );
           }
-        });
 
-        player.addEventListener(PlayerEventType.ERROR, (err: any) => {
-          console.error("[IVS PLAYER] ERROR:", err);
+          const sessaoNoInicio = replaySessaoIdRef.current;
+          const duracao = Number(player.getDuration?.() ?? video.duration ?? 0);
+          const posicao = Number(player.getPosition?.() ?? video.currentTime ?? 0);
+
+          void (async () => {
+            try {
+              const limiteEspera = Date.now() + 5500;
+
+              while (
+                replayRequisicaoAmostraRef.current &&
+                Date.now() < limiteEspera &&
+                sessaoNoInicio === replaySessaoIdRef.current &&
+                !cancelled
+              ) {
+                await new Promise<void>((resolve) => {
+                  window.setTimeout(resolve, 100);
+                });
+              }
+
+              if (
+                !playerAutorizado() ||
+                sessaoNoInicio !== replaySessaoIdRef.current
+              ) {
+                return;
+              }
+
+              await enviarAmostraReplay(false);
+
+              if (
+                !playerAutorizado() ||
+                sessaoNoInicio !== replaySessaoIdRef.current
+              ) {
+                return;
+              }
+
+              const resultado = await salvarProgressoReplay(
+                Number.isFinite(duracao) && duracao > 0 ? duracao : Math.max(0, posicao),
+                Number.isFinite(duracao) && duracao > 0 ? duracao : null,
+                true
+              );
+              if (
+                resultado?.ok !== true ||
+                resultado?.progresso?.concluido !== true ||
+                !Number.isFinite(
+                  Number(resultado?.percentualAssistido)
+                ) ||
+                Number(resultado.percentualAssistido) < 90
+              ) {
+                throw new Error(
+                  "O servidor não confirmou a conclusão do replay."
+                );
+              }
+
+              if (sessaoNoInicio !== replaySessaoIdRef.current) return;
+              const percentualBruto = Number(resultado?.percentualAssistido);
+              const percentual = Number.isFinite(percentualBruto) ? percentualBruto : null;
+              if (percentual !== null) setReplayPercentual(percentual);
+
+              const aulaAtual = aulaAtualRef.current;
+              const possuiItem = Boolean(aulaAtual?.itemId || aulaAtual?.itemAvulsaId);
+              const metodologiaConfirmada = aulaAtual && possuiItem
+                ? await marcarAulaAoVivoComoConcluida(aulaAtual)
+                : false;
+              if (sessaoNoInicio !== replaySessaoIdRef.current) return;
+              replayConcluidoAnteriormenteRef.current = true;
+              setReplayConclusaoConfirmada(true);
+              const textoPercentual = percentual === null
+                ? "Você atingiu o mínimo de 90% de trechos assistidos."
+                : percentual === 100
+                  ? "Cobertura acumulada de 100% do replay, considerando a tolerância de amostragem."
+                  : `Você possui ${percentual.toFixed(1)}% de cobertura acumulada dos trechos registrados (mínimo de 90%).`;
+              setReplayMensagem(
+                !possuiItem ? `${textoPercentual} Replay concluído!`
+                  : metodologiaConfirmada
+                    ? `${textoPercentual} Replay e item da metodologia concluídos!`
+                    : `${textoPercentual} Replay concluído; conclusão da metodologia pendente.`
+              );
+            } catch (error: any) {
+              if (
+                !playerAutorizado() ||
+                sessaoNoInicio !== replaySessaoIdRef.current
+              ) {
+                return;
+              }
+
+              if (sessaoNoInicio !== replaySessaoIdRef.current) return;
+              setReplayConclusaoConfirmada(false);
+              if (error?.code === "VIDEO_PERCENTUAL_INSUFICIENTE") {
+                const percentual = Number(error.percentualAssistido);
+                const valido = Number.isFinite(percentual) ? percentual : null;
+                if (valido !== null) setReplayPercentual(valido);
+                const texto = valido === null
+                  ? "Você ainda não assistiu 90% dos trechos do replay. Assista aos trechos restantes para concluir."
+                  : `Você assistiu ${valido.toFixed(1)}% dos trechos. Faltam ${Math.max(0, 90 - valido).toFixed(1)} pontos percentuais para concluir.`;
+                setReplayMensagem(texto);
+                toast.error(texto);
+              } else {
+                console.error("[REPLAY] Não foi possível concluir:", error);
+                setReplayMensagem("Não foi possível validar o replay. Tente novamente.");
+                toast.error("Não foi possível validar o replay.");
+              }
+              // Não grava 'fim do vídeo' como ponto de retomada em caso de rejeição.
+              try {
+                await salvarProgressoReplay(0, Number.isFinite(duracao) && duracao > 0 ? duracao : null);
+              } catch (e) { console.error("[REPLAY] Falha ao zerar posição:", e); }
+            } finally {
+              if (sessaoNoInicio === replaySessaoIdRef.current && !cancelled) {
+                replayTerminouRef.current = true;
+                setPlayerLoading(false);
+                setReplayTerminou(true);
+              }
+            }
+          })();
+        };
+
+        player.addEventListener(
+          PlayerState.ENDED,
+          finalizarReplay
+        );
+
+        video.addEventListener(
+          "ended",
+          finalizarReplay
+        );
+
+        let timerFimReplay: number | null = null;
+
+        const limparTimerFimReplay = () => {
+          if (timerFimReplay !== null) {
+            window.clearTimeout(timerFimReplay);
+            timerFimReplay = null;
+          }
+        };
+
+        const obterPosicaoReplay = () => {
+          const duracaoIvs = Number(
+            player.getDuration?.()
+          );
+
+          const posicaoIvs = Number(
+            player.getPosition?.()
+          );
+
+          const duracao =
+            Number.isFinite(video.duration) &&
+            video.duration > 0
+              ? video.duration
+              : duracaoIvs;
+
+          const posicao =
+            Number.isFinite(video.currentTime)
+              ? video.currentTime
+              : posicaoIvs;
+
+          return { duracao, posicao };
+        };
+
+        const verificarFimReplay = () => {
+          if (
+            !ehReplay ||
+            !playerAutorizado() ||
+            ivsPlayerRef.current !== player ||
+            !replayIniciouRef.current ||
+            replayFinalizandoRef.current ||
+            replayTerminouRef.current
+          ) {
+            limparTimerFimReplay();
+            return;
+          }
+
+          if (video.ended) {
+            limparTimerFimReplay();
+            finalizarReplay();
+            return;
+          }
+
+          if (
+            replayPausadoUsuarioRef.current ||
+            video.seeking
+          ) {
+            limparTimerFimReplay();
+            return;
+          }
+
+          const { duracao, posicao } =
+            obterPosicaoReplay();
+
+          if (
+            !Number.isFinite(duracao) ||
+            duracao <= 0 ||
+            !Number.isFinite(posicao)
+          ) {
+            limparTimerFimReplay();
+            return;
+          }
+
+          if (duracao - posicao > 1.5) {
+            limparTimerFimReplay();
+            return;
+          }
+
+          // Não reinicia o temporizador a cada timeupdate.
+          if (timerFimReplay !== null) {
+            return;
+          }
+
+          timerFimReplay = window.setTimeout(() => {
+            timerFimReplay = null;
+
+            if (
+              !playerAutorizado() ||
+              ivsPlayerRef.current !== player ||
+              replayFinalizandoRef.current ||
+              replayTerminouRef.current ||
+              replayPausadoUsuarioRef.current ||
+              video.seeking
+            ) {
+              return;
+            }
+
+            if (video.ended) {
+              finalizarReplay();
+              return;
+            }
+
+            const atual = obterPosicaoReplay();
+
+            const permaneceuNoFinal =
+              Number.isFinite(atual.posicao) &&
+              Number.isFinite(atual.duracao) &&
+              atual.duracao > 0 &&
+              atual.duracao - atual.posicao <= 1.5 &&
+              Math.abs(atual.posicao - posicao) < 0.15;
+
+            if (permaneceuNoFinal) {
+              console.info(
+                "[REPLAY] Final detectado pelo fallback."
+              );
+
+              finalizarReplay();
+              return;
+            }
+
+            // O vídeo avançou: continua verificando.
+            verificarFimReplay();
+
+          }, 2500);
+        };
+
+        const aoPausarReplay = () => {
+          if (!ehReplay || cancelled) return;
+
+          if (video.ended) {
+            finalizarReplay();
+            return;
+          }
+
+          replayPausadoUsuarioRef.current = true;
+          replayReproduzindoRef.current = false;
+
+          limparTimerFimReplay();
+
+          if (
+            !replayFinalizandoRef.current &&
+            !replayTerminouRef.current
+          ) {
+            void enviarAmostraReplay(false);
+          }
+        };
+
+        const limparAvisoAoReverReplay = () => {
+          if (
+            !ehReplay ||
+            !playerAutorizado() ||
+            ivsPlayerRef.current !== player ||
+            replayCarregandoRef.current
+          ) {
+            return;
+          }
+
+          if (
+            !replayTerminouRef.current &&
+            !replayFinalizandoRef.current
+          ) {
+            return;
+          }
+
+          // Invalida respostas pendentes da reprodução anterior.
+          replaySessaoIdRef.current = crypto.randomUUID();
+
+          replayTerminouRef.current = false;
+          replayFinalizandoRef.current = false;
+          replayPausadoUsuarioRef.current = false;
+          replayReproduzindoRef.current = false;
+
+          setReplayTerminou(false);
+          setReplayConclusaoConfirmada(false);
+          setReplayMensagem(null);
           setPlayerLoading(false);
-          setPlayerError("Erro ao reproduzir a transmissão. Tente recarregar a página.");
-        });
 
-        player.setAutoplay?.(true);
+          limparTimerFimReplay();
+        };
+
+        const aoBuscarTrechoReplay = () => {
+          limparTimerFimReplay();
+
+          const { duracao, posicao } =
+            obterPosicaoReplay();
+
+          if (
+            Number.isFinite(duracao) &&
+            duracao > 0 &&
+            Number.isFinite(posicao) &&
+            duracao - posicao > 1.5
+          ) {
+            limparAvisoAoReverReplay();
+          }
+        };
+
+        const aoTerminarBuscaReplay = () => {
+          aoBuscarTrechoReplay();
+          verificarFimReplay();
+        };
+
+        const aoReproduzirReplay = () => {
+          if (
+            !ehReplay ||
+            !playerAutorizado() ||
+            ivsPlayerRef.current !== player
+          ) {
+            return;
+          }
+
+          const { duracao, posicao } =
+            obterPosicaoReplay();
+
+          if (
+            Number.isFinite(duracao) &&
+            duracao > 0 &&
+            Number.isFinite(posicao) &&
+            duracao - posicao > 1.5
+          ) {
+            limparAvisoAoReverReplay();
+          }
+
+          if (
+            replayFinalizandoRef.current ||
+            replayTerminouRef.current
+          ) {
+            return;
+          }
+
+          replayPausadoUsuarioRef.current = false;
+
+          limparTimerFimReplay();
+
+          if (
+            player.getState?.() === PlayerState.PLAYING
+          ) {
+            replayIniciouRef.current = true;
+            replayReproduzindoRef.current = true;
+
+            void enviarAmostraReplay(true);
+          }
+        };
+
+        video.addEventListener(
+          "seeked",
+          aoTerminarBuscaReplay
+        );
+
+        video.addEventListener(
+          "timeupdate",
+          verificarFimReplay
+        );
+
+        video.addEventListener(
+          "waiting",
+          verificarFimReplay
+        );
+
+        video.addEventListener(
+          "stalled",
+          verificarFimReplay
+        );
+
+        video.addEventListener(
+          "pause",
+          aoPausarReplay
+        );
+
+        video.addEventListener(
+          "play",
+          aoReproduzirReplay
+        );
+
+        video.addEventListener(
+          "playing",
+          aoReproduzirReplay
+        );
+
+        video.addEventListener(
+          "seeking",
+          aoBuscarTrechoReplay
+        );
+
+        // Verificação independente dos eventos do navegador.
+        // Alguns travamentos do IVS não emitem novos eventos.
+        const intervaloFimReplay = ehReplay
+          ? window.setInterval(
+              verificarFimReplay,
+              1000
+            )
+          : null;
+
+        removerEventosVideo = () => {
+          limparTimerFimReplay();
+
+          if (intervaloFimReplay !== null) {
+            window.clearInterval(intervaloFimReplay);
+          }
+
+          video.removeEventListener(
+            "ended",
+            finalizarReplay
+          );
+
+          video.removeEventListener(
+            "seeked",
+            aoTerminarBuscaReplay
+          );
+
+          video.removeEventListener(
+            "timeupdate",
+            verificarFimReplay
+          );
+
+          video.removeEventListener(
+            "waiting",
+            verificarFimReplay
+          );
+
+          video.removeEventListener(
+            "stalled",
+            verificarFimReplay
+          );
+
+          video.removeEventListener(
+            "pause",
+            aoPausarReplay
+          );
+
+          video.removeEventListener(
+            "play",
+            aoReproduzirReplay
+          );
+
+          video.removeEventListener(
+            "playing",
+            aoReproduzirReplay
+          );
+
+          video.removeEventListener(
+            "seeking",
+            aoBuscarTrechoReplay
+          );
+        };
+
+        player.addEventListener(
+          PlayerEventType.ERROR,
+          () => {
+            if (
+              !playerAutorizado() ||
+              ivsPlayerRef.current !== player
+            ) {
+              return;
+            }
+
+            setPlayerLoading(false);
+
+            setPlayerError(
+              "Erro ao reproduzir a transmissão."
+            );
+
+            if (!ehReplay) {
+              credencialPlaybackRef.current =
+                null;
+
+              ivsPlayerRef.current =
+                null;
+
+              try {
+                player.pause?.();
+                player.delete?.();
+              } catch {}
+
+              void carregarAula(false);
+            }
+          }
+        );
+
+        player.setAutoplay?.(!ehReplay || replayPlayerKey > 0);
         player.setVolume?.(0);
 
         video.muted = true;
-        video.autoplay = true;
+        video.autoplay = !ehReplay || replayPlayerKey > 0;
         video.playsInline = true;
 
         player.load(streamAtual);
 
-        try {
-          await player.play();
-          console.log("[IVS PLAYER] play chamado com sucesso.");
-        } catch (err) {
-          console.warn("[IVS PLAYER] autoplay bloqueado:", err);
-          setPlayerLoading(false);
-          setPlayerError("Clique no botão de play para iniciar a transmissão.");
+        if (!ehReplay){
+          try {
+            await player.play();
+            console.log("[IVS PLAYER] play chamado com sucesso.");
+          } catch (err) {
+            console.warn("[IVS PLAYER] autoplay bloqueado:", err);
+            setPlayerLoading(false);
+            setPlayerError("Clique no botão de play para iniciar a transmissão.");
+          }
         }
 
         window.setTimeout(() => {
@@ -644,207 +1824,337 @@ export default function LearningLivePage() {
 
     return () => {
       cancelled = true;
+      removerEventosVideo?.();
+
+      if (ivsPlayerRef.current === player) {
+        ivsPlayerRef.current = null;
+      }
 
       try {
+        // Ao desmontar, o elemento de vídeo será removido pelo React.
         player?.pause?.();
         player?.delete?.();
-      } catch {}
+      } catch (error) {
+        console.warn(
+          "[IVS] Erro ao liberar player:",
+          error
+        );
+      }
 
       player = null;
     };
-  }, [streamAtual, aula?.id, aula?.status, aula?.replayDisponivel]);
+  }, [streamAtual, aula?.id, aula?.status, aula?.replayDisponivel, replayPlayerKey]);
 
   useEffect(() => {
-    const video = videoRef.current;
-
-    if (!video) return;
-    if (!aula) return;
-    if (aula.status !== "FINALIZADA") return;
-    if (!aula.replayDisponivel) return;
-
-    const aulaAtual = aula;
-
-    function handleReplayEnded() {
-      marcarAulaAoVivoComoConcluida(aulaAtual);
-    }
-
-    video.addEventListener("ended", handleReplayEnded);
-
-    return () => {
-      video.removeEventListener("ended", handleReplayEnded);
-    };
-  }, [aula?.id, aula?.status, aula?.replayDisponivel, streamAtual]);
-
-  async function marcarAulaAoVivoComoConcluida(aulaAtual: AulaAoVivoDetalhe) {
-    if (progressoMarcadoRef.current) {
-      console.log("[LIVE PROGRESSO] Já marcado nesta sessão, ignorando.");
-      return;
-    }
-
-    const token = getToken();
-
-    if (!token) {
-      console.warn("[LIVE PROGRESSO] Sem token. Não dá para concluir item.");
-      return;
-    }
-
-    const metodologiaId =
-      aulaAtual.metodologia?.id || aulaAtual.metodologiaId || "";
-
-    const metodologiaAvulsaId =
-      aulaAtual.metodologiaAvulsa?.id || aulaAtual.metodologiaAvulsaId || "";
-
-    const estruturaId =
-      aulaAtual.estrutura?.id || aulaAtual.estruturaId || "";
-
-    const estruturaAvulsaId =
-      aulaAtual.estruturaAvulsa?.id || aulaAtual.estruturaAvulsaId || "";
-
-    const itemId =
-      aulaAtual.item?.id || aulaAtual.itemId || "";
-
-    const itemAvulsaId =
-      aulaAtual.itemAvulsa?.id || aulaAtual.itemAvulsaId || "";
-
-    const isAvulsa = Boolean(
-      metodologiaAvulsaId &&
-      itemAvulsaId
-    );
-
-    const isLearning = Boolean(
-      metodologiaId &&
-      itemId
-    );
-
-    if (!isAvulsa && !isLearning) {
-      console.warn("[LIVE PROGRESSO] Aula sem vínculo completo com metodologia.", {
-        aulaAtual,
-      });
-      return;
-    }
-
-    try {
-      progressoMarcadoRef.current = true;
-
-      const url = isAvulsa
-        ? `${API.BASE_URL}/api/metodologias/metodologias-avulsas/${metodologiaAvulsaId}/concluir-item`
-        : `${API.BASE_URL}/api/metodologias/${metodologiaId}/concluir-item`;
-        
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          itemId: isAvulsa ? itemAvulsaId : itemId,
-        }),
-      });
-
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        progressoMarcadoRef.current = false;
-
-        console.warn("[LIVE PROGRESSO] Não foi possível concluir aula ao vivo:", {
-          status: res.status,
-          json,
-        });
-
-        return;
-      }
-
-      const itemConcluidoId = isAvulsa ? itemAvulsaId : itemId;
-      const metodologiaConcluidaId = isAvulsa ? metodologiaAvulsaId : metodologiaId;
-
-      try {
-        const storageKey = isAvulsa
-          ? `footera:metodologia-avulsa:${metodologiaConcluidaId}:concluidos`
-          : `footera:metodologia:${metodologiaConcluidaId}:concluidos`;
-
-        const atuais = JSON.parse(localStorage.getItem(storageKey) || "[]");
-        const lista = Array.isArray(atuais) ? atuais.map(String) : [];
-
-        localStorage.setItem(
-            storageKey,
-            JSON.stringify(Array.from(new Set([...lista, String(itemConcluidoId)])))
-          );
-        } catch {}
-
-    } catch (err) {
-      progressoMarcadoRef.current = false;
-      console.warn("[LIVE PROGRESSO] Erro ao marcar progresso da aula ao vivo:", err);
-    }
-  }
-
-  function limparTimerConclusaoAoVivo() {
-    if (timerConclusaoAoVivoRef.current) {
-      window.clearTimeout(timerConclusaoAoVivoRef.current);
-      timerConclusaoAoVivoRef.current = null;
-    }
-
-    aulaAoVivoTimerKeyRef.current = null;
-  }
-
-  function programarConclusaoAulaAoVivo(aulaAtual: AulaAoVivoDetalhe) {
-    if (!aulaAtual?.id) {
-      console.warn("[LIVE PROGRESSO] Não programou conclusão: aula sem id.");
-      return;
-    }
-
-    if (progressoMarcadoRef.current) {
-      console.log("[LIVE PROGRESSO] Não programou: progresso já marcado.");
-      return;
-    }
-
-    if (aulaAtual.status !== "AO_VIVO") {
-      console.log("[LIVE PROGRESSO] Não programou timer porque status não é AO_VIVO:", {
-        status: aulaAtual.status,
-        aulaId: aulaAtual.id,
-      });
-
-      limparTimerConclusaoAoVivo();
-      return;
-    }
-
-    const timerKey = `${aulaAtual.id}:AO_VIVO`;
-
     if (
-      aulaAoVivoTimerKeyRef.current === timerKey &&
-      timerConclusaoAoVivoRef.current
+      !ehReplay ||
+      ehReplayPrivado
     ) {
       return;
     }
 
-    limparTimerConclusaoAoVivo();
+    const intervalo = window.setInterval(() => {
+      if (
+        replayFinalizandoRef.current ||
+        replayTerminouRef.current ||
+        replayCarregandoRef.current ||
+        salvandoReplayRef.current
+      ) {
+        return;
+      }
 
-    aulaAoVivoTimerKeyRef.current = timerKey;
+      const player = ivsPlayerRef.current;
 
-    timerConclusaoAoVivoRef.current = window.setTimeout(() => {
-      const aulaMaisAtual = aulaAtualRef.current || aulaAtual;
+      if (!player) return;
 
-      marcarAulaAoVivoComoConcluida(aulaMaisAtual);
-    }, 5 * 60 * 1000);
+      const posicao = Number(
+        player.getPosition?.() ?? 0
+      );
+
+      const duracao = Number(
+        player.getDuration?.() ?? 0
+      );
+
+      if (
+        !Number.isFinite(posicao) ||
+        posicao <= 0
+      ) {
+        return;
+      }
+
+      if (
+        Number.isFinite(duracao) &&
+        duracao > 0 &&
+        posicao > duracao + 2
+      ) {
+        return;
+      }
+
+      void salvarPosicaoAtualReplay();
+    }, 10000);
+
+    return () => {
+      window.clearInterval(intervalo);
+    };
+  }, [ehReplay, ehReplayPrivado, aulaId]);
+
+  useEffect(() => {
+    if (
+      !ehReplay ||
+      ehReplayPrivado
+    ) {
+      return;
+    }
+    const intervalo = window.setInterval(() => {
+      if (
+        replayReproduzindoRef.current &&
+        !replayFinalizandoRef.current &&
+        !replayTerminouRef.current
+      ) void enviarAmostraReplay(true);
+    }, 1000);
+    return () => window.clearInterval(intervalo);
+  }, [ehReplay, ehReplayPrivado, aulaId]);
+
+  async function marcarAulaAoVivoComoConcluida(
+    aulaAtual: AulaAoVivoDetalhe
+  ): Promise<boolean> {
+    const geracaoConclusao =
+      geracaoAcessoLiveRef.current;
+
+    const tokenConclusao =
+      getToken();
+
+    if (
+      !tokenConclusao ||
+
+      !acessoLiveContinuaValido(
+        geracaoConclusao,
+        tokenConclusao,
+      )
+    ) {
+      return false;
+    }
+
+    if (progressoMarcadoRef.current) {
+      return true;
+    }
+
+    if (conclusaoEmAndamentoRef.current) {
+      return false;
+    }
+
+    const token = tokenConclusao;
+
+    if (!token) {
+      console.warn("[LIVE] Usuário sem token.");
+      return false;
+    }
+
+    const metodologiaId =
+      aulaAtual.metodologia?.id ||
+      aulaAtual.metodologiaId ||
+      "";
+
+    const metodologiaAvulsaId =
+      aulaAtual.metodologiaAvulsa?.id ||
+      aulaAtual.metodologiaAvulsaId ||
+      "";
+
+    const estruturaId =
+      aulaAtual.estrutura?.id ||
+      aulaAtual.estruturaId ||
+      "";
+
+    const estruturaAvulsaId =
+      aulaAtual.estruturaAvulsa?.id ||
+      aulaAtual.estruturaAvulsaId ||
+      "";
+
+    const itemId =
+      aulaAtual.item?.id ||
+      aulaAtual.itemId ||
+      "";
+
+    const itemAvulsaId =
+      aulaAtual.itemAvulsa?.id ||
+      aulaAtual.itemAvulsaId ||
+      "";
+
+    const isAvulsa = Boolean(
+      metodologiaAvulsaId && itemAvulsaId
+    );
+
+    const isLearning = Boolean(
+      metodologiaId && itemId
+    );
+
+    if (!isAvulsa && !isLearning) {
+      console.warn(
+        "[LIVE] Aula sem vínculo completo com metodologia."
+      );
+      return false;
+    }
+
+    const metodologiaAtualId = isAvulsa
+      ? metodologiaAvulsaId
+      : metodologiaId;
+
+    const estruturaAtualId = isAvulsa
+      ? estruturaAvulsaId
+      : estruturaId;
+
+    const itemAtualId = isAvulsa
+      ? itemAvulsaId
+      : itemId;
+
+    if (!metodologiaAtualId || !estruturaAtualId) {
+      console.warn(
+        "[LIVE] Estrutura da metodologia não identificada."
+      );
+      return false;
+    }
+
+    const base = isAvulsa
+      ? `${API.BASE_URL}/api/metodologias/metodologias-avulsas/${metodologiaAtualId}`
+      : `${API.BASE_URL}/api/metodologias/${metodologiaAtualId}`;
+
+    const url =
+      `${base}/estruturas/${estruturaAtualId}/concluir-item`;
+
+    conclusaoEmAndamentoRef.current = true;
+
+    try {
+      const resposta = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          itemId: itemAtualId,
+        }),
+      });
+
+      const json = await resposta.json().catch(() => ({}));
+
+      if (
+        !acessoLiveContinuaValido(
+          geracaoConclusao,
+          tokenConclusao,
+        )
+      ) {
+        return false;
+      }
+
+      if (!resposta.ok) {
+        console.warn("[LIVE] Conclusão não autorizada:", {
+          status: resposta.status,
+          code: json?.code,
+          message: json?.message,
+        });
+
+        progressoMarcadoRef.current = false;
+        return false;
+      }
+
+      console.info(
+        "[LIVE] Item concluído pelo backend:",
+        itemAtualId
+      );
+
+      progressoMarcadoRef.current = true;
+      return true;
+    } catch (error) {
+      if (
+        acessoLiveContinuaValido(
+          geracaoConclusao,
+          tokenConclusao,
+        )
+      ) {
+        progressoMarcadoRef.current = false;
+      }
+
+      console.error(
+        "[LIVE] Erro ao concluir item:",
+        error
+      );
+
+      return false;
+    } finally {
+      conclusaoEmAndamentoRef.current = false;
+    }
   }
 
   async function registrarPresenca(showError = false) {
     if (!aulaId) return;
 
     const token = getToken();
-    if (!token) return;
+
+    const geracao =
+      geracaoAcessoLiveRef.current;
+
+    if (
+      !token ||
+      !acessoLiveContinuaValido(
+        geracao,
+        token,
+      )
+    ) {
+      return;
+    }
 
     try {
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/presenca`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const video = videoRef.current;
+
+      const reproduzindo =
+        aulaAtualRef.current?.status === "AO_VIVO" &&
+        document.visibilityState === "visible" &&
+        video != null &&
+        !video.paused &&
+        !video.ended;
+
+      const res = await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/presenca`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            reproduzindo,
+          }),
+        }
+      );
 
       const json = await res.json().catch(() => ({}));
 
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
+
       if (!res.ok) {
         throw new Error(json?.message || "Erro ao registrar presença.");
+      }
+
+      const aulaAtual = aulaAtualRef.current;
+
+      const possuiItemMetodologia =
+        Boolean(aulaAtual?.metodologiaId && aulaAtual?.itemId) ||
+        Boolean(aulaAtual?.metodologiaAvulsaId && aulaAtual?.itemAvulsaId);
+
+      if (
+        json?.elegivelConclusao === true &&
+        aulaAtual?.status === "AO_VIVO" &&
+        possuiItemMetodologia &&
+        !progressoMarcadoRef.current
+      ) {
+        void marcarAulaAoVivoComoConcluida(aulaAtual);
       }
 
       setAula((prev) =>
@@ -903,7 +2213,17 @@ export default function LearningLivePage() {
 
     const token = getToken();
 
-    if (!token) {
+    const geracao =
+      geracaoAcessoLiveRef.current;
+
+    if (
+      !token ||
+
+      !acessoLiveContinuaValido(
+        geracao,
+        token,
+      )
+    ) {
       return;
     }
 
@@ -925,6 +2245,15 @@ export default function LearningLivePage() {
         await resposta
           .json()
           .catch(() => ({}));
+
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
 
       if (resposta.status === 202) {
         setReplayMensagem(
@@ -961,26 +2290,21 @@ export default function LearningLivePage() {
         return;
       }
 
-      const item =
-        json?.item ?? null;
-
       setReplayMensagem(
-        "Replay disponível."
+        "Gravação processada. Confirmando disponibilidade."
       );
 
-      if (item) {
-        setAula((anterior) =>
-          anterior
-            ? {
-                ...anterior,
-                ...item,
-              }
-            : item
-        );
-      } else {
-        await carregarAula(false);
-      }
+      await carregarAula(false);
     } catch (error: any) {
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
+
       const mensagem =
         error?.message ||
         "Erro ao verificar o replay.";
@@ -993,13 +2317,406 @@ export default function LearningLivePage() {
         toast.error(mensagem);
       }
     } finally {
-      setReplaySincronizando(false);
+      if (paginaLiveMontadaRef.current) {
+        setReplaySincronizando(false);
+      }
     }
+  }
+
+  function interromperReproducaoSemAutorizacao() {
+    credencialPlaybackRef.current = null;
+
+    geracaoAcessoLiveRef.current += 1;
+
+    acessoLiveValidoAteRef.current =
+      0;
+
+    replaySessaoIdRef.current =
+      "";
+
+    replayReproduzindoRef.current =
+      false;
+
+    replayFinalizandoRef.current =
+      false;
+
+    replayIniciouRef.current =
+      false;
+
+    replayRestauradoRef.current =
+      false;
+
+    replayPosicaoRef.current =
+      0;
+
+    replayConcluidoAnteriormenteRef.current =
+      false;
+
+    replayTerminouRef.current =
+      false;
+
+    setReplayTerminou(false);
+
+    setReplayConclusaoConfirmada(false);
+
+    setReplayPercentual(null);
+
+    setReplayMensagem(null);
+
+    replayReproduzindoRef.current =
+      false;
+
+    replayCarregandoRef.current =
+      false;
+
+    const player =
+      ivsPlayerRef.current;
+
+    ivsPlayerRef.current =
+      null;
+
+    if (player) {
+      try {
+        player.pause?.();
+      } catch {}
+
+      try {
+        player.delete?.();
+      } catch {}
+    }
+
+    const video =
+      videoRef.current;
+
+    if (video) {
+      try {
+        video.pause();
+
+        video.removeAttribute("src");
+
+        video.load();
+      } catch {}
+    }
+
+    aulaAtualRef.current =
+      null;
+
+    setPlayerLoading(false);
+
+    setMessages([]);
+    setChatInput("");
+
+    progressoMarcadoRef.current =
+      false;
+  }
+
+  async function obterUrlPlaybackPrivado(
+    item: AulaAoVivoDetalhe,
+    geracao: number,
+    token: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    if (
+      !token ||
+      !item.playbackCanalId ||
+      item.acesso?.temAcesso !== true
+    ) {
+      throw new Error(
+        "A reprodução não está autorizada."
+      );
+    }
+
+    const credencial =
+      credencialPlaybackRef.current;
+
+    if (
+      credencial &&
+
+      credencial.aulaId === item.id &&
+
+      credencial.canalId === item.playbackCanalId &&
+
+      credencial.geracao === geracao &&
+
+      credencial.tokenAutenticacao === token &&
+
+      (
+        ivsPlayerRef.current != null ||
+
+        credencial.expiraEm >
+          Date.now() + 5000
+      )
+    ) {
+      if (
+        credencial.sessaoExpiraEm <= Date.now()
+      ) {
+        interromperReproducaoSemAutorizacao();
+        setAula(null);
+        setPageError(
+          "A sessão de reprodução expirou."
+        );
+        throw new Error(
+          "A sessão de reprodução expirou."
+        );
+      }
+
+      return renovarCredencialPlayback(
+        credencial,
+        signal,
+      );
+    }
+
+    const resposta = await fetch(
+      `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(
+        item.id
+      )}/playback`,
+      {
+        method: "POST",
+
+        cache: "no-store",
+
+        signal,
+
+        headers: {
+          Authorization:
+            `Bearer ${token}`,
+
+          "Content-Type":
+            "application/json",
+        },
+      }
+    );
+
+    const json =
+      await resposta.json().catch(
+        () => ({})
+      );
+
+    if (
+      !paginaLiveMontadaRef.current ||
+
+      geracao !==
+        geracaoAcessoLiveRef.current ||
+
+      token !== getToken()
+    ) {
+      throw new Error(
+        "A sessão de reprodução foi alterada."
+      );
+    }
+
+    if (!resposta.ok) {
+      if (
+        [401, 403, 404, 409, 410]
+          .includes(resposta.status)
+      ) {
+        interromperReproducaoSemAutorizacao();
+
+        setAula(null);
+
+        setPageError(
+          json?.message ||
+          "A reprodução não está mais autorizada."
+        );
+      }
+
+      throw new Error(
+        json?.message ||
+        "Não foi possível autorizar a reprodução."
+      );
+    }
+
+    const expiraEm =
+      Date.parse(
+        String(json?.expiraEm ?? "")
+      );
+
+    const sessaoId =
+      String(
+        json?.sessaoPlaybackId ?? ""
+      ).trim();
+
+    const sessaoExpiraEm =
+      Date.parse(
+        String(
+          json?.sessaoExpiraEm ?? ""
+        )
+      );
+
+    if (
+      json?.ok !== true ||
+
+      json?.aulaId !== item.id ||
+
+      json?.canalId !== item.playbackCanalId ||
+
+      !sessaoId ||
+
+      !Number.isFinite(sessaoExpiraEm) ||
+
+      sessaoExpiraEm <= Date.now() ||
+
+      typeof json?.playbackUrl !== "string" ||
+
+      !Number.isFinite(expiraEm) ||
+
+      expiraEm <= Date.now()
+    ) {
+      throw new Error(
+        "O servidor retornou uma credencial de reprodução inválida."
+      );
+    }
+
+    const url =
+      new URL(json.playbackUrl);
+
+    if (
+      url.protocol !== "https:" ||
+
+      !url.hostname.endsWith(
+        ".playback.live-video.net"
+      ) ||
+
+      !url.searchParams.get("token")
+    ) {
+      throw new Error(
+        "Endereço de reprodução inválido."
+      );
+    }
+
+    credencialPlaybackRef.current = {
+      aulaId: item.id,
+      sessaoId,
+      sessaoExpiraEm,
+      canalId:
+        item.playbackCanalId,
+      url: url.toString(),
+      expiraEm,
+      geracao,
+      tokenAutenticacao:
+        token,
+    };
+
+    return url.toString();
+  }
+
+  async function renovarCredencialPlayback(
+    credencial: CredencialPlaybackLive,
+    signal: AbortSignal,
+  ) {
+    const resposta =
+      await fetch(
+        `${API.BASE_URL}/api/learning/eventos/aulas/${encodeURIComponent(
+          credencial.aulaId
+        )}/playback/renovar`,
+        {
+          method: "POST",
+
+          cache: "no-store",
+
+          signal,
+
+          headers: {
+            Authorization:
+              `Bearer ${credencial.tokenAutenticacao}`,
+
+            "Content-Type":
+              "application/json",
+          },
+
+          body: JSON.stringify({
+            sessaoId:
+              credencial.sessaoId,
+          }),
+        },
+      );
+
+    const json =
+      await resposta.json().catch(
+        () => ({})
+      );
+
+    if (
+      !paginaLiveMontadaRef.current ||
+
+      credencialPlaybackRef.current !==
+        credencial ||
+
+      credencial.geracao !==
+        geracaoAcessoLiveRef.current ||
+
+      credencial.tokenAutenticacao !==
+        getToken()
+    ) {
+      throw new Error(
+        "A sessão de reprodução foi alterada."
+      );
+    }
+
+    const expiraEm =
+      Date.parse(
+        String(
+          json?.sessaoExpiraEm ?? ""
+        )
+      );
+
+    if (
+      !resposta.ok ||
+
+      json?.ok !== true ||
+
+      json?.sessaoPlaybackId !==
+        credencial.sessaoId ||
+
+      !Number.isFinite(expiraEm) ||
+
+      expiraEm <= Date.now()
+    ) {
+      const mensagem =
+        json?.message ||
+        "A autorização de reprodução não pôde ser renovada.";
+
+      interromperReproducaoSemAutorizacao();
+      setAula(null);
+      setPageError(mensagem);
+
+      throw new Error(mensagem);
+    }
+
+    credencial.sessaoExpiraEm =
+      expiraEm;
+
+    return credencial.url;
   }
 
   async function carregarAula(
     showLoading = true
   ) {
+    if (
+      !paginaLiveMontadaRef.current ||
+      consultaAcessoLiveRef.current
+    ) {
+      return;
+    }
+
+    consultaAcessoLiveRef.current =
+      true;
+
+    const geracaoConsulta =
+      geracaoAcessoLiveRef.current;
+
+    const tokenConsulta =
+      getToken();
+
+    const controlador =
+      new AbortController();
+
+    const timeoutConsulta =
+      window.setTimeout(
+        () => controlador.abort(),
+        5000
+      );
+
     try {
       if (showLoading) {
         setLoadingAula(
@@ -1011,8 +2728,7 @@ export default function LearningLivePage() {
         null
       );
 
-      const token =
-        getToken();
+      const token = tokenConsulta;
 
       const resposta =
         await fetch(
@@ -1020,6 +2736,10 @@ export default function LearningLivePage() {
             aulaId
           )}`,
           {
+            cache: "no-store",
+
+            signal:
+              controlador.signal,
             headers:
               token
                 ? {
@@ -1037,10 +2757,43 @@ export default function LearningLivePage() {
             () => ({})
           );
 
+      if (
+        !paginaLiveMontadaRef.current ||
+
+        geracaoConsulta !==
+          geracaoAcessoLiveRef.current ||
+
+        tokenConsulta !== getToken()
+      ) {
+        return;
+      }
+
       if (!resposta.ok) {
+        if (
+          [401, 403, 404, 410].includes(
+            resposta.status
+          )
+        ) {
+          geracaoAcessoLiveRef.current += 1;
+
+          acessoLiveValidoAteRef.current =
+            0;
+
+          interromperReproducaoSemAutorizacao();
+
+          setAula(null);
+
+          setPageError(
+            json?.message ||
+            "Você não possui mais acesso a esta transmissão."
+          );
+
+          return;
+        }
+
         throw new Error(
           json?.message ||
-            "Erro ao carregar aula ao vivo."
+          "Erro ao carregar aula ao vivo."
         );
       }
 
@@ -1059,6 +2812,12 @@ export default function LearningLivePage() {
         acesso?.motivo ===
           "REPLAY_EXPIRADO"
       ) {
+
+        acessoLiveValidoAteRef.current =
+          0;
+
+        interromperReproducaoSemAutorizacao();
+
         setAula(
           item
         );
@@ -1071,12 +2830,38 @@ export default function LearningLivePage() {
       }
 
       if (
-        acesso &&
-        !acesso.temAcesso &&
-        !acesso.isOwner &&
-        !acesso
-          .isConvidadoFootEra
+        acesso?.temAcesso !== true &&
+        (
+          item?.status === "CANCELADA" ||
+          acesso?.motivo === "LIVE_CANCELADA" ||
+          acesso?.motivo === "LIVE_ARQUIVADA" ||
+          acesso?.motivo === "EVENTO_INDISPONIVEL"
+        )
       ) {
+        acessoLiveValidoAteRef.current =
+          0;
+
+        interromperReproducaoSemAutorizacao();
+
+        setAula(null);
+
+        setPageError(
+          "Esta live não está mais disponível."
+        );
+
+        return;
+      }
+
+      if (
+        acesso?.temAcesso !== true
+      ) {
+        acessoLiveValidoAteRef.current =
+          0;
+
+        interromperReproducaoSemAutorizacao();
+
+        setAula(null);
+
         const texto =
           String(
             item?.titulo ||
@@ -1106,92 +2891,350 @@ export default function LearningLivePage() {
         return;
       }
 
+      if (
+        item.status === "AO_VIVO" &&
+        item.playbackPrivadoObrigatorio === true
+      ) {
+        item.urlStream = null;
+
+        const urlAutorizada =
+          await obterUrlPlaybackPrivado(
+            item,
+            geracaoConsulta,
+            tokenConsulta,
+            controlador.signal,
+          );
+
+        if (
+          !paginaLiveMontadaRef.current ||
+
+          geracaoConsulta !==
+            geracaoAcessoLiveRef.current ||
+
+          tokenConsulta !== getToken()
+        ) {
+          return;
+        }
+
+        item.urlStream =
+          urlAutorizada;
+
+      } else {
+        credencialPlaybackRef.current =
+          null;
+      }
+
+      let limiteAutorizacao =
+        Date.now() + 20_000;
+
+      if (
+        item.status === "AO_VIVO" &&
+
+        item.playbackPrivadoObrigatorio === true
+      ) {
+        const credencial =
+          credencialPlaybackRef.current;
+
+        if (!credencial) {
+          interromperReproducaoSemAutorizacao();
+
+          setAula(null);
+
+          return;
+        }
+
+        limiteAutorizacao =
+          Math.min(
+            limiteAutorizacao,
+            credencial.sessaoExpiraEm,
+          );
+      }
+
+      if (item.status === "FINALIZADA") {
+        const expiraEm =
+          Date.parse(
+            String(
+              item.replayExpiraEm ??
+              acesso?.replayExpiraEm ??
+              ""
+            )
+          );
+
+        if (
+          item.replayDisponivel &&
+          (
+            !Number.isFinite(expiraEm) ||
+            expiraEm <= Date.now()
+          )
+        ) {
+          interromperReproducaoSemAutorizacao();
+
+          setAula(null);
+
+          setPageError(
+            "O prazo de disponibilidade deste replay terminou ou não pôde ser confirmado."
+          );
+
+          return;
+        }
+
+        if (Number.isFinite(expiraEm)) {
+          limiteAutorizacao =
+            Math.min(
+              limiteAutorizacao,
+              expiraEm,
+            );
+        }
+      }
+
+      acessoLiveValidoAteRef.current =
+        limiteAutorizacao;
+
       setAula(
         item
       );
 
-      programarConclusaoAulaAoVivo(
-        item
-      );
     } catch (error: any) {
-      setPageError(
-        error?.message ||
-          "Erro ao carregar aula ao vivo."
-      );
-    } finally {
-      if (showLoading) {
-        setLoadingAula(
-          false
+      if (
+        paginaLiveMontadaRef.current &&
+
+        geracaoConsulta ===
+          geracaoAcessoLiveRef.current
+      ) {
+        if (
+          Date.now() >=
+            acessoLiveValidoAteRef.current
+        ) {
+          interromperReproducaoSemAutorizacao();
+
+          setAula(null);
+        }
+
+        setPageError(
+          error?.message ||
+          "Não foi possível confirmar o acesso à transmissão."
         );
+      }
+
+    } finally {
+      window.clearTimeout(
+        timeoutConsulta
+      );
+
+      consultaAcessoLiveRef.current =
+        false;
+
+      if (
+        showLoading &&
+        paginaLiveMontadaRef.current
+      ) {
+        setLoadingAula(false);
       }
     }
   }
 
-  async function carregarMensagens(showError = false) {
-    if (!aulaId) return;
+  async function carregarMensagens(
+    showError = false,
+  ) {
+    if (!aulaId) {
+      return;
+    }
+
+    const geracao =
+      geracaoAcessoLiveRef.current;
+
+    const token =
+      getToken();
+
+    if (
+      !token ||
+      !acessoLiveContinuaValido(
+        geracao,
+        token,
+      )
+    ) {
+      return;
+    }
+
+    const controlador =
+      new AbortController();
+
+    const timeout =
+      window.setTimeout(
+        () => controlador.abort(),
+        5000,
+      );
 
     try {
-      const token = getToken();
+      const res =
+        await fetch(
+          `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`,
+          {
+            cache: "no-store",
 
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+            signal:
+              controlador.signal,
 
-      const json = await res.json().catch(() => ({}));
+            headers: {
+              Authorization:
+                `Bearer ${token}`,
+            },
+          },
+        );
+
+      const json =
+        await res.json().catch(
+          () => ({})
+        );
+
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
 
       if (!res.ok) {
-        throw new Error(json?.message || "Erro ao carregar chat.");
+        if (
+          [401, 403, 404, 410]
+            .includes(res.status)
+        ) {
+          setMessages([]);
+
+          // O chat pode estar desativado.
+          // Confirmar o acesso pela rota da aula.
+
+          void carregarAula(false);
+
+          return;
+        }
+
+        throw new Error(
+          json?.message ||
+          "Erro ao carregar chat."
+        );
       }
 
-      const lista = Array.isArray(json?.items)
-        ? json.items
-        : Array.isArray(json?.mensagens)
-          ? json.mensagens
-          : Array.isArray(json)
-            ? json
-            : [];
+      const lista =
+        Array.isArray(json?.items)
+          ? json.items
+          : Array.isArray(json?.mensagens)
+            ? json.mensagens
+            : Array.isArray(json)
+              ? json
+              : [];
 
       setMessages(lista);
-    } catch (e: any) {
-      if (showError) {
-        toast.error(e?.message || "Falha ao carregar chat.");
+
+    } catch (error: any) {
+      if (
+        showError &&
+
+        acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        toast.error(
+          error?.message ||
+          "Falha ao carregar chat."
+        );
       }
+
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
   async function enviarMensagem() {
     const texto = chatInput.trim();
-    if (!texto || sendingMessage || !aulaId) return;
+
+    if (!texto || sendingMessage || !aulaId) {
+      return;
+    }
+
+    const token = getToken();
+
+    const geracao =
+      geracaoAcessoLiveRef.current;
+
+    if (
+      !token ||
+
+      !acessoLiveContinuaValido(
+        geracao,
+        token,
+      )
+    ) {
+      return;
+    }
 
     try {
       setSendingMessage(true);
 
-      const token = getToken();
+      const res = await fetch(
+        `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`,
+        {
+          method: "POST",
 
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/mensagens`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          headers: {
+            "Content-Type": "application/json",
+
+            Authorization:
+              `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            mensagem: texto,
+            tipo: "TEXTO",
+          }),
         },
-        body: JSON.stringify({
-          mensagem: texto,
-          tipo: "TEXTO",
-        }),
-      });
+      );
 
-      const json = await res.json().catch(() => ({}));
+      const json =
+        await res.json().catch(
+          () => ({})
+        );
+
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
 
       if (!res.ok) {
-        throw new Error(json?.message || "Erro ao enviar mensagem.");
+        throw new Error(
+          json?.message ||
+          "Erro ao enviar mensagem."
+        );
       }
 
       setChatInput("");
+
       await carregarMensagens(false);
+
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao enviar mensagem.");
+      if (
+        acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        toast.error(
+          e?.message ||
+          "Falha ao enviar mensagem."
+        );
+      }
+
     } finally {
-      setSendingMessage(false);
+      if (paginaLiveMontadaRef.current) {
+        setSendingMessage(false);
+      }
     }
   }
 
@@ -1227,6 +3270,18 @@ export default function LearningLivePage() {
 
     const token = getToken();
 
+    const geracao =
+      geracaoAcessoLiveRef.current;
+
+    if (
+      !acessoLiveContinuaValido(
+        geracao,
+        token,
+      )
+    ) {
+      return;
+    }
+
     if (!token) {
       toast.error(
         "Você precisa estar logado."
@@ -1254,6 +3309,15 @@ export default function LearningLivePage() {
         await resposta
           .json()
           .catch(() => ({}));
+
+      if (
+        !acessoLiveContinuaValido(
+          geracao,
+          token,
+        )
+      ) {
+        return;
+      }
 
       if (!resposta.ok) {
         throw new Error(
@@ -1375,6 +3439,53 @@ export default function LearningLivePage() {
     }
 
     if (
+      ehReplayPrivado &&
+      aula
+    ) {
+      const geracao =
+        geracaoAcessoLiveRef.current;
+
+      const token =
+        getToken();
+
+      const aulaParaConclusao =
+        aula;
+
+      return (
+        <ReplayPrivadoPlayer
+          key={`${aula.id}:${geracao}`}
+          aulaId={aula.id}
+          token={token}
+          poster={
+            aula.thumbUrl ||
+            capaUrl ||
+            undefined
+          }
+          acessoValido={() =>
+            acessoLiveContinuaValido(
+              geracao,
+              token,
+            )
+          }
+          onAcessoPerdido={() => {
+            interromperReproducaoSemAutorizacao();
+
+            setAula(null);
+
+            setPageError(
+              "Você não possui mais acesso a este replay."
+            );
+          }}
+          onConcluido={() =>
+            marcarAulaAoVivoComoConcluida(
+              aulaParaConclusao,
+            )
+          }
+        />
+      );
+    }
+
+    if (
       isFinished &&
       !streamAtual
     ) {
@@ -1442,9 +3553,10 @@ export default function LearningLivePage() {
     return (
       <>
         <video
+          key={replayPlayerKey}
           ref={videoRef}
           controls
-          autoPlay
+          autoPlay={!ehReplay || replayPlayerKey > 0}
           muted
           playsInline
           poster={aula?.thumbUrl || capaUrl || undefined}
@@ -1455,11 +3567,68 @@ export default function LearningLivePage() {
           }}
         />
 
-        {playerLoading ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white">
-            <div className="rounded-2xl bg-black/50 px-5 py-4 flex items-center gap-3">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              Carregando transmissão...
+        {ehReplay && replayTerminou && (
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex justify-center sm:inset-x-4 sm:top-4">
+            <div
+              role="status"
+              aria-live="polite"
+              className={`pointer-events-auto w-full max-w-md rounded-xl border p-3 shadow-xl backdrop-blur-sm sm:p-4 ${
+                replayConclusaoConfirmada
+                  ? "border-emerald-300/40 bg-emerald-950/95 text-white"
+                  : "border-amber-300/60 bg-slate-950/95 text-white"
+              }`}
+            >
+              <div className="flex items-start gap-2 sm:gap-3">
+                {replayConclusaoConfirmada ? (
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold leading-snug sm:text-base">
+                    {replayConclusaoConfirmada
+                      ? "Replay concluído!"
+                      : "O replay terminou, mas a conclusão está pendente"}
+                  </p>
+                  {replayPercentual !== null && (
+                    <p className="mt-1 text-xs font-semibold text-white/90">
+                      Cobertura validada: {replayPercentual.toFixed(1)}% de 90% necessários
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs leading-snug text-white/85 sm:text-sm">
+                    {replayMensagem ||
+                      "Assista aos trechos que faltam para completar 90%."}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void assistirReplayNovamente()}
+                  className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 sm:text-sm"
+                >
+                  <PlayCircle className="mr-2 h-4 w-4 shrink-0" />
+                  Assistir novamente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-9 rounded-lg border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10 sm:text-sm"
+                >
+                  Recarregar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {playerLoading && !replayTerminou ? (
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-center sm:top-4">
+            <div className="inline-flex max-w-[95%] items-center gap-2 rounded-lg bg-black/75 px-3 py-2 text-xs text-white shadow-md sm:text-sm">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              <span className="leading-tight">
+                {ehReplay ? "Preparando replay — use o Play para iniciar" : "Carregando transmissão..."}
+              </span>
             </div>
           </div>
         ) : null}
@@ -1611,7 +3780,29 @@ export default function LearningLivePage() {
                     <p className="text-slate-600 mt-3">{aula.descricao}</p>
                   ) : null}
 
-                  <div className="flex flex-wrap gap-2 mt-4">
+                  <div className="flex flex-wrap items-center gap-2 mt-4">
+                    {aula && (
+                      <ResponderConviteLive
+                        aulaId={aula.id}
+                        conviteStatus={
+                          aula.acesso?.conviteStatus
+                        }
+                        podeResponderConvite={
+                          aula.acesso?.podeResponderConvite
+                        }
+                      />
+                    )}
+
+                    {aula?.acesso?.podeDesinscrever && (
+                      <CancelarInscricaoLive
+                        key={aula.id}
+                        aulaId={aula.id}
+                        podeDesinscrever={
+                          aula.acesso.podeDesinscrever
+                        }
+                      />
+                    )}
+
                     {liveBadge ? (
                       <span className={`rounded-xl border px-3 py-2 text-sm font-bold ${liveBadge.className}`}>
                         {liveBadge.label}
@@ -1635,7 +3826,13 @@ export default function LearningLivePage() {
                 </div>
               </div>
 
-              <div className="relative overflow-hidden rounded-2xl sm:rounded-[24px] bg-black border border-slate-900 aspect-video">
+              <div
+                className={
+                  ehReplayPrivado
+                    ? "relative w-full min-w-0"
+                    : "relative overflow-hidden rounded-2xl sm:rounded-[24px] bg-black border border-slate-900 aspect-video"
+                }
+              >
                 {renderPlayerContent()}
 
                 <div className="absolute right-2 top-2 sm:right-4 sm:top-4 flex items-center gap-1.5 sm:gap-2 z-20">

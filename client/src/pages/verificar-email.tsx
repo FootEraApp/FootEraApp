@@ -4,6 +4,8 @@ import { Link, useLocation } from "wouter";
 import { API } from "../config.js";
 import {
   applyAuthSession,
+  consumirRetornoAuth,
+  limparFluxoAuthPendente,
 } from "../utils/authSession.js";
 
 function getTokenFromUrl() {
@@ -63,11 +65,23 @@ export default function PaginaVerificarEmail() {
                 }
               );
 
-            setDestinoAposVerificacao(
-              isAdmin
-                ? "/admin"
-                : "/perfil"
-            );
+            if (data?.somenteGestaoConta === true) {
+              limparFluxoAuthPendente();
+
+              setDestinoAposVerificacao(
+                "/configuracoes"
+              );
+            } else if (isAdmin) {
+              limparFluxoAuthPendente();
+
+              setDestinoAposVerificacao(
+                "/admin"
+              );
+            } else {
+              setDestinoAposVerificacao(
+                consumirRetornoAuth("/perfil")
+              );
+            }
 
             setMessage(
               data?.message ||
@@ -262,7 +276,7 @@ export default function PaginaVerificarEmail() {
                     )
                   : (
                       <>
-                        Abrindo seu perfil em{" "}
+                        Redirecionando em{" "}
                         <b>{countdown}s</b>…
                       </>
                     )}
@@ -308,7 +322,7 @@ export default function PaginaVerificarEmail() {
               {status === "success" &&
               destinoAposVerificacao !==
                 "/login"
-                ? "Ir para meu perfil"
+                ? "Continuar"
                 : "Ir para o login"}
             </Link>
 

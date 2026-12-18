@@ -21,7 +21,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { API } from "../config.js";
-import Storage from "../../../server/utils/storage.js";
+import Storage from "../utils/storage.js";
 import BottomNav from "@/components/layout/BottomNav.js";
 import Avatar from "../components/shared/Avatar.js";
 import { useAuthGate } from "../context/AuthGateContext.js";
@@ -125,7 +125,11 @@ type OutroItem = {
   usuario?: UsuarioBasic;
   perfilVerificado?: boolean;
   isPro?: boolean;
-  tipoOutro: "Learning" | "Marca" | "Federacao" | "Responsavel";
+  organizacaoId?: string | null;
+  tipoCreator?:
+    | "PESSOA_FISICA"
+    | "INSTITUCIONAL";
+  tipoOutro: "Learning" | "Marca" | "Federacao" | "Responsavel" | "Creator";
 };
 
 type DadosExplorar = {
@@ -139,6 +143,7 @@ type DadosExplorar = {
   marcas: OutroItem[];
   learning: OutroItem[];
   responsaveis: OutroItem[];
+  creators: OutroItem[];
 };
 
 type Filtros = {
@@ -181,7 +186,8 @@ type TipoFiltroOutro =
   | "Learning"
   | "Marca"
   | "Federacao"
-  | "Responsavel";
+  | "Responsavel"
+  | "Creator";
 
 type FiltrosOutros = {
   tipo?:
@@ -699,6 +705,7 @@ function Explorar() {
     learning: [],
     marcas: [],
     responsaveis: [],
+    creators: [],
   });
 
   const [showFilters, setShowFilters] = useState(false);
@@ -1851,6 +1858,7 @@ function Explorar() {
       ...(dados.marcas || []),
       ...(dados.federacoes || []),
       ...(dados.responsaveis || []),
+      ...(dados.creators || []),
     ];
 
     const f = filtrosOutros;
@@ -1905,6 +1913,7 @@ function Explorar() {
     );
   }, [
     dados.learning,
+    dados.creators,
     dados.marcas,
     dados.federacoes,
     dados.responsaveis,
@@ -2193,7 +2202,22 @@ function Explorar() {
               usuario: m.usuario ?? undefined,
             })),
           ),
-
+          creators: (data.creators || []).map((creator: any) => ({
+            ...creator,
+            tipoOutro: "Creator",
+            nome:
+              creator.nome ??
+              creator.usuario?.nome ??
+              "Creator",
+            logo:
+              creator.logo ??
+              creator.usuario?.foto ??
+              null,
+            usuarioId:
+              creator.usuarioId ?? null,
+            organizacaoId:
+              creator.organizacaoId ?? null,
+          })),
           learning: filtrarEu<OutroItem>(
             (data.learning || []).map((l: any) => ({
               ...l,
@@ -2261,7 +2285,14 @@ function Explorar() {
           ),
         });
       })
-      .catch(() => {
+      .catch((error) => {
+        console.error(
+          "[Explorar] Erro ao carregar perfis:",
+          error?.response?.status,
+          error?.response?.data ??
+            error?.message
+        );
+
         setDados({
           atletas: [],
           professores: [],
@@ -2273,6 +2304,7 @@ function Explorar() {
           marcas: [],
           learning: [],
           responsaveis: [],
+          creators: [],
         });
       })
       .finally(() => setCarregandoDados(false));
@@ -2606,6 +2638,7 @@ function Explorar() {
 
     if (aba === "outros") {
       const todos = [
+        ...(dados.creators || []),
         ...(dados.learning || []),
         ...(dados.marcas || []),
         ...(dados.federacoes || []),
@@ -2623,6 +2656,7 @@ function Explorar() {
     dados.escolas,
     dados.clubes,
     dados.learning,
+    dados.creators,
     dados.marcas,
     dados.federacoes,
     dados.responsaveis,
@@ -3512,6 +3546,10 @@ function Explorar() {
                         Todos os tipos
                       </option>
 
+                      <option value="Creator">
+                        Creator
+                      </option>
+
                       <option value="Learning">
                         Learning
                       </option>
@@ -4132,6 +4170,23 @@ function Explorar() {
                   const rawFoto = item.logo ?? item.foto ?? item.usuario?.foto;
                   const uid = item.usuario?.id ?? item.usuarioId ?? item.id;
 
+                  const hrefPerfil =
+                    item.tipoOutro === "Creator"
+                      ? item.tipoCreator === "INSTITUCIONAL" &&
+                        item.organizacaoId
+                        ? `/creator/profile?organizacaoId=${encodeURIComponent(
+                            item.organizacaoId
+                          )}`
+                        : item.usuarioId
+                          ? `/creator/profile?id=${encodeURIComponent(
+                              item.usuarioId
+                            )}`
+                          : ""
+                      : criarHrefPerfil(
+                          String(uid),
+                          item.tipoOutro
+                        );
+
                   const nome =
                     item.nome ??
                     item.usuario?.nome ??
@@ -4142,13 +4197,15 @@ function Explorar() {
                   const estado = item.estado ?? item.usuario?.estado ?? "";
 
                   const labelTipo =
-                    item.tipoOutro === "Federacao"
-                      ? "Federação"
-                      : item.tipoOutro === "Marca"
-                        ? "Marca"
-                        : item.tipoOutro === "Responsavel"
-                          ? "Responsável"
-                          : "Learning";
+                    item.tipoOutro === "Creator"
+                      ? "Creator"
+                      : item.tipoOutro === "Federacao"
+                        ? "Federação"
+                        : item.tipoOutro === "Marca"
+                          ? "Marca"
+                          : item.tipoOutro === "Responsavel"
+                            ? "Responsável"
+                            : "Learning";
 
                   const pillTone =
                     item.tipoOutro === "Learning"
@@ -4179,10 +4236,7 @@ function Explorar() {
                       className="bg-white rounded-xl shadow-sm p-3 hover:shadow transition flex flex-col items-center"
                     >
                       <Link
-                        href={criarHrefPerfil(
-                          uid,
-                          item.tipoOutro
-                        )}
+                        href={hrefPerfil || "#"}
                         className="flex w-full flex-col items-center"
                       >
                         <div className="relative">

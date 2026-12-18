@@ -1061,13 +1061,26 @@ export default function AgendaTreinos({
       toast.success("Treino(s) agendado(s) com sucesso!");
       setAba("agenda");
     } catch (e: any) {
-      const msg =
-        e?.response?.data?.message ||
-        (e?.response?.status === 409
-          ? "Já existe treino agendado em um dos dias selecionados."
-          : null) ||
-        "Erro ao agendar treinos.";
-      toast.error(msg);
+      const dados = e?.response?.data;
+      const codigo = String(dados?.code ?? "");
+
+      let mensagem = "";
+
+      if (codigo === "SESSAO_DUPLICADA") {
+        mensagem =
+          "Este treino já está agendado para esta turma " +
+          "na mesma data e horário. Escolha outro horário ou outro treino.";
+      } else {
+        mensagem =
+          dados?.message ||
+          dados?.error ||
+          e?.message ||
+          (e?.response?.status === 409
+            ? "Já existe um agendamento conflitante."
+            : "Erro ao agendar treinos.");
+      }
+
+      toast.error(mensagem);
     } finally {
       setSalvandoAgenda(false);
     }

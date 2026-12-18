@@ -1,30 +1,24 @@
-
 import { prisma } from "../prisma.js";
-
 import {
   consultarPagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
-
 import {
   obterPagamentoMercadoPago,
 } from "./billingMercadoPagoGateway.js";
-
 import {
   avaliarCompensacaoEvento,
 } from "./billingCompensacaoEventoService.js";
-
 import {
   prepararCompensacaoEvento,
 } from "./billingCompensacaoEventoRegistroService.js";
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
-/**
- * Confere o estado financeiro externo antes de
- * preparar uma compensacao interna.
- *
- * NAO realiza estorno.
- * NAO aprova pagamento.
- * NAO concede inscricao.
- */
 export async function prepararCompensacaoEventoVerificada(
   pagamentoId: string
 ) {
@@ -58,47 +52,51 @@ export async function prepararCompensacaoEventoVerificada(
 
   const pg = pendencia.pagamento;
 
+  await exigirAusenciaVendaCreatorCompensacaoTx(
+    prisma,
+    id
+  );
+
+  const recurso =
+    identificarRecursoCompensavel(
+      pendencia,
+      pg.plano,
+    );
+
   if (
-    pendencia.motivo !==
-      "BILLING_EVENT_CAPACITY_EXCEEDED" ||
+    !recurso ||
     pg.provider !== "MERCADOPAGO" ||
-    pg.plano !== `EVENTO:${pendencia.eventoId}` ||
     pg.status !== "PENDENTE" ||
+    pg.reembolsadoEm !== null ||
     pg.moeda !== "BRL" ||
+    pendencia.moeda !== "BRL" ||
     pg.providerRef !== pendencia.providerRef ||
     !/^\d+$/.test(pendencia.providerRef) ||
     !pg.valor.equals(pendencia.valor) ||
-    !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
-      pendencia.status
-    )
+    !pg.valor.isFinite() ||
+    pg.valor.lessThanOrEqualTo(0) ||
+    !pg.valor.mul(100).isInteger() ||
+    pendencia.resolvidoEm !== null ||
+    ![
+      "PENDENTE_ANALISE",
+      "EM_ANALISE",
+    ].includes(pendencia.status)
   ) {
     throw new Error(
       "BILLING_COMPENSACAO_DADOS_INVALIDOS"
     );
   }
 
-  const [inscricoes, beneficios] =
-    await Promise.all([
-      prisma.inscricaoEvento.count({
-        where: {
-          eventoId: pendencia.eventoId,
-          usuarioId: pg.usuarioId,
-          status: {
-            not: "CANCELADA",
-          },
-        },
-      }),
+  const acessos =
+    await consultarImpedimentosCompensacao(
+      prisma,
+      {
+        pagamentoId: id,
+        usuarioId: pg.usuarioId,
+        recurso,
+      },
+    );
 
-      prisma.pagamentoBeneficio.count({
-        where: {
-          pagamentoId: id,
-        },
-      }),
-    ]);
-
-  // Consultar o Mercado Pago ou o mock autorizado
-  // pelo gateway QA. A falha da consulta bloqueia
-  // qualquer preparacao.
   const mp = await obterPagamentoMercadoPago(
     pendencia.providerRef,
     consultarPagamentoMercadoPago
@@ -114,11 +112,11 @@ export async function prepararCompensacaoEventoVerificada(
       moeda: pg.moeda,
       status: pg.status,
     },
-    eventoId: pendencia.eventoId,
+    recurso,
     statusPendencia: pendencia.status,
     mp,
-    possuiInscricao: inscricoes > 0,
-    possuiBeneficio: beneficios > 0,
+    possuiInscricao: acessos.possuiAcesso,
+    possuiBeneficio: acessos.possuiBeneficio,
   });
 
   if (!avaliacao.candidataAnalise) {

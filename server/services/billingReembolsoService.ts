@@ -1,9 +1,3 @@
-
-// server/services/billingReembolsoService.ts
-// Reembolso TOTAL SIMULADO: metodologia avulsa individual
-// ou BUNDLE somente de metodologias avulsas.
-// NÃO usar para Mercado Pago real, reembolso parcial ou produção.
-
 import {
   CreatorVendaStatus,
   PagamentoStatus,
@@ -141,6 +135,22 @@ export async function reembolsarMetodologiaAvulsaQa(
 
   return prisma.$transaction(
     async (tx) => {
+      const banco =
+        await tx.$queryRaw<
+          Array<{ nome: string }>
+        >`
+          SELECT current_database() AS nome
+        `;
+
+      if (
+        banco[0]?.nome !==
+        "footera_billing_qa"
+      ) {
+        throw new Error(
+          "BILLING_REFUND_QA_BANCO_INVALIDO"
+        );
+      }
+
       await tx.$queryRaw`
         SELECT id FROM "Pagamento"
         WHERE id = ${pagamentoId}

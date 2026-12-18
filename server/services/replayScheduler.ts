@@ -5,6 +5,8 @@ const INTERVALO_MS = 15_000;
 
 let executando = false;
 let timer: NodeJS.Timeout | null = null;
+let cursorReplayId:
+  string | null = null;
 
 async function verificarReplaysPendentes() {
   if (executando) {
@@ -19,40 +21,80 @@ async function verificarReplaysPendentes() {
             7 * 24 * 60 * 60 * 1000
     );
 
-    const aulas = await prisma.aulaAoVivo.findMany({
-      where: {
-        status: "FINALIZADA",
-        replayDisponivel: false,
-        gravacaoAtiva: true,
-        ivsRecordingStatus: "PROCESSANDO",
-        ivsChannelArn: {
-          not: null,
-        },
-        ivsRecordingConfigurationArn: {
-          not: null,
-        },
-        OR: [
-          {
-            finalizouEm: {
-              gte: limite,
-            },
+    const aulas =
+      await prisma.aulaAoVivo.findMany({
+        where: {
+          status: "FINALIZADA",
+          gravacaoAtiva: true,
+          ivsChannelArn: {
+            not: null,
           },
-          {
-            finalizouEm: null,
-            dataFim: {
-              gte: limite,
-            },
+          ivsRecordingConfigurationArn: {
+            not: null,
           },
-        ],
-      },
-      orderBy: {
-        finalizouEm: "asc",
-      },
-      take: 20,
-      select: {
-        id: true,
-      },
-    });
+          ...(cursorReplayId
+            ? {
+                id: {
+                  gt: cursorReplayId,
+                },
+              }
+            : {}),
+          AND: [
+            {
+              OR: [
+                {
+                  finalizouEm: {
+                    gte: limite,
+                  },
+                },
+                {
+                  finalizouEm: null,
+                  dataFim: {
+                    gte: limite,
+                  },
+                },
+              ],
+            },
+            {
+              OR: [
+                {
+                  replayDisponivel:
+                    false,
+                  ivsRecordingStatus:
+                    "PROCESSANDO",
+                },
+                ...(
+                  (
+                    process.env.ENABLE_REPLAY_PRIVADO === "true" ||
+                    process.env.ENABLE_REPLAY_PREPARACAO_PARTES === "true"
+                  )
+                    ? [
+                        {
+                          replayDisponivel: true,
+                          partesReplay: {
+                            none: {},
+                          },
+                        },
+                      ]
+                    : []
+                ),
+              ],
+            },
+          ],
+        },
+        orderBy: {
+          id: "asc",
+        },
+        take: 20,
+        select: {
+          id: true,
+        },
+      });
+
+    cursorReplayId =
+      aulas.length === 20
+        ? aulas[aulas.length - 1].id
+        : null;
 
     for (const aula of aulas) {
       try {
@@ -86,7 +128,13 @@ async function verificarReplaysPendentes() {
 }
 
 export function startReplayScheduler() {
-  if (timer) {
+  if (
+    timer ||
+    process.env.NODE_ENV === "test" ||
+    process.env.FOOTERA_QA_EVENTOS === "true" ||
+    process.env.ENABLE_REPLAY_SCHEDULER !== "true" ||
+    process.env.IVS_OPERACOES_REAIS_HABILITADAS !== "true"
+  ) {
     return;
   }
 

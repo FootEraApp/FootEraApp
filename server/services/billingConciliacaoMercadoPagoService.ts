@@ -60,7 +60,14 @@ export function classificarConciliacaoMercadoPago(
   ).trim().toLowerCase();
 
   const providerRef =
-    mp.id == null ? null : String(mp.id);
+    typeof mp.id === "string" &&
+    /^\d+$/.test(mp.id)
+      ? mp.id
+      : typeof mp.id === "number" &&
+          Number.isSafeInteger(mp.id) &&
+          mp.id > 0
+        ? String(mp.id)
+        : null;
 
   const resultado = (
     acao: AcaoConciliacao,
@@ -84,13 +91,10 @@ export function classificarConciliacaoMercadoPago(
     );
   }
 
-  const metadataId =
-    mp.metadata?.pagamentoId ??
-    mp.metadata?.pagamento_id;
-
   const identidades = [
     mp.external_reference,
-    metadataId,
+    mp.metadata?.pagamentoId,
+    mp.metadata?.pagamento_id,
   ].filter(
     (v) => v != null && String(v).trim() !== ""
   );
@@ -534,10 +538,29 @@ export async function consultarEstornosPagamentoMercadoPago(
     >;
 
     if (
-      registro.id == null ||
-      !["string", "number"].includes(
-        typeof registro.id
+      !(
+        (
+          typeof registro.id === "string" &&
+          /^\d+$/.test(registro.id)
+        ) ||
+        (
+          typeof registro.id === "number" &&
+          Number.isSafeInteger(registro.id) &&
+          registro.id > 0
+        )
       ) ||
+      !(
+        (
+          typeof registro.payment_id === "string" &&
+          /^\d+$/.test(registro.payment_id)
+        ) ||
+        (
+          typeof registro.payment_id === "number" &&
+          Number.isSafeInteger(registro.payment_id) &&
+          registro.payment_id > 0
+        )
+      ) ||
+      String(registro.payment_id) !== paymentId ||
       typeof registro.status !== "string" ||
       typeof registro.amount !== "number" ||
       !Number.isFinite(registro.amount) ||

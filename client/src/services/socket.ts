@@ -1,7 +1,6 @@
 import {
   io,
 } from "socket.io-client";
-
 import {
   API,
 } from "../config.js";
@@ -80,8 +79,18 @@ socket.on(
 
 socket.on(
   "disconnect",
-  () => {
+  (reason) => {
     clearPresenceTimer();
+
+    if (
+      reason === "io server disconnect"
+    ) {
+      window.dispatchEvent(
+        new CustomEvent(
+          "footera:socket-auth-invalidated"
+        )
+      );
+    }
   }
 );
 
@@ -91,66 +100,102 @@ export function syncSocketAuth(
   const nextToken =
     String(
       token ??
-        readStoredToken() ??
-        ""
+      readStoredToken() ??
+      ""
     ).trim();
 
   if (!nextToken) {
+    clearPresenceTimer();
+
     socket.auth = {};
 
-    if (socket.connected) {
-      socket.disconnect();
-    }
+    // Cancela tambem tentativas
+    // de reconexao em andamento.
+
+    socket.disconnect();
 
     return;
   }
+
+  const authAtual =
+    socket.auth as {
+      token?: string;
+    };
+
+  if (
+    socket.active &&
+    authAtual.token === nextToken
+  ) {
+    return;
+  }
+
+  clearPresenceTimer();
+
+  socket.disconnect();
 
   socket.auth = {
     token: nextToken,
   };
 
-  /*
-   * Força novo handshake
-   * com o token atualizado.
-   */
-  if (socket.connected) {
-    socket.disconnect();
-  }
-
   socket.connect();
 }
 
 export function syncSocketContext() {
-  /*
-   * Se estiver desconectado,
-   * não precisamos forçar conexão.
-   *
-   * Na próxima conexão o backend
-   * já resolverá o ActiveContext
-   * atual automaticamente.
-   */
-  if (!socket.connected) {
+  const token =
+    readStoredToken();
+
+  if (!token) {
+    syncSocketAuth("");
     return;
   }
 
-  socket.emit(
-    "context:sync",
-    (
-      resp?: {
-        ok?: boolean;
-        error?: string;
-      }
-    ) => {
-      if (
-        resp?.ok === false
-      ) {
-        console.warn(
-          "[SOCKET] falha ao sincronizar contexto:",
-          resp.error
-        );
-      }
-    }
-  );
+  clearPresenceTimer();
+
+  socket.disconnect();
+
+  socket.auth = {
+    token,
+  };
+
+  socket.connect();
 }
+
+window.addEventListener(
+  "footera:auth-changed",
+  (event) => {
+    const detalhe =
+      (
+        event as CustomEvent<{
+          contextChanged?: boolean;
+        }>
+      ).detail;
+
+    if (
+      detalhe?.contextChanged === true
+    ) {
+      syncSocketContext();
+      return;
+    }
+
+    syncSocketAuth(
+      readStoredToken()
+    );
+  }
+);
+
+window.addEventListener(
+  "storage",
+  (event) => {
+    if (
+      event.key === null ||
+      event.key === "token" ||
+      event.key === "usuarioId"
+    ) {
+      syncSocketAuth(
+        readStoredToken()
+      );
+    }
+  }
+);
 
 export default socket;

@@ -593,43 +593,138 @@ export const getUsuarioAssinatura =
     }
   };
 
-export const buscarUsuarios = async (req: Request, res: Response) => {
+export const buscarUsuarios = async (
+  req: Request,
+  res: Response
+) => {
   try {
-    const q = String(req.query.q || "").trim();
+    const q = String(
+      req.query.q || ""
+    ).trim();
+
+    const finalidade = String(
+      req.query.finalidade || ""
+    ).trim().toLowerCase();
+
+    const buscaConvidados =
+      finalidade === "convidados";
 
     if (q.length < 2) {
-      return res.json({ items: [] });
+      return res.json({
+        items: [],
+      });
     }
 
-    const usuarios = await prisma.usuario.findMany({
-      where: {
-        OR: [
-          { nome: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } },
-          { nomeDeUsuario: { contains: q, mode: "insensitive" } },
-        ],
-      },
-      select: {
-        id: true,
-        nome: true,
-        nomeDeUsuario: true,
-        email: true,
-        tipo: true,
-        foto: true,
-      },
-      take: 10,
-      orderBy: {
-        nome: "asc",
-      },
-    });
+    if (q.length > 200) {
+      return res.status(400).json({
+        message: "Pesquisa muito longa.",
+      });
+    }
+
+    if (buscaConvidados) {
+      const usuarios =
+        await prisma.usuario.findMany({
+          where: {
+            deletedAt: null,
+            blockedAt: null,
+            status: "ATIVO",
+            verified: true,
+
+            OR: [
+              {
+                nome: {
+                  contains: q,
+                  mode: "insensitive",
+                },
+              },
+              {
+                nomeDeUsuario: {
+                  contains: q,
+                  mode: "insensitive",
+                },
+              },
+            ],
+          },
+
+          select: {
+            id: true,
+            nome: true,
+            nomeDeUsuario: true,
+            tipo: true,
+            foto: true,
+          },
+
+          take: 10,
+
+          orderBy: {
+            nome: "asc",
+          },
+        });
+
+      return res.json({
+        items: usuarios,
+      });
+    }
+
+    // Mantém a compatibilidade com os
+    // consumidores atuais da pesquisa.
+    const usuarios =
+      await prisma.usuario.findMany({
+        where: {
+          deletedAt: null,
+          blockedAt: null,
+          status: "ATIVO",
+
+          OR: [
+            {
+              nome: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+            {
+              email: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+            {
+              nomeDeUsuario: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+          ],
+        },
+
+        select: {
+          id: true,
+          nome: true,
+          nomeDeUsuario: true,
+          email: true,
+          tipo: true,
+          foto: true,
+        },
+
+        take: 10,
+
+        orderBy: {
+          nome: "asc",
+        },
+      });
 
     return res.json({
       items: usuarios,
     });
   } catch (error) {
-    console.error("Erro ao buscar usuários:", error);
+    console.error(
+      "Erro ao buscar usuários:",
+      error
+    );
+
     return res.status(500).json({
-      message: "Erro interno ao buscar usuários.",
+      message:
+        "Erro interno ao buscar usuários.",
     });
   }
 };

@@ -8,7 +8,7 @@ import {
   DroppableProps,
 } from "@hello-pangea/dnd";
 import axios from "axios";
-import Storage from "../../../server/utils/storage.js";
+import Storage from "../utils/storage.js";
 import { API } from "../config.js";
 import { ArrowLeft, Plus, X, ListFilter, Trash2 } from "lucide-react";
 import Avatar from "../components/shared/Avatar.js";
@@ -415,34 +415,74 @@ function normalizeAtletas(raw: any): Atleta[] {
   const list = Array.isArray(raw)
     ? raw
     : Array.isArray(raw?.items)
-    ? raw.items
-    : Array.isArray(raw?.atletas)
-    ? raw.atletas
-    : Array.isArray(raw?.alunos)
-    ? raw.alunos
-    : [];
+      ? raw.items
+      : Array.isArray(raw?.atletas)
+        ? raw.atletas
+        : Array.isArray(raw?.alunos)
+          ? raw.alunos
+          : [];
 
-  return list.map((a: any) => {
-    const pos =
-      a?.posicao ??
-      a?.atleta?.posicao ??
-      a?.Atleta?.posicao ??
-      a?.usuario?.posicao ??          
-      a?.usuario?.atleta?.posicao ??
-      a?.usuario?.Atleta?.posicao ??
-      a?.aluno?.posicao ??
-      a?.aluno?.atleta?.posicao ??
-      null;
+  return list
+    .map((a: any): Atleta | null => {
+      const atletaId = String(
+        a?.atletaId ??
+        a?.atleta?.id ??
+        a?.Atleta?.id ??
+        a?.usuario?.atleta?.id ??
+        a?.usuario?.Atleta?.id ??
+        a?.aluno?.atleta?.id ??
+        ""
+      ).trim();
 
-    return {
-      id: String(a.id ?? a.usuarioId ?? a.atletaId ?? safeUUID()),
-      atletaId: String(a.atletaId ?? a.usuarioId ?? a.id ?? ""),
-      nome: a.nome ?? a.usuario?.nome ?? a.atleta?.nome ?? "",
-      foto: a.foto ?? a.usuario?.foto ?? a.atleta?.foto ?? null,
-      idade: a.idade ?? a.usuario?.idade ?? a.atleta?.idade ?? null,
-      posicao: pos,
-    };
-  });
+      if (!atletaId) {
+        return null;
+      }
+
+      const pos =
+        a?.posicao ??
+        a?.atleta?.posicao ??
+        a?.Atleta?.posicao ??
+        a?.usuario?.posicao ??
+        a?.usuario?.atleta?.posicao ??
+        a?.usuario?.Atleta?.posicao ??
+        a?.aluno?.posicao ??
+        a?.aluno?.atleta?.posicao ??
+        null;
+
+      return {
+        id: String(
+          a.id ??
+          a.usuarioId ??
+          atletaId
+        ),
+
+        atletaId,
+
+        nome:
+          a.nome ??
+          a.usuario?.nome ??
+          a.atleta?.nome ??
+          "",
+
+        foto:
+          a.foto ??
+          a.usuario?.foto ??
+          a.atleta?.foto ??
+          null,
+
+        idade:
+          a.idade ??
+          a.usuario?.idade ??
+          a.atleta?.idade ??
+          null,
+
+        posicao: pos,
+      };
+    })
+    .filter(
+      (a: Atleta | null): a is Atleta =>
+        a !== null
+    );
 }
 
 const emptyPosicoes = (): Record<PosicaoCampo, Atleta | null> =>
@@ -764,17 +804,29 @@ export default function PaginaElenco({
 
         if (v && typeof v === "object") {
           const item = v as EscalaItem;
+
           a =
-            baseAtletas.find(x => x.atletaId === String(item.atletaId)) ||
-            baseAtletas.find(x => x.id === String(item.usuarioId)) ||
-            {
-              id: String(item.usuarioId ?? item.atletaId ?? safeUUID()),
-              atletaId: String(item.atletaId ?? item.usuarioId ?? ""),
-              nome: item.nome ?? "",
-              foto: item.foto ?? null,
-              idade: item.idade ?? null,
-              posicao: item.posicao ?? null,
-            };
+            (
+              item.atletaId
+                ? baseAtletas.find(
+                    x =>
+                      x.atletaId ===
+                      String(item.atletaId)
+                  )
+                : undefined
+            ) ||
+
+            (
+              item.usuarioId
+                ? baseAtletas.find(
+                    x =>
+                      x.id ===
+                      String(item.usuarioId)
+                  )
+                : undefined
+            ) ||
+
+            null;
         } else if (typeof v === "string") {
           a = baseAtletas.find(x => x.atletaId === v) || null;
         } else if (v != null) {
@@ -1711,6 +1763,17 @@ export default function PaginaElenco({
     const totalSelecionadosSalvar =
       totalTitularesSalvar +
       totalReservasSalvar;
+
+    if (
+      modo === "convocacao" &&
+      totalTitularesSalvar !== MAX_TITULARES
+    ) {
+      toast.error(
+        "A convocação precisa ter exatamente 11 atletas titulares."
+      );
+
+      return;
+    }
 
     if (
       totalTitularesSalvar >

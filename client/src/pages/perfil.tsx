@@ -323,41 +323,60 @@ export default function ProfilePage() {
   }
 
   useEffect(() => {
-    if (!usuarioId || !token) return;
+    let cancelled = false;
 
-    const tipoNorm =
-      String(
-        tipoRender || ""
-      ).toLowerCase();
+    // Impede que o resultado do perfil anterior
+    // permaneça durante uma troca de contexto.
+    setHasCreator(false);
 
-    if (
-      tipoNorm ===
-        "atleta" ||
-      tipoNorm ===
-        "learning" ||
-      tipoNorm ===
-        "responsavel"
-    ) {
-      setHasCreator(false);
+    if (!usuarioId || !token) {
       return;
     }
 
-    let cancelled = false;
+    const tipoNorm = String(
+      tipoRender ?? ""
+    ).toLowerCase();
 
-    fetch(`${API.BASE_URL}/api/creator/profile/${usuarioId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => {
-        if (!cancelled) setHasCreator(r.ok);
+    const perfilPessoalElegivel = [
+      "professor",
+      "olheiro",
+      "creator",
+    ].includes(tipoNorm);
+
+    if (!perfilPessoalElegivel) {
+      return;
+    }
+
+    fetch(
+      `${API.BASE_URL}/api/creator/profile/${encodeURIComponent(
+        usuarioId
+      )}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    )
+      .then(resposta => {
+        if (!cancelled) {
+          setHasCreator(resposta.ok);
+        }
       })
       .catch(() => {
-        if (!cancelled) setHasCreator(false);
+        if (!cancelled) {
+          setHasCreator(false);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [usuarioId, token, tipoRender]);
+  }, [
+    usuarioId,
+    token,
+    tipoRender,
+    activeContext?.key,
+  ]);
 
   useEffect(() => {
     if (!token) {

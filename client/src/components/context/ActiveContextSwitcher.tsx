@@ -237,7 +237,15 @@ export default function ActiveContextSwitcher({
         <div
           role="group"
           aria-label="Usando FootEra como"
-          className="pointer-events-none absolute bottom-full -right-[6px] mb-3 flex max-h-[65dvh] w-[min(240px,calc(100vw-48px))] flex-col items-end gap-2 overflow-y-auto overflow-x-hidden bg-transparent py-1"
+          className="
+            pointer-events-none
+            absolute bottom-full -right-[6px] mb-3
+            flex max-h-[65dvh]
+            w-[min(320px,calc(100vw-80px))]
+            flex-col items-end gap-2
+            overflow-y-auto overflow-x-hidden
+            bg-transparent py-1
+          "
         >
           {contexts.map((item, index) => {
             const { roleName, Icon } = getContextDisplay(item);
@@ -272,13 +280,13 @@ export default function ActiveContextSwitcher({
                 onFocus={() => setHoveredKey(item.key)}
                 onBlur={() => setHoveredKey(null)}
                 onClick={() => void chooseContext(item.key)}
-                className={`footera-role-enter pointer-events-auto relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors ${
-                  highlighted
-                    ? "bg-green-600"
-                    : selected
-                      ? "bg-green-800"
-                      : "bg-green-900 hover:bg-green-700"
-                }`}
+                className="
+                  footera-role-enter
+                  pointer-events-auto
+                  relative flex w-full min-h-11
+                  shrink-0 items-center justify-end
+                  gap-2 text-white
+                "
                 style={
                   {
                     "--stack-offset": `${
@@ -288,18 +296,70 @@ export default function ActiveContextSwitcher({
                   } as CSSProperties
                 }
               >
-                {highlighted && (
-                  <span
-                    className="pointer-events-none absolute right-full top-1/2 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-green-900 px-3 py-2 text-xs font-semibold text-white shadow-sm"
-                  >
-                    {roleName}
-                  </span>
-                )}
+                <span
+                  aria-hidden="true"
+                  className={`
+                    pointer-events-none
+                    min-w-0 w-fit
+                    max-w-[calc(100%-52px)]
+                    shrink
+                    whitespace-normal
+                    [overflow-wrap:anywhere]
+                    rounded-lg bg-green-900
+                    px-3 py-2
+                    text-right text-xs
+                    font-semibold leading-tight
+                    text-white shadow-sm
+                    ${
+                      highlighted
+                        ? "visible opacity-100"
+                        : "invisible opacity-0"
+                    }
+                  `}
+                >
+                  {item.kind === "ORGANIZATION" &&
+                  roleName.includes(" — ") ? (
+                    <>
+                      <span className="block">
+                        {roleName.slice(
+                          0,
+                          roleName.lastIndexOf(" — ")
+                        )}
+                      </span>
 
-                <Icon
-                  className="h-6 w-6"
-                  strokeWidth={highlighted || selected ? 2.5 : 2}
-                />
+                      <span className="mt-0.5 block text-[11px] font-normal text-green-100">
+                        {roleName.slice(
+                          roleName.lastIndexOf(" — ") + 3
+                        )}
+                      </span>
+                    </>
+                  ) : (
+                    roleName
+                  )}
+                </span>
+
+                <span
+                  className={`
+                    flex h-11 w-11 shrink-0
+                    items-center justify-center
+                    rounded-full text-white
+                    transition-colors
+                    ${
+                      highlighted
+                        ? "bg-green-600"
+                        : selected
+                          ? "bg-green-800"
+                          : "bg-green-900 hover:bg-green-700"
+                    }
+                  `}
+                >
+                  <Icon
+                    className="h-6 w-6"
+                    strokeWidth={
+                      highlighted || selected ? 2.5 : 2
+                    }
+                  />
+                </span>
               </button>
             );
           })}

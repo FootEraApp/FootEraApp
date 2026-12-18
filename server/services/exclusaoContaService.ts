@@ -1,4 +1,3 @@
-
 import {
   FuncaoMembroOrganizacao,
   Prisma,
@@ -15,6 +14,9 @@ import {
   normalizarPapel,
   papelCanonico,
 } from "./roles.js";
+import {
+  solicitarRevogacaoSessoesTx,
+} from "./liveTransmissaoSessaoService.js";
 
 export class ExclusaoPapelError extends Error {
   constructor(
@@ -570,6 +572,17 @@ export async function desativarPapelPessoal(
           "A conta foi alterada durante a operação. Atualize a página.",
         );
       }
+
+      await solicitarRevogacaoSessoesTx(
+        tx,
+        {
+          usuarioId,
+
+          motivo:
+            "PAPEL_PESSOAL_DESATIVADO",
+        },
+      );
+
     },
     {
       isolationLevel:
@@ -897,6 +910,16 @@ export async function desativarPapeisPeloAdmin(
           "A conta foi modificada durante a operação.",
         );
       }
+
+      await solicitarRevogacaoSessoesTx(
+        tx,
+        {
+          usuarioId,
+
+          motivo:
+            "PAPEIS_DESATIVADOS_ADMIN",
+        },
+      );
     },
     {
       isolationLevel:

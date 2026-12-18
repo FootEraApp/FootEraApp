@@ -113,17 +113,23 @@ export function CardDesafioGrupo({ msg }: { msg: MsgGrupo }) {
       (msg.conteudoJson.desafioOficialId || msg.conteudoJson.desafio_id));
 
   const handleEnviarAgora = () => {
-    if (msg.grupoId && desafioId) {
-      navigate(`/submissao/grupo/${msg.grupoId}/${desafioId}?deg=${msg.desafioEmGrupoId}`);
+    if (
+      !msg.grupoId ||
+      !desafioId ||
+      !msg.desafioEmGrupoId
+    ) {
+      toast.error(
+        "Não foi possível identificar a atribuição deste desafio."
+      );
       return;
     }
 
-    if (linkSubmissao) {
-      navigate(linkSubmissao);
-      return;
-    }
+    const url =
+      `/submissao/grupo/${encodeURIComponent(msg.grupoId)}` +
+      `/${encodeURIComponent(String(desafioId))}` +
+      `?deg=${encodeURIComponent(msg.desafioEmGrupoId)}`;
 
-    toast.error("Não foi possível abrir a página de submissão: faltam IDs.");
+    navigate(url);
   };
 
   return (

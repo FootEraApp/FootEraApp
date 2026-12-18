@@ -33,17 +33,29 @@ import {
   reembolsarMetodologiaAvulsaQa,
 } from "../services/billingReembolsoService.js";
 import {
+  buscarPagamentoPorReferenciaExternaMercadoPago,
   classificarConciliacaoMercadoPago,
   consultarPagamentoMercadoPago,
+  consultarEstornosPagamentoMercadoPago,
   diagnosticarBuscaCheckoutSemReferencia,
   validarPixRecuperavelMercadoPago,
 } from "../services/billingConciliacaoMercadoPagoService.js";
 import {
+  avaliarEvidenciaCancelamentoReal,
+} from "../services/billingCancelamentoRecursoEvidenciaService.js";
+import {
+  reconhecerCancelamentoInscricaoConcluido,
+} from "../services/billingCancelamentoInscricaoExecucaoService.js";
+import {
   obterPagamentoMercadoPago,
 } from "../services/billingMercadoPagoGateway.js";
 import {
-  registrarPendenciaEventoExcedente,
+  registrarPendenciaRecurso,
+  registrarPendenciaRecursoTx,
 } from "../services/billingPendenciaEventoService.js";
+import {
+  identificarRecursoPendencia,
+} from "../services/billingRecursoPendenciaService.js";
 import {
   consultarCheckoutDoUsuario,
   fingerprintCheckout,
@@ -63,6 +75,20 @@ import {
   ehCupomAniversario,
   CupomAniversarioError,
 } from "../services/billingCupomAniversarioService.js";
+import {
+  listarUsuariosComVagaLive,
+} from "../services/liveInscricoesService.js";
+import {
+  buscarDuracaoOficialReplay,
+} from "../services/liveReplayPartesService.js";
+import {
+  buscarCancelamentoIndividualAtivoTx,
+} from "../services/billingCancelamentoInscricaoProtecaoService.js";
+import {
+  prepararComissaoRecursoTx,
+  registrarComissaoRecursoTx,
+  resolverCreatorRecursoTx,
+} from "../services/billingCreatorVendaRecursoService.js";
 
 function isLegacyPlano(planoId: string | null | undefined) {
   return String(planoId || "").toUpperCase() === "ATLETA_METODO_1";
@@ -2476,7 +2502,9 @@ function calcularValidadeReplayCompra(
 }
 
 export async function assertAulaAoVivoDisponivelParaCompra(
-  planoId: string
+  planoId: string,
+  usuarioId?: string,
+  db: Prisma.TransactionClient = prisma,
 ) {
   const planoNorm =
     normalizePlanoId(
@@ -2500,7 +2528,7 @@ export async function assertAulaAoVivoDisponivelParaCompra(
     new Date();
 
   const aula =
-    await prisma.aulaAoVivo
+    await db.aulaAoVivo
       .findUnique({
         where: {
           id:
@@ -2510,7 +2538,11 @@ export async function assertAulaAoVivoDisponivelParaCompra(
         select: {
           id:
             true,
-
+          arquivadoEm: true,
+          vagas: true,
+          inscricaoInicio: true,
+          inscricaoFim: true,
+          linkInscricao: true,
           titulo:
             true,
 
@@ -2551,6 +2583,17 @@ export async function assertAulaAoVivoDisponivelParaCompra(
 
     erro.code =
       "AULA_AO_VIVO_NOT_FOUND";
+
+    throw erro;
+  }
+
+  if (aula.arquivadoEm) {
+    const erro: any = new Error(
+      "Esta live foi arquivada e não pode ser comprada."
+    );
+
+    erro.statusCode = 409;
+    erro.code = "AULA_AO_VIVO_ARQUIVADA";
 
     throw erro;
   }
@@ -2601,52 +2644,283 @@ export async function assertAulaAoVivoDisponivelParaCompra(
     throw erro;
   }
 
+  const eventoVinculado =
+    await db.evento.findUnique({
+      where: {
+        aulaAoVivoId: aula.id,
+      },
+      select: {
+        id: true,
+        status: true,
+        arquivadoEm: true,
+        vagas: true,
+        inscricaoInicio: true,
+        inscricaoFim: true,
+        linkInscricao: true,
+      },
+    });
+
   if (
-    aula.status ===
-    "FINALIZADA"
+    eventoVinculado &&
+    (
+      eventoVinculado.arquivadoEm ||
+      eventoVinculado.status === "CANCELADO"
+    )
   ) {
+    throw Object.assign(
+      new Error(
+        "O evento vinculado a esta live está indisponível."
+      ),
+      {
+        statusCode: 409,
+        code: "EVENT_UNAVAILABLE",
+      }
+    );
+  }
+
+  const linkInscricao = eventoVinculado
+    ? eventoVinculado.linkInscricao
+    : aula.linkInscricao;
+
+  if (linkInscricao) {
+    throw Object.assign(
+      new Error(
+        "Esta live utiliza inscrição externa."
+      ),
+      {
+        statusCode: 409,
+        code: "EXTERNAL_REGISTRATION",
+      }
+    );
+  }
+
+  if (usuarioId) {
+    const acessoExistente =
+      await db.aulaAoVivoAcesso.findUnique({
+        where: {
+          aulaAoVivoId_usuarioId: {
+            aulaAoVivoId: aula.id,
+            usuarioId,
+          },
+        },
+        select: {
+          status: true,
+          expiraEm: true,
+        },
+      });
+
     if (
-      aula.replayDisponivel !==
-        true ||
-      !aula.videoGravadoUrl
+      acessoExistente?.status === "ATIVO" &&
+      (
+        !acessoExistente.expiraEm ||
+        acessoExistente.expiraEm > agora
+      )
     ) {
-      const erro: any =
+      throw Object.assign(
         new Error(
-          "O replay desta aula ainda não está disponível."
-        );
-
-      erro.statusCode =
-        409;
-
-      erro.code =
-        "REPLAY_NAO_DISPONIVEL";
-
-      throw erro;
+          "Você já possui acesso a esta live."
+        ),
+        {
+          statusCode: 409,
+          code: "ALREADY_REGISTERED",
+        }
+      );
     }
 
-    const validade =
-      calcularValidadeReplayCompra(
-        aula
-      );
+    if (eventoVinculado) {
+      const inscricaoExistente =
+        await db.inscricaoEvento.findUnique({
+          where: {
+            eventoId_usuarioId: {
+              eventoId: eventoVinculado.id,
+              usuarioId,
+            },
+          },
+          select: {
+            status: true,
+          },
+        });
 
-    if (
-      validade.replayExpirado
-    ) {
-      const erro: any =
+      if (
+        inscricaoExistente &&
+        [
+          "CONFIRMADA",
+          "PRESENCA_OK",
+        ].includes(inscricaoExistente.status)
+      ) {
+        throw Object.assign(
+          new Error(
+            "Você já possui uma inscrição confirmada neste evento."
+          ),
+          {
+            statusCode: 409,
+            code: "ALREADY_REGISTERED",
+          }
+        );
+      }
+    }
+  }
+
+  if (aula.status === "FINALIZADA") {
+    const validade =
+      calcularValidadeReplayCompra(aula);
+
+    if (validade.replayExpirado) {
+      throw Object.assign(
         new Error(
           "O prazo de sete dias para comprar este replay terminou."
-        );
+        ),
+        {
+          statusCode: 410,
+          code: "REPLAY_EXPIRADO",
+        },
+      );
+    }
 
-      erro.statusCode =
-        410;
+    const replayPrivado =
+      process.env.ENABLE_REPLAY_PRIVADO === "true";
 
-      erro.code =
-        "REPLAY_EXPIRADO";
+    if (aula.replayDisponivel !== true) {
+      throw Object.assign(
+        new Error(
+          "O replay desta aula ainda não está disponível."
+        ),
+        {
+          statusCode: 409,
+          code: "REPLAY_NAO_DISPONIVEL",
+        },
+      );
+    }
 
-      throw erro;
+    const possuiGravacao =
+      replayPrivado
+        ? (
+            await buscarDuracaoOficialReplay(
+              db,
+              aula.id,
+            )
+          ) !== null
+        : Boolean(aula.videoGravadoUrl);
+
+    if (!possuiGravacao) {
+      throw Object.assign(
+        new Error(
+          "As gravações desta aula ainda estão sendo preparadas."
+        ),
+        {
+          statusCode: 409,
+          code: "REPLAY_NAO_DISPONIVEL",
+        },
+      );
     }
 
     return aula;
+  }
+
+  const vagas = eventoVinculado
+    ? eventoVinculado.vagas
+    : aula.vagas;
+
+  const inscricaoInicio = eventoVinculado
+    ? eventoVinculado.inscricaoInicio
+    : aula.inscricaoInicio;
+
+  const inscricaoFim = eventoVinculado
+    ? eventoVinculado.inscricaoFim
+    : aula.inscricaoFim;
+
+  const exigeInscricao =
+    vagas !== null ||
+    Boolean(inscricaoInicio) ||
+    Boolean(inscricaoFim);
+
+  if (
+    eventoVinculado &&
+    eventoVinculado.status !== "ABERTO"
+  ) {
+    throw Object.assign(
+      new Error(
+        "Este evento não está aberto para inscrições."
+      ),
+      {
+        statusCode: 409,
+        code: "EVENT_UNAVAILABLE",
+      }
+    );
+  }
+
+  if (exigeInscricao) {
+    if (
+      aula.status !== "AGENDADA" ||
+      aula.dataInicio <= agora
+    ) {
+      throw Object.assign(
+        new Error(
+          "As inscrições desta live foram encerradas."
+        ),
+        {
+          statusCode: 409,
+          code: "REGISTRATION_CLOSED",
+        }
+      );
+    }
+
+    if (
+      inscricaoInicio &&
+      inscricaoInicio > agora
+    ) {
+      throw Object.assign(
+        new Error(
+          "As inscrições ainda não começaram."
+        ),
+        {
+          statusCode: 409,
+          code: "REGISTRATION_NOT_STARTED",
+        }
+      );
+    }
+
+    if (
+      inscricaoFim &&
+      inscricaoFim <= agora
+    ) {
+      throw Object.assign(
+        new Error(
+          "As inscrições já foram encerradas."
+        ),
+        {
+          statusCode: 409,
+          code: "REGISTRATION_CLOSED",
+        }
+      );
+    }
+  }
+
+  if (vagas !== null) {
+    const usuariosComVaga =
+      await listarUsuariosComVagaLive(
+        db,
+        aula.id,
+        eventoVinculado?.id
+      );
+
+    if (
+      usuariosComVaga.size >= vagas &&
+      (
+        !usuarioId ||
+        !usuariosComVaga.has(usuarioId)
+      )
+    ) {
+      throw Object.assign(
+        new Error(
+          "As vagas desta live estão esgotadas."
+        ),
+        {
+          statusCode: 409,
+          code: "EVENT_FULL",
+        }
+      );
+    }
   }
 
   if (
@@ -2944,7 +3218,8 @@ function findPlan(planoId: string) {
 
 export async function assertEventoDisponivelParaCompra(
   planoId: string,
-  usuarioId: string
+  usuarioId: string,
+  db: Prisma.TransactionClient = prisma,
 ) {
   const eventoId =
     extractEventoId(
@@ -2957,7 +3232,7 @@ export async function assertEventoDisponivelParaCompra(
     inscricao,
   ] =
     await Promise.all([
-      prisma.evento.findUnique({
+      db.evento.findUnique({
         where: {
           id:
             eventoId,
@@ -2967,6 +3242,8 @@ export async function assertEventoDisponivelParaCompra(
           id: true,
           titulo: true,
           status: true,
+          arquivadoEm: true,
+          aulaAoVivoId: true,
           dataEvento: true,
           inscricaoInicio:
             true,
@@ -2980,7 +3257,7 @@ export async function assertEventoDisponivelParaCompra(
         },
       }),
 
-      prisma.atleta.findUnique({
+      db.atleta.findUnique({
         where: {
           usuarioId,
         },
@@ -2990,7 +3267,7 @@ export async function assertEventoDisponivelParaCompra(
         },
       }),
 
-      prisma.inscricaoEvento.findUnique({
+      db.inscricaoEvento.findUnique({
         where: {
           eventoId_usuarioId: {
             eventoId,
@@ -3015,6 +3292,18 @@ export async function assertEventoDisponivelParaCompra(
       "EVENTO_NOT_FOUND";
 
     throw err;
+  }
+
+  if (evento.aulaAoVivoId) {
+    throw Object.assign(
+      new Error(
+        "Este evento possui uma live vinculada. Utilize o checkout de acesso à aula ao vivo."
+      ),
+      {
+        statusCode: 409,
+        code: "LIVE_CHECKOUT_REQUIRED",
+      }
+    );
   }
 
   if (!atleta) {
@@ -3049,10 +3338,9 @@ export async function assertEventoDisponivelParaCompra(
     new Date();
 
   if (
-    evento.status !==
-      "ABERTO" ||
-    evento.dataEvento <=
-      agora
+    evento.arquivadoEm !== null ||
+    evento.status !== "ABERTO" ||
+    evento.dataEvento <= agora
   ) {
     const err: any =
       new Error(
@@ -3121,7 +3409,7 @@ export async function assertEventoDisponivelParaCompra(
     evento.vagas != null
   ) {
     const outrosInscritos =
-      await prisma.inscricaoEvento.count({
+      await db.inscricaoEvento.count({
         where: {
           eventoId,
 
@@ -3197,7 +3485,9 @@ async function priceFor(planoId: string, periodicidade: Periodicidade): Promise<
     const aulaId = extractAulaAoVivoId(id);
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id: aulaId },
+      where: {
+        id: aulaId,
+      },
       select: {
         id: true,
         titulo: true,
@@ -3207,7 +3497,9 @@ async function priceFor(planoId: string, periodicidade: Periodicidade): Promise<
       },
     });
 
-    if (!aula) throw new Error("Aula ao vivo não encontrada.");
+    if (!aula) {
+      throw new Error("Aula ao vivo não encontrada.");
+    }
 
     const valor = Number(aula.precoAcesso || 0);
 
@@ -3218,37 +3510,23 @@ async function priceFor(planoId: string, periodicidade: Periodicidade): Promise<
     return valor;
   }
 
-  if (
-    isEvento(id)
-  ) {
-    const eventoId =
-      extractEventoId(
-        id
-      );
+  if (isEvento(id)) {
+    const eventoId = extractEventoId(id);
 
-    const evento =
-      await prisma.evento.findUnique({
-        where: {
-          id:
-            eventoId,
-        },
-
-        select: {
-          valorInscricao:
-            true,
-        },
-      });
+    const evento = await prisma.evento.findUnique({
+      where: {
+        id: eventoId,
+      },
+      select: {
+        valorInscricao: true,
+      },
+    });
 
     if (!evento) {
-      throw new Error(
-        "Evento não encontrado."
-      );
+      throw new Error("Evento não encontrado.");
     }
 
-    return Number(
-      evento.valorInscricao ??
-        0
-    );
+    return Number(evento.valorInscricao ?? 0);
   }
 
   const p = findPlan(id);
@@ -3990,6 +4268,36 @@ export async function getMyBilling(req: AuthenticatedRequest, res: Response) {
         },
       });
 
+    const cancelamentosInscricao =
+      await prisma.billingCancelamentoInscricao.findMany({
+        where: {
+          usuarioId,
+
+          pagamentoId: {
+            in: pagamentos.map(
+              pagamento => pagamento.id
+            ),
+          },
+        },
+
+        select: {
+          id: true,
+          pagamentoId: true,
+          plano: true,
+          eventoId: true,
+          aulaAoVivoId: true,
+          status: true,
+          solicitadoEm: true,
+          resolvidoEm: true,
+          valorSolicitado: true,
+          valorReembolsado: true,
+        },
+
+        orderBy: {
+          solicitadoEm: "desc",
+        },
+      });
+
     const cupons = await prisma.cupomResgate.findMany({
       where: { usuarioId },
       include: { cupom: true },
@@ -4167,6 +4475,7 @@ export async function getMyBilling(req: AuthenticatedRequest, res: Response) {
       assinatura: assinaturaPrincipal || null,
       assinaturas: assinaturasFiltradas || [],
       pagamentos,
+      cancelamentosInscricao,
       cupons,
       metodologiasAtivas,
       metodologias: {
@@ -4298,6 +4607,18 @@ export async function applyCoupon(req: Request, res: Response) {
         return res.status(400).json({
           code: "EVENT_BUNDLE_NOT_ALLOWED",
           message: "Eventos não podem fazer parte de pacotes.",
+        });
+      }
+
+      if (
+        items.some(
+          item => isAulaAoVivo(item.planoId)
+        )
+      ) {
+        return res.status(400).json({
+          code: "LIVE_BUNDLE_NOT_ALLOWED",
+          message:
+            "Aulas ao vivo e replays devem ser adquiridos individualmente.",
         });
       }
 
@@ -4609,15 +4930,19 @@ export async function startTrial(req: AuthenticatedRequest, res: Response) {
       return res.status(400).json({ message: "Plano inválido" });
     }
 
-    if (
-      isEvento(planoNorm)
-    ) {
+    if (isEvento(planoNorm)) {
       return res.status(400).json({
-        code:
-          "EVENT_TRIAL_NOT_ALLOWED",
-
+        code: "EVENT_TRIAL_NOT_ALLOWED",
         message:
           "Inscrições em eventos não participam do mês grátis.",
+      });
+    }
+
+    if (isAulaAoVivo(planoNorm)) {
+      return res.status(400).json({
+        code: "LIVE_TRIAL_NOT_ALLOWED",
+        message:
+          "A compra de aulas ao vivo e replays não participa do mês grátis.",
       });
     }
 
@@ -4654,9 +4979,6 @@ export async function startTrial(req: AuthenticatedRequest, res: Response) {
       !isLearningMetodologia &&
       !isAula &&
       !isEventoCompra;
-    if (isAula) {
-      await assertAulaAoVivoDisponivelParaCompra(planoNorm);
-    }
 
     if (isPlanoPrincipal && !findPlan(planoNorm)) {
       return res.status(400).json({ message: "Plano inválido" });
@@ -4899,49 +5221,6 @@ export async function startTrial(req: AuthenticatedRequest, res: Response) {
             expiraEm: trialEndsAt,
           },
         } as any);
-      }
-
-      if (isAula) {
-        const aulaAoVivoId = extractAulaAoVivoId(planoNorm);
-
-        const aula = await tx.aulaAoVivo.findUnique({
-          where: { id: aulaAoVivoId },
-          select: {
-            id: true,
-            status: true,
-            acessoPago: true,
-            precoAcesso: true,
-          },
-        });
-
-        if (!aula || aula.status === "CANCELADA") {
-          throw new Error("Aula ao vivo não encontrada ou indisponível.");
-        }
-
-        await tx.aulaAoVivoAcesso.upsert({
-          where: {
-            aulaAoVivoId_usuarioId: {
-              aulaAoVivoId,
-              usuarioId,
-            },
-          },
-          update: {
-            status: "ATIVO",
-            origem: "TRIAL",
-            valorPago: 0 as any,
-            pagoEm: now,
-            expiraEm: trialEndsAt,
-          },
-          create: {
-            aulaAoVivoId,
-            usuarioId,
-            status: "ATIVO",
-            origem: "TRIAL",
-            valorPago: 0 as any,
-            pagoEm: now,
-            expiraEm: trialEndsAt,
-          },
-        });
       }
 
       return assinatura;
@@ -5267,6 +5546,355 @@ async function registrarBeneficioItemTx(
   });
 }
 
+async function protegerAprovacaoRecursoTx(
+  tx: Prisma.TransactionClient,
+  pagamentoId: string,
+  usuarioId: string,
+  planoId: string,
+): Promise<void> {
+  if (
+    !isEvento(planoId) &&
+    !isAulaAoVivo(planoId)
+  ) {
+    return;
+  }
+
+  const [pendencia, compensacao] =
+    await Promise.all([
+      tx.billingPendenciaEvento.findUnique({
+        where: { pagamentoId },
+        select: { id: true },
+      }),
+
+      tx.billingCompensacaoEvento.findUnique({
+        where: { pagamentoId },
+        select: { id: true },
+      }),
+    ]);
+
+  if (pendencia || compensacao) {
+    throw Object.assign(
+      new Error(
+        "Este pagamento possui uma pendência financeira."
+      ),
+      {
+        statusCode: 503,
+        code: "BILLING_EVENT_FINANCIAL_RECONCILIATION_REQUIRED",
+        pagamentoId,
+      },
+    );
+  }
+
+  if (isEvento(planoId)) {
+    const eventoId =
+      extractEventoId(planoId);
+
+    const linhas = await tx.$queryRaw<
+      Array<{ id: string }>
+    >`
+      SELECT "id"
+      FROM "Evento"
+      WHERE "id" = ${eventoId}
+      FOR UPDATE
+    `;
+
+    if (linhas.length !== 1) {
+      throw Object.assign(
+        new Error("Evento indisponível."),
+        {
+          statusCode: 409,
+          code: "BILLING_EVENT_UNAVAILABLE",
+          pagamentoId,
+          eventoId,
+        },
+      );
+    }
+
+    const evento =
+      await tx.evento.findUniqueOrThrow({
+        where: { id: eventoId },
+        select: {
+          status: true,
+          arquivadoEm: true,
+          aulaAoVivoId: true,
+          linkInscricao: true,
+          vagas: true,
+        },
+      });
+
+    if (
+      evento.arquivadoEm ||
+      evento.status !== "ABERTO" ||
+      evento.aulaAoVivoId ||
+      evento.linkInscricao
+    ) {
+      throw Object.assign(
+        new Error("Evento indisponível."),
+        {
+          statusCode: 409,
+          code: "BILLING_EVENT_UNAVAILABLE",
+          pagamentoId,
+          eventoId,
+        },
+      );
+    }
+
+    const inscricao =
+      await tx.inscricaoEvento.findUnique({
+        where: {
+          eventoId_usuarioId: {
+            eventoId,
+            usuarioId,
+          },
+        },
+        select: { status: true },
+      });
+
+    if (
+      inscricao &&
+      [
+        "CONFIRMADA",
+        "PRESENCA_OK",
+        "FALTOU",
+      ].includes(inscricao.status)
+    ) {
+      throw Object.assign(
+        new Error(
+          "O usuário já possui inscrição neste evento."
+        ),
+        {
+          statusCode: 409,
+          code: "BILLING_EVENT_DUPLICATE_ACCESS",
+          pagamentoId,
+          eventoId,
+        },
+      );
+    }
+
+    if (evento.vagas !== null) {
+      const vagasOcupadas =
+        await tx.inscricaoEvento.count({
+          where: {
+            eventoId,
+            status: {
+              not: "CANCELADA",
+            },
+          },
+        });
+
+      if (vagasOcupadas >= evento.vagas) {
+        throw Object.assign(
+          new Error(
+            "BILLING_EVENT_CAPACITY_EXCEEDED"
+          ),
+          {
+            statusCode: 503,
+            code: "BILLING_EVENT_CAPACITY_EXCEEDED",
+            pagamentoId,
+            eventoId,
+          },
+        );
+      }
+    }
+
+    return;
+  }
+
+  const aulaId =
+    extractAulaAoVivoId(planoId);
+
+  await tx.$queryRaw`
+    SELECT "id"
+    FROM "Evento"
+    WHERE "aulaAoVivoId" = ${aulaId}
+    FOR UPDATE
+  `;
+
+  const aulasBloqueadas =
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "AulaAoVivo"
+      WHERE "id" = ${aulaId}
+      FOR UPDATE
+    `;
+
+  const erroLive = (code: string) =>
+    Object.assign(
+      new Error(code),
+      {
+        statusCode: 409,
+        code,
+        pagamentoId,
+        aulaAoVivoId: aulaId,
+      },
+    );
+
+  if (aulasBloqueadas.length !== 1) {
+    throw erroLive("BILLING_LIVE_UNAVAILABLE");
+  }
+
+  const aula =
+    await tx.aulaAoVivo.findUniqueOrThrow({
+      where: { id: aulaId },
+      select: {
+        status: true,
+        arquivadoEm: true,
+        vagas: true,
+        linkInscricao: true,
+        acessoPago: true,
+        precoAcesso: true,
+      },
+    });
+
+  const evento =
+    await tx.evento.findUnique({
+      where: {
+        aulaAoVivoId: aulaId,
+      },
+      select: {
+        id: true,
+        status: true,
+        arquivadoEm: true,
+        vagas: true,
+        linkInscricao: true,
+      },
+    });
+
+  if (
+    aula.arquivadoEm ||
+    aula.status === "CANCELADA" ||
+    !aula.acessoPago ||
+    Number(aula.precoAcesso ?? 0) <= 0 ||
+    aula.linkInscricao ||
+    evento?.arquivadoEm ||
+    evento?.status === "CANCELADO" ||
+    evento?.linkInscricao ||
+    (
+      evento &&
+      aula.status !== "FINALIZADA" &&
+      evento.status !== "ABERTO"
+    )
+  ) {
+    throw erroLive("BILLING_LIVE_UNAVAILABLE");
+  }
+
+  const acesso =
+    await tx.aulaAoVivoAcesso.findUnique({
+      where: {
+        aulaAoVivoId_usuarioId: {
+          aulaAoVivoId: aulaId,
+          usuarioId,
+        },
+      },
+      select: {
+        status: true,
+        expiraEm: true,
+      },
+    });
+
+  if (
+    acesso?.status === "ATIVO" &&
+    (
+      !acesso.expiraEm ||
+      acesso.expiraEm > new Date()
+    )
+  ) {
+    throw erroLive(
+      "BILLING_LIVE_DUPLICATE_ACCESS"
+    );
+  }
+
+  if (evento) {
+    const inscricao =
+      await tx.inscricaoEvento.findUnique({
+        where: {
+          eventoId_usuarioId: {
+            eventoId: evento.id,
+            usuarioId,
+          },
+        },
+        select: { status: true },
+      });
+
+    if (
+      inscricao &&
+      [
+        "CONFIRMADA",
+        "PRESENCA_OK",
+      ].includes(inscricao.status)
+    ) {
+      throw erroLive(
+        "BILLING_LIVE_DUPLICATE_ACCESS"
+      );
+    }
+  }
+
+  if (aula.status === "FINALIZADA") {
+    try {
+      await assertAulaAoVivoDisponivelParaCompra(
+        planoId,
+        usuarioId,
+        tx,
+      );
+    } catch (erro) {
+      const code = (
+        erro as { code?: string } | null
+      )?.code;
+
+      if (code === "ALREADY_REGISTERED") {
+        throw erroLive(
+          "BILLING_LIVE_DUPLICATE_ACCESS"
+        );
+      }
+
+      if (
+        [
+          "AULA_AO_VIVO_NOT_FOUND",
+          "AULA_AO_VIVO_ARQUIVADA",
+          "AULA_AO_VIVO_CANCELADA",
+          "AULA_AO_VIVO_GRATUITA",
+          "EVENT_UNAVAILABLE",
+          "EXTERNAL_REGISTRATION",
+          "REPLAY_NAO_DISPONIVEL",
+          "REPLAY_EXPIRADO",
+        ].includes(code ?? "")
+      ) {
+        throw erroLive(
+          "BILLING_LIVE_UNAVAILABLE"
+        );
+      }
+
+      // Erros inesperados não devem ser
+      // classificados como indisponibilidade.
+      throw erro;
+    }
+
+    return;
+  }
+
+  const vagas = evento
+    ? evento.vagas
+    : aula.vagas;
+
+  if (vagas !== null) {
+    const usuariosComVaga =
+      await listarUsuariosComVagaLive(
+        tx,
+        aulaId,
+        evento?.id,
+      );
+
+    if (
+      usuariosComVaga.size >= vagas &&
+      !usuariosComVaga.has(usuarioId)
+    ) {
+      throw erroLive(
+        "BILLING_LIVE_CAPACITY_EXCEEDED"
+      );
+    }
+  }
+}
+
 async function approvePaymentAndProvision(
   pagamentoId: string,
   items: Array<{
@@ -5277,10 +5905,8 @@ async function approvePaymentAndProvision(
   const now =
     new Date();
 
-  return prisma.$transaction(
+  const resultado = await prisma.$transaction(
     async (tx) => {
-      // Serializa aprovação e finalização financeira
-      // do mesmo pagamento entre processos.
       const pagamentoBloqueado = await tx.$queryRaw<
         Array<{ id: string }>
       >`
@@ -5305,6 +5931,9 @@ async function approvePaymentAndProvision(
             id: true,
             usuarioId: true,
             status: true,
+            provider: true,
+            providerRef: true,
+            valor: true,
           },
         });
 
@@ -5356,6 +5985,123 @@ async function approvePaymentAndProvision(
           "PAYMENT_NOT_PENDING";
 
         throw err;
+      }
+
+      const [
+        pendenciaFinanceira,
+        compensacaoFinanceira,
+        cancelamentoFinanceiro,
+        cancelamentoIndividual,
+      ] = await Promise.all([
+        tx.billingPendenciaEvento.findUnique({
+          where: { pagamentoId },
+          select: { id: true },
+        }),
+
+        tx.billingCompensacaoEvento.findUnique({
+          where: { pagamentoId },
+          select: { id: true },
+        }),
+
+        tx.billingCancelamentoRecurso.findUnique({
+          where: { pagamentoId },
+          select: { id: true },
+        }),
+
+        buscarCancelamentoIndividualAtivoTx(
+          tx,
+          pagamentoId
+        ),
+      ]);
+
+      if (
+        pendenciaFinanceira ||
+        compensacaoFinanceira ||
+        cancelamentoFinanceiro ||
+        cancelamentoIndividual
+      ) {
+        throw Object.assign(
+          new Error(
+            "Este pagamento está bloqueado para análise financeira."
+          ),
+          {
+            statusCode: 503,
+            code:
+              "BILLING_EVENT_FINANCIAL_RECONCILIATION_REQUIRED",
+            pagamentoId,
+          },
+        );
+      }
+
+      try {
+        for (const item of items) {
+          await protegerAprovacaoRecursoTx(
+            tx,
+            pagamentoId,
+            pagamentoAtual.usuarioId,
+            normalizePlanoId(item.planoId),
+          );
+        }
+      } catch (erro) {
+        const e = erro as {
+          code?: string;
+          pagamentoId?: string;
+          eventoId?: string;
+          aulaAoVivoId?: string;
+        };
+
+        const dadosPendencia = {
+          eventoId: e?.eventoId ?? null,
+          aulaAoVivoId: e?.aulaAoVivoId ?? null,
+          motivo: e?.code ?? "",
+        };
+
+        const recurso =
+          identificarRecursoPendencia(
+            dadosPendencia
+          );
+
+        if (
+          !recurso ||
+          e.pagamentoId !== pagamentoId ||
+          items.length !== 1 ||
+          normalizePlanoId(items[0].planoId) !==
+            recurso.plano
+        ) {
+          throw erro;
+        }
+
+        if (
+          pagamentoAtual.provider !== "MERCADOPAGO" ||
+          !pagamentoAtual.providerRef ||
+          !/^\d+$/.test(
+            pagamentoAtual.providerRef
+          ) ||
+          pagamentoAtual.valor.lessThanOrEqualTo(0)
+        ) {
+          // Não existe uma cobrança externa elegível
+          // para compensação financeira.
+          throw erro;
+        }
+
+        const pendencia =
+          await registrarPendenciaRecursoTx(
+            tx,
+            {
+              pagamentoId,
+              ...dadosPendencia,
+            },
+          );
+
+        return {
+          pendenciaFinanceira: true as const,
+          pagamentoId,
+          pendenciaId: pendencia.id,
+          motivo: recurso.motivo,
+          eventoId: dadosPendencia.eventoId,
+          aulaAoVivoId:
+            dadosPendencia.aulaAoVivoId,
+        };
       }
 
       const claim =
@@ -5725,6 +6471,11 @@ async function approvePaymentAndProvision(
           pid
         );
 
+        await registrarComissaoRecursoTx(
+          tx,
+          pg
+        );
+
         continue;
       }
 
@@ -5868,7 +6619,7 @@ async function approvePaymentAndProvision(
           ? financeiroItem.valorFinalCentavos / 100
           : await priceFor(pid, it.periodicidade);
 
-        await (tx as any).aulaAoVivoAcesso.upsert({
+        await tx.aulaAoVivoAcesso.upsert({
           where: {
             aulaAoVivoId_usuarioId: {
               aulaAoVivoId,
@@ -5893,7 +6644,17 @@ async function approvePaymentAndProvision(
           },
         });
 
-        await registrarBeneficioItemTx(tx, pg, pid);
+        await registrarBeneficioItemTx(
+          tx,
+          pg,
+          pid
+        );
+
+        await registrarComissaoRecursoTx(
+          tx,
+          pg
+        );
+
         continue;
       }
 
@@ -5919,17 +6680,29 @@ async function approvePaymentAndProvision(
       );
     }
 
-    return pg;
+        return pg;
   });
+
+  if ("pendenciaFinanceira" in resultado) {
+    throw Object.assign(
+      new Error(
+        "Pagamento externo aprovado, mas o acesso não pôde ser concedido."
+      ),
+      {
+        statusCode: 503,
+        code: resultado.motivo,
+        pagamentoId: resultado.pagamentoId,
+        pendenciaId: resultado.pendenciaId,
+        eventoId: resultado.eventoId,
+        aulaAoVivoId:
+          resultado.aulaAoVivoId,
+      },
+    );
+  }
+
+  return resultado;
 }
 
-/**
- * Entrada exclusivamente para teste de concorrencia
- * com a compensacao financeira.
- *
- * Nao adicionar em routes/billing.ts.
- * Nao chamar em producao.
- */
 export async function aprovarPagamentoEventoConcorrenciaQa(
   pagamentoId: string,
   eventoId: string
@@ -6040,6 +6813,113 @@ export async function aprovarPagamentoEventoConcorrenciaQa(
   ]);
 }
 
+export async function validarRecursoCheckoutTx(
+  tx: Prisma.TransactionClient,
+  planoId: string,
+  usuarioId: string,
+  valorBaseCentavos: number,
+): Promise<void> {
+  if (isEvento(planoId)) {
+    const eventoId = extractEventoId(planoId);
+
+    await tx.$executeRaw`
+      UPDATE "Evento"
+      SET "id" = "id"
+      WHERE "id" = ${eventoId}
+    `;
+
+    const evento =
+      await assertEventoDisponivelParaCompra(
+        planoId,
+        usuarioId,
+        tx,
+      );
+
+    if (
+      billingCentavos(
+        Number(evento.valorInscricao ?? 0)
+      ) !== valorBaseCentavos
+    ) {
+      throw Object.assign(
+        new Error(
+          "O valor do evento foi alterado. Atualize a página."
+        ),
+        {
+          statusCode: 409,
+          code: "BILLING_PRICE_CHANGED",
+        },
+      );
+    }
+
+    if (valorBaseCentavos > 0) {
+      await resolverCreatorRecursoTx(
+        tx,
+        "EVENTO",
+        eventoId,
+      );
+    }
+
+    return;
+  }
+
+  if (isAulaAoVivo(planoId)) {
+    const aulaId =
+      extractAulaAoVivoId(planoId);
+
+    await tx.$executeRaw`
+      UPDATE "Evento"
+      SET "id" = "id"
+      WHERE "aulaAoVivoId" = ${aulaId}
+    `;
+
+    await tx.$executeRaw`
+      UPDATE "AulaAoVivo"
+      SET "id" = "id"
+      WHERE "id" = ${aulaId}
+    `;
+
+    const aula =
+      await assertAulaAoVivoDisponivelParaCompra(
+        planoId,
+        usuarioId,
+        tx,
+      );
+
+    if (!aula) {
+      throw Object.assign(
+        new Error("Live não encontrada."),
+        {
+          statusCode: 404,
+          code: "AULA_AO_VIVO_NOT_FOUND",
+        },
+      );
+    }
+
+    if (
+      billingCentavos(
+        Number(aula.precoAcesso ?? 0)
+      ) !== valorBaseCentavos
+    ) {
+      throw Object.assign(
+        new Error(
+          "O valor da live foi alterado. Atualize a página."
+        ),
+        {
+          statusCode: 409,
+          code: "BILLING_PRICE_CHANGED",
+        },
+      );
+    }
+    if (valorBaseCentavos > 0) {
+      await resolverCreatorRecursoTx(
+        tx,
+        "AULA_AO_VIVO",
+        aulaId,
+      );
+    }
+  }
+}
+
 export async function startCheckout(req: Request, res: Response) {
   try {
     const usuarioId = getUserId(req);
@@ -6140,7 +7020,10 @@ export async function startCheckout(req: Request, res: Response) {
 
     const aulaAoVivoParaCheckout =
       isAulaAoVivo(planoNorm)
-        ? await assertAulaAoVivoDisponivelParaCompra(planoNorm)
+        ? await assertAulaAoVivoDisponivelParaCompra(
+            planoNorm,
+            usuarioId
+          )
         : null;
 
     const eventoParaCheckout =
@@ -6327,17 +7210,49 @@ export async function startCheckout(req: Request, res: Response) {
           moeda: "BRL",
         }),
 
-        criarPagamento: (tx) =>
-          cupomRow && exigeReservaCupom(cupomRow, usuarioId)
+        criarPagamento: async (tx) => {
+          await validarRecursoCheckoutTx(
+            tx,
+            planoNorm,
+            usuarioId,
+            valorBaseCentavos,
+          );
+
+          const comissaoRecurso =
+            await prepararComissaoRecursoTx(
+              tx,
+              planoNorm,
+              totalCentavos
+            );
+
+          const dadosPagamento:
+            Prisma.PagamentoUncheckedCreateInput = {
+              ...pagamentoData,
+
+              meta: {
+                financeiroV1,
+
+                ...(comissaoRecurso
+                  ? {
+                      creatorVendaRecursoV1:
+                        comissaoRecurso,
+                    }
+                  : {}),
+              } as Prisma.InputJsonValue,
+            };
+
+          return cupomRow &&
+            exigeReservaCupom(cupomRow, usuarioId)
             ? criarPagamentoComReservaQa({
                 usuarioId,
                 cupomId: cupomRow.id,
-                data: pagamentoData,
+                data: dadosPagamento,
                 tx,
               })
             : tx.pagamento.create({
-                data: pagamentoData,
-              }),
+                data: dadosPagamento,
+              });
+        },
       });
 
       pagamento = resultado.pagamento;
@@ -6353,16 +7268,55 @@ export async function startCheckout(req: Request, res: Response) {
         });
       }
     } else {
-      pagamento =
-        cupomRow && exigeReservaCupom(cupomRow, usuarioId)
-          ? await criarPagamentoComReservaQa({
-              usuarioId,
-              cupomId: cupomRow.id,
-              data: pagamentoData,
-            })
-          : await prisma.pagamento.create({
-              data: pagamentoData,
-            });
+      pagamento = await prisma.$transaction(
+        async (tx) => {
+          await validarRecursoCheckoutTx(
+            tx,
+            planoNorm,
+            usuarioId,
+            valorBaseCentavos,
+          );
+
+          const comissaoRecurso =
+            await prepararComissaoRecursoTx(
+              tx,
+              planoNorm,
+              totalCentavos
+            );
+
+          const dadosPagamento:
+            Prisma.PagamentoUncheckedCreateInput = {
+              ...pagamentoData,
+
+              meta: {
+                financeiroV1,
+
+                ...(comissaoRecurso
+                  ? {
+                      creatorVendaRecursoV1:
+                        comissaoRecurso,
+                    }
+                  : {}),
+              } as Prisma.InputJsonValue,
+            };
+
+          return cupomRow &&
+            exigeReservaCupom(cupomRow, usuarioId)
+            ? criarPagamentoComReservaQa({
+                usuarioId,
+                cupomId: cupomRow.id,
+                data: dadosPagamento,
+                tx,
+              })
+            : tx.pagamento.create({
+                data: dadosPagamento,
+              });
+        },
+        {
+          maxWait: 10000,
+          timeout: 15000,
+        },
+      );
     }
 
     if (total === 0) {
@@ -6715,6 +7669,18 @@ export async function startCheckout(req: Request, res: Response) {
       const erroCodigo =
         err instanceof Error ? err.message : "";
 
+      if (
+        erroCodigo ===
+          "BILLING_CREATOR_RECURSO_REAL_DISABLED"
+      ) {
+        return res.status(503).json({
+          code: erroCodigo,
+
+          message:
+            "A comercialização deste conteúdo está temporariamente indisponível.",
+        });
+      }
+
       if (err instanceof CupomAniversarioError) {
         return res.status(
           err.code === "BIRTHDAY_COUPON_ALREADY_USED" ? 409 : 403
@@ -6854,6 +7820,18 @@ export async function startCheckoutBundle(req: Request, res: Response) {
 
         message:
           "Inscrições de eventos devem ser pagas individualmente.",
+      });
+    }
+
+    if (
+      normalizedItems.some(
+        item => isAulaAoVivo(item.planoId)
+      )
+    ) {
+      return res.status(400).json({
+        code: "LIVE_BUNDLE_NOT_ALLOWED",
+        message:
+          "Aulas ao vivo e replays devem ser adquiridos individualmente.",
       });
     }
 
@@ -8335,6 +9313,198 @@ async function sincronizarCheckoutPixAprovado(
   });
 }
 
+async function reconhecerCancelamentoReembolsadoWebhook(
+  pagamentoId: string,
+  providerRef: string,
+  externo: Awaited<
+    ReturnType<typeof consultarPagamentoMercadoPago>
+  >,
+): Promise<boolean> {
+  // Este reconhecimento não executa estorno,
+  // não revoga benefícios e não altera pagamentos.
+
+  if (
+    process.env.NODE_ENV !== "production" ||
+    process.env.BILLING_CUPOM_RESERVA_QA === "true" ||
+    process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" ||
+    !process.env.MP_ACCESS_TOKEN ||
+    externo.status !== "refunded"
+  ) {
+    return false;
+  }
+
+  const pagamento =
+    await prisma.pagamento.findUnique({
+      where: {
+        id: pagamentoId,
+      },
+
+      include: {
+        beneficios: true,
+
+        pendenciaEvento: true,
+
+        compensacaoEvento: true,
+
+        autorizacaoEstorno: true,
+
+        cancelamentoRecurso: {
+          include: {
+            tentativa: true,
+          },
+        },
+      },
+    });
+
+  if (!pagamento) {
+    return false;
+  }
+
+  const c =
+    pagamento.cancelamentoRecurso;
+
+  const t =
+    c?.tentativa;
+
+  const a =
+    pagamento.autorizacaoEstorno;
+
+  const b =
+    pagamento.beneficios[0];
+
+  const meta =
+    pagamento.meta;
+
+  if (
+    (
+      meta &&
+      typeof meta === "object" &&
+      !Array.isArray(meta) &&
+      meta.testeCancelamentoGrupo2 === true
+    ) ||
+    pagamento.status !== "REEMBOLSADO" ||
+    !pagamento.reembolsadoEm ||
+    !pagamento.pagoEm ||
+    pagamento.canceladoEm !== null ||
+    pagamento.provider !== "MERCADOPAGO" ||
+    pagamento.providerRef !== providerRef ||
+    pagamento.moeda !== "BRL" ||
+    pagamento.pendenciaEvento ||
+    pagamento.compensacaoEvento ||
+    !c ||
+    c.status !== "ESTORNO_CONFIRMADO" ||
+    !c.resolvidoEm ||
+    c.usuarioId !== pagamento.usuarioId ||
+    c.providerRef !== providerRef ||
+    c.moeda !== pagamento.moeda ||
+    !c.valor.equals(pagamento.valor) ||
+    !t ||
+    t.ambiente !== "REAL" ||
+    t.status !== "CONFIRMADA" ||
+    t.cancelamentoId !== c.id ||
+    !t.confirmadoEm ||
+    !t.evidenciaConfirmadaEm ||
+    !t.postAutorizacaoConsumidaEm ||
+    !t.operacaoExternaExecutada ||
+    !t.estornoProviderRef ||
+    !/^\d+$/.test(t.estornoProviderRef) ||
+    t.providerRef !== providerRef ||
+    t.moeda !== pagamento.moeda ||
+    !t.valor.equals(pagamento.valor) ||
+    t.chaveIdempotencia !==
+      `footera-cancelamento-refund-${pagamentoId}` ||
+    !a ||
+    a.id !== t.autorizacaoId ||
+    a.pagamentoId !== pagamentoId ||
+    a.status !== "CONSUMIDA" ||
+    !a.consumidoEm ||
+    !a.aprovadoEm ||
+    !a.aprovadorId ||
+    a.solicitanteId === a.aprovadorId ||
+    a.revogadoEm !== null ||
+    a.providerRef !== providerRef ||
+    a.moeda !== pagamento.moeda ||
+    !a.valor.equals(pagamento.valor) ||
+    pagamento.beneficios.length !== 1 ||
+    !b ||
+    b.usuarioId !== pagamento.usuarioId ||
+    !b.revogadoEm ||
+    b.motivoRevogacao !==
+      "CANCELAMENTO_RECURSO_ESTORNO_CONFIRMADO"
+  ) {
+    return false;
+  }
+
+  const recursoId =
+    c.aulaAoVivoId ?? c.eventoId;
+
+  const tipo =
+    c.aulaAoVivoId
+      ? "AULA_AO_VIVO"
+      : "EVENTO";
+
+  if (
+    !recursoId ||
+    (c.aulaAoVivoId && c.eventoId) ||
+    pagamento.plano !== `${tipo}:${recursoId}` ||
+    b.tipo !== tipo ||
+    b.recursoId !== recursoId ||
+    b.itemKey !== pagamento.plano ||
+    c.motivo !== (
+      tipo === "AULA_AO_VIVO"
+        ? "BILLING_LIVE_CANCELLED"
+        : "BILLING_EVENT_CANCELLED"
+    )
+  ) {
+    return false;
+  }
+
+  const evidenciaSalva =
+    t.evidencia;
+
+  if (
+    !evidenciaSalva ||
+    typeof evidenciaSalva !== "object" ||
+    Array.isArray(evidenciaSalva) ||
+    evidenciaSalva.ambiente !== "REAL" ||
+    evidenciaSalva.origem !== "CONSULTA_MERCADOPAGO"
+  ) {
+    return false;
+  }
+
+  const estornos =
+    await consultarEstornosPagamentoMercadoPago(
+      providerRef,
+      {
+        fetchImpl: (input, init) =>
+          fetch(input, {
+            ...init,
+            redirect: "error",
+          }),
+      },
+    );
+
+  const evidenciaAtual =
+    avaliarEvidenciaCancelamentoReal(
+      pagamento,
+      externo,
+      estornos,
+    );
+
+  if (
+    !evidenciaAtual.confirmada ||
+    evidenciaAtual.estornoProviderRef !==
+      t.estornoProviderRef
+  ) {
+    return false;
+  }
+
+  return Object.entries(evidenciaAtual).every(
+    ([chave, valor]) =>
+      evidenciaSalva[chave] === valor
+  );
+}
+
 export async function mercadoPagoWebhook(req: Request, res: Response) {
   try {
     const tipoNotificacao = String(
@@ -8372,10 +9542,21 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       }
     );
 
+    const providerRefConfirmada =
+      typeof p?.id === "string" &&
+      /^\d+$/.test(p.id)
+        ? p.id
+        : typeof p?.id === "number" &&
+            Number.isSafeInteger(p.id) &&
+            p.id > 0
+          ? String(p.id)
+          : null;
+
     if (
       !p ||
       typeof p !== "object" ||
-      String(p.id ?? "") !== paymentIdRaw
+      !providerRefConfirmada ||
+      providerRefConfirmada !== paymentIdRaw
     ) {
       return res.status(503).json({
         ok: false,
@@ -8383,10 +9564,35 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       });
     }
 
-    const status: string = String(p.status ?? "");
-    const mpId = String(p.id);
+    const status = String(
+      p.status ?? ""
+    ).trim().toLowerCase();
+    const mpId = providerRefConfirmada;
     const externalRef = p.external_reference as string | null;
     const meta = p.metadata || {};
+    const identidadesRecebidas = [
+      p.external_reference,
+      meta.pagamentoId,
+      meta.pagamento_id,
+    ]
+      .filter(
+        valor =>
+          valor != null &&
+          String(valor).trim() !== ""
+      )
+      .map(
+        valor =>
+          String(valor).trim()
+      );
+
+    if (
+      new Set(identidadesRecebidas).size > 1
+    ) {
+      throw new Error(
+        "BILLING_PAYMENT_REFERENCE_CONFLICT"
+      );
+    }
+
     const idMetadataRaw =
       meta.pagamentoId ??
       meta.pagamento_id;
@@ -8489,7 +9695,10 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
 
     if (
       status === "approved" &&
-      pagamento.plano.startsWith("EVENTO:")
+      (
+        isEvento(pagamento.plano) ||
+        isAulaAoVivo(pagamento.plano)
+      )
     ) {
       const pendenciaExistente =
         await prisma.billingPendenciaEvento.findUnique({
@@ -8504,7 +9713,7 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
 
       if (pendenciaExistente) {
         console.warn(
-          "[billing] Evento com pendência financeira: aprovação automática bloqueada.",
+          "[billing] Recurso com pendência financeira: aprovação automática bloqueada.",
           {
             pagamentoId: pagamento.id,
             pendenciaId: pendenciaExistente.id,
@@ -8515,10 +9724,67 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
         return res.status(503).json({
           ok: false,
           code:
-            "BILLING_EVENT_CAPACITY_RECONCILIATION_REQUIRED",
+            "BILLING_EVENT_FINANCIAL_RECONCILIATION_REQUIRED",
           pagamentoId: pagamento.id,
         });
       }
+    }
+
+    if (
+      status === "refunded" ||
+      status === "charged_back"
+    ) {
+      if (
+        status === "refunded" &&
+        conciliacao.motivo === "REVERSAO_FINANCEIRA" &&
+        pagamento.providerRef === mpId &&
+        pagamento.status === PagamentoStatus.REEMBOLSADO
+      ) {
+        const reconhecido =
+          await reconhecerCancelamentoReembolsadoWebhook(
+            pagamento.id,
+            mpId,
+            p,
+          ) ||
+          await reconhecerCancelamentoInscricaoConcluido(
+            pagamento.id,
+            mpId,
+            p,
+          );
+
+        if (reconhecido) {
+          return res.status(200).json({
+            ok: true,
+
+            idempotent: true,
+
+            reembolsoJaConciliado: true,
+
+            pagamentoId: pagamento.id,
+          });
+        }
+      }
+
+      console.warn(
+        "[billing][MercadoPago] Reversão financeira exige conciliação:",
+        {
+          pagamentoId: pagamento.id,
+          providerRef: mpId,
+          status,
+          motivo: conciliacao.motivo,
+        },
+      );
+
+      return res.status(503).json({
+        ok: false,
+
+        code:
+          status === "charged_back"
+            ? "BILLING_CHARGEBACK_REQUIRES_RECONCILIATION"
+            : "BILLING_REFUND_REQUIRES_RECONCILIATION",
+
+        pagamentoId: pagamento.id,
+      });
     }
 
     if (
@@ -8797,24 +10063,6 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       });
     }
 
-    if (
-      status === "refunded" ||
-      status === "charged_back"
-    ) {
-      console.error(
-        "[billing] Reembolso exige conciliação:",
-        {
-          pagamentoId: pagamento.id,
-          statusMercadoPago: status,
-        }
-      );
-
-      return res.status(503).json({
-        ok: false,
-        code: "BILLING_REFUND_REQUIRES_RECONCILIATION",
-      });
-    }
-
     const estadosEmAberto = [
       "pending",
       "in_process",
@@ -8853,112 +10101,72 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       code: "BILLING_MP_STATUS_UNSUPPORTED",
     });
   } catch (err: any) {
-    if (
-      err?.code ===
-      "BILLING_EVENT_CAPACITY_EXCEEDED"
-    ) {
+    const dadosPendencia = {
+      eventoId: err?.eventoId ?? null,
+      aulaAoVivoId: err?.aulaAoVivoId ?? null,
+      motivo: String(err?.code ?? ""),
+    };
+
+    const recurso =
+      identificarRecursoPendencia(
+        dadosPendencia
+      );
+
+    if (recurso) {
       const pagamentoId = String(
-        err.pagamentoId ?? ""
-      );
+        err?.pagamentoId ?? ""
+      ).trim();
 
-      const eventoId = String(
-        err.eventoId ?? ""
-      );
-
-      if (!pagamentoId || !eventoId) {
+      if (!pagamentoId) {
         return res.status(503).json({
           ok: false,
           code:
-            "BILLING_EVENT_CAPACITY_RECONCILIATION_REQUIRED",
+            "BILLING_EVENT_FINANCIAL_RECONCILIATION_REQUIRED",
         });
       }
 
       try {
-        const pagamento =
-          await prisma.pagamento.findUnique({
-            where: {
-              id: pagamentoId,
-            },
-            select: {
-              id: true,
-              status: true,
-              provider: true,
-              providerRef: true,
-            },
+        const pendencia =
+          await registrarPendenciaRecurso({
+            pagamentoId,
+            ...dadosPendencia,
           });
-
-        if (!pagamento) {
-          throw new Error(
-            "Pagamento excedente não encontrado"
-          );
-        }
-
-        await registrarPendenciaEventoExcedente({
-          pagamentoId,
-          eventoId,
-        });
-
-        // Registrar pendência durável para análise.
-        // Este registro NÃO efetua estorno.
-        const auditoriaExistente =
-          await prisma.auditLog.findFirst({
-            where: {
-              acao:
-                "BILLING_EVENT_CAPACITY_RECONCILIATION",
-              entidade: "Pagamento",
-              entidadeId: pagamentoId,
-            },
-            select: {
-              id: true,
-            },
-          });
-
-        if (!auditoriaExistente) {
-          await prisma.auditLog.create({
-            data: {
-              acao:
-                "BILLING_EVENT_CAPACITY_RECONCILIATION",
-              entidade: "Pagamento",
-              entidadeId: pagamentoId,
-              descricao:
-                "Pagamento externo aprovado, mas sem vaga disponível. Requer análise e possível estorno.",
-              meta: {
-                eventoId,
-                provider: pagamento.provider,
-                providerRef: pagamento.providerRef,
-                statusLocal: pagamento.status,
-                motivo:
-                  "BILLING_EVENT_CAPACITY_EXCEEDED",
-              },
-            },
-          });
-        }
 
         console.error(
-          "[billing] Pagamento excedente aguardando conciliação:",
+          "[billing] Pagamento aguardando análise financeira:",
           {
             pagamentoId,
-            eventoId,
-            providerRef: pagamento.providerRef,
-          }
+            pendenciaId: pendencia.id,
+            recursoTipo: recurso.tipo,
+            recursoId: recurso.id,
+            motivo: recurso.motivo,
+          },
         );
 
         return res.status(503).json({
           ok: false,
+
           code:
-            "BILLING_EVENT_CAPACITY_RECONCILIATION_REQUIRED",
+            recurso.motivo ===
+            "BILLING_EVENT_CAPACITY_EXCEEDED"
+              ? "BILLING_EVENT_CAPACITY_RECONCILIATION_REQUIRED"
+              : "BILLING_EVENT_FINANCIAL_RECONCILIATION_REQUIRED",
+
           pagamentoId,
+          pendenciaId: pendencia.id,
+          motivo: recurso.motivo,
         });
-      } catch (erroAuditoria) {
+      } catch (erroRegistro) {
         console.error(
-          "[billing] Falha ao registrar conciliação:",
-          erroAuditoria
+          "[billing] Falha ao registrar pendência financeira:",
+          erroRegistro,
         );
 
         return res.status(503).json({
           ok: false,
           code:
-            "BILLING_EVENT_CAPACITY_AUDIT_FAILED",
+            "BILLING_PENDING_REGISTRATION_FAILED",
+          pagamentoId,
         });
       }
     }
@@ -9085,12 +10293,11 @@ export async function resetMetodologiasAvulsasDev(req: AuthenticatedRequest, res
       return res.status(403).json({ message: "Apenas admin pode resetar (dev)" });
     }
 
-    await prisma.metodologiaAssinante.deleteMany({});
-    await prisma.metodologiaItem.deleteMany({});
-    await prisma.metodologiaTreino.deleteMany({});
-    await prisma.metodologia.deleteMany({});
-
-    return res.json({ ok: true });
+    return res.status(409).json({
+      code: "RESET_METODOLOGIAS_AUDITORIA_PENDENTE",
+      message:
+        "O reset global de metodologias está temporariamente indisponível para preservar assinaturas, lives e históricos financeiros.",
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Erro ao resetar metodologias (dev)" });
@@ -9246,10 +10453,11 @@ export async function getAulasAoVivoPagas(
     const aulas =
       await prisma
         .aulaAoVivo
-        .findMany({
-          where: {
-            metodologiaId:
-              null,
+          .findMany({
+            where: {
+              arquivadoEm: null,
+              metodologiaId:
+                null,
             metodologiaAvulsaId:
               null,
             acessoPago:
@@ -9276,10 +10484,19 @@ export async function getAulasAoVivoPagas(
                   "FINALIZADA",
                 replayDisponivel:
                   true,
-                videoGravadoUrl: {
-                  not:
-                    null,
-                },
+                ...(
+                  process.env.ENABLE_REPLAY_PRIVADO === "true"
+                    ? {
+                        partesReplay: {
+                          some: {},
+                        },
+                      }
+                    : {
+                        videoGravadoUrl: {
+                          not: null,
+                        },
+                      }
+                ),
                 OR: [
                   {
                     finalizouEm: {

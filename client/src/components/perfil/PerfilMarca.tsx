@@ -12,29 +12,18 @@ import {
   ChevronRight,
   Plus,
 } from "lucide-react";
+import EventoPerfilCard from "../eventos/EventoPerfilCard.js";
+import {
+  type EventoPerfilItem,
+  unificarEventosPerfil,
+  filtrarProximosEventosPerfil,
+} from "../../utils/eventosPerfil.js";
 
 type Props = {
   idDaUrl?: string;
   hasCreator?: boolean;
   creatorUsuarioId?: string | null;
   tipoPerfil?: "marca" | "federacao";
-};
-
-type EventoPerfilItem = {
-  id: string;
-  origem:
-    | "EVENTO"
-    | "AULA_AO_VIVO";
-  acessoPago?: boolean;
-  precoAcesso?: number | null;
-  titulo: string;
-  descricao?: string | null;
-  data: string;
-  tipoLabel: string;
-  status: string;
-  cidade?: string | null;
-  estado?: string | null;
-  totalParticipantes?: number | null;
 };
 
 type MetodologiaPerfilItem = {
@@ -71,71 +60,6 @@ type MetodologiaPerfilItem = {
       string[];
   };
 };
-
-function formatarDataEvento(
-  valor?: string | null
-) {
-  if (!valor) {
-    return "Data não informada";
-  }
-
-  const data = new Date(valor);
-
-  if (
-    Number.isNaN(data.getTime())
-  ) {
-    return "Data não informada";
-  }
-
-  return data.toLocaleString(
-    "pt-BR",
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }
-  );
-}
-
-function formatarStatusEvento(
-  status?: string | null
-) {
-  const valor = String(
-    status || ""
-  ).toUpperCase();
-
-  if (valor === "AO_VIVO") {
-    return "Ao vivo";
-  }
-
-  if (valor === "AGENDADA") {
-    return "Agendada";
-  }
-
-  if (valor === "ABERTO") {
-    return "Aberto";
-  }
-
-  if (valor === "FINALIZADA") {
-    return "Finalizada";
-  }
-
-  if (valor === "ENCERRADO") {
-    return "Encerrado";
-  }
-
-  if (valor === "CANCELADA") {
-    return "Cancelada";
-  }
-
-  if (valor === "CANCELADO") {
-    return "Cancelado";
-  }
-
-  return status || "Evento";
-}
 
 export default function PerfilMarca({
   idDaUrl,
@@ -422,181 +346,13 @@ export default function PerfilMarca({
                 ? aulasPayload.data
                 : [];
 
-        const normaisNormalizados:
-          EventoPerfilItem[] =
-          eventosNormais.map(
-            (evento: any) => ({
-              id:
-                String(
-                  evento.id
-                ),
-
-              origem:
-                "EVENTO",
-
-              titulo:
-                String(
-                  evento.titulo ||
-                    evento.nome ||
-                    "Evento"
-                ),
-
-              descricao:
-                evento.descricao ??
-                null,
-
-              data:
-                String(
-                  evento.dataEvento ||
-                    evento.data ||
-                    evento.inicio ||
-                    ""
-                ),
-
-              tipoLabel:
-                String(
-                  evento.tipoLabel ||
-                    evento.tipo ||
-                    "Evento"
-                ),
-
-              status:
-                String(
-                  evento.status ||
-                    "ABERTO"
-                ),
-
-              cidade:
-                evento.cidade ??
-                null,
-
-              estado:
-                evento.estado ??
-                null,
-
-              totalParticipantes:
-                null,
-            })
-          );
-
-        const aulasNormalizadas:
-          EventoPerfilItem[] =
-          aulasAoVivo.map(
-            (aula: any) => ({
-              id:
-                String(
-                  aula.id
-                ),
-
-              origem:
-                "AULA_AO_VIVO",
-
-              acessoPago:
-                aula.acessoPago ===
-                true,
-
-              precoAcesso:
-                aula.precoAcesso ??
-                null,
-
-              titulo:
-                String(
-                  aula.titulo ??
-                    "Aula ao vivo"
-                ),
-
-              descricao:
-                aula.descricao ??
-                null,
-
-              data:
-                String(
-                  aula.dataInicio ??
-                    ""
-                ),
-
-              tipoLabel:
-                "Aula ao vivo",
-
-              status:
-                String(
-                  aula.status ??
-                    "AGENDADA"
-                ),
-
-              cidade:
-                null,
-
-              estado:
-                null,
-
-              totalParticipantes:
-                typeof aula.totalParticipantes ===
-                "number"
-                  ? aula.totalParticipantes
-                  : null,
-            })
-          );
-
-        const agora =
-          Date.now();
-
         const proximos =
-          [
-            ...normaisNormalizados,
-            ...aulasNormalizadas,
-          ]
-            .filter((evento) => {
-              const status =
-                String(
-                  evento.status ||
-                    ""
-                ).toUpperCase();
-
-              if (
-                status ===
-                "AO_VIVO"
-              ) {
-                return true;
-              }
-
-              if (
-                [
-                  "FINALIZADA",
-                  "FINALIZADO",
-                  "ENCERRADO",
-                  "ENCERRADA",
-                  "CANCELADA",
-                  "CANCELADO",
-                ].includes(status)
-              ) {
-                return false;
-              }
-
-              const timestamp =
-                new Date(
-                  evento.data
-                ).getTime();
-
-              return (
-                Number.isFinite(
-                  timestamp
-                ) &&
-                timestamp >= agora
-              );
-            })
-            .sort(
-              (
-                eventoA,
-                eventoB
-              ) =>
-                new Date(
-                  eventoA.data
-                ).getTime() -
-                new Date(
-                  eventoB.data
-                ).getTime()
-            );
+          filtrarProximosEventosPerfil(
+            unificarEventosPerfil(
+              eventosNormais,
+              aulasAoVivo
+            )
+          );
 
         const unicos =
           Array.from(
@@ -720,6 +476,7 @@ export default function PerfilMarca({
           perfilTipoIdProp={entidade.id}
           isVerified={usuario.verified ?? false}
           hasCreator={hasCreator}
+          creatorOrganizacaoId={entidade.organizacaoId ?? null}
           creatorUsuarioId={creatorUsuarioId}
           kpis={[
             { label: "Eventos", value: Number(data.metricas?.eventos ?? 0) },
@@ -833,6 +590,8 @@ export default function PerfilMarca({
 
           {aba === "eventos" && (
             <div className="mt-4 grid gap-5">
+              {isOwn && <div className="flex flex-wrap gap-2"><Link href="/eventos/novo" className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white">+ Criar evento</Link><Link href="/eventos/minhas-lives" className="rounded-lg border border-green-200 px-4 py-2 text-sm">Ver todos os eventos</Link></div>}
+
               <section className="mt-4 rounded-xl border bg-transparent p-4 shadow-sm">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -862,136 +621,19 @@ export default function PerfilMarca({
                   ) : eventosPreview.length >
                     0 ? (
                     <ul className="grid grid-cols-1 gap-3">
-                      {eventosPreview.map(
-                        (evento) => {
-                          const local = [
-                            evento.cidade,
-                            evento.estado,
-                          ]
-                            .filter(Boolean)
-                            .join(" - ");
-
-                          const participantes =
-                            evento.origem ===
-                              "AULA_AO_VIVO" &&
-                            typeof evento
-                              .totalParticipantes ===
-                              "number"
-                              ? `${evento.totalParticipantes} participante(s)`
-                              : "";
-
-                          const href =
-                            evento.origem ===
-                            "AULA_AO_VIVO"
-                              ? `/learning/live?aulaId=${encodeURIComponent(
-                                  evento.id
-                                )}`
-                              : `/eventos/${evento.id}`;
-
-                          return (
-                            <li key={`${evento.origem}_${evento.id}`}>
-                              <Link
-                                href={href}
-                                className="
-                                  flex flex-col gap-3
-                                  rounded-xl
-                                  border border-green-100
-                                  bg-white/70 p-3
-                                  hover:bg-white
-                                  sm:flex-row
-                                  sm:items-center
-                                "
-                              >
-                                <div
-                                  className="
-                                    flex h-10 w-10
-                                    shrink-0 items-center
-                                    justify-center
-                                    rounded-full
-                                    bg-green-100
-                                    text-green-800
-                                  "
-                                >
-                                  <CalendarClock className="h-5 w-5" />
-                                </div>
-
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm font-semibold text-green-900">
-                                    {evento.titulo}
-                                  </div>
-
-                                  <div className="mt-0.5 text-xs text-green-900/70">
-                                    {[
-                                      evento.tipoLabel,
-                                      formatarDataEvento(
-                                        evento.data
-                                      ),
-                                      local,
-                                      participantes,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" • ")}
-                                  </div>
-
-                                  {evento.descricao && (
-                                    <p className="mt-1 line-clamp-2 text-xs text-green-900/70">
-                                      {evento.descricao}
-                                    </p>
-                                  )}
-                                </div>
-
-                                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
-                                  {evento.origem ===
-                                    "AULA_AO_VIVO" && (
-                                    <span
-                                      className="
-                                        rounded-full
-                                        border border-green-200
-                                        bg-white
-                                        px-2 py-1
-                                        text-[11px]
-                                        font-medium
-                                        text-green-800
-                                      "
-                                    >
-                                      {evento.acessoPago
-                                        ? evento.precoAcesso != null &&
-                                          evento.precoAcesso > 0
-                                          ? evento.precoAcesso.toLocaleString(
-                                              "pt-BR",
-                                              {
-                                                style: "currency",
-                                                currency: "BRL",
-                                              }
-                                            )
-                                          : "Evento pago"
-                                        : "Gratuito"}
-                                    </span>
-                                  )}
-
-                                  <span
-                                    className="
-                                      rounded-full
-                                      border border-green-200
-                                      bg-green-50
-                                      px-2 py-1
-                                      text-[11px]
-                                      font-medium
-                                      text-green-800
-                                    "
-                                  >
-                                    {formatarStatusEvento(
-                                      evento.status
-                                    )}
-                                  </span>
-
-                                  <ChevronRight className="h-4 w-4 text-green-700" />
-                                </div>
-                              </Link>
-                            </li>
-                          );
-                        }
-                      )}
+                      {eventosPreview.map(evento => (
+                        <li
+                          key={
+                            evento.eventoId
+                              ? `evento:${evento.eventoId}`
+                              : `aula:${evento.aulaAoVivoId}`
+                          }
+                        >
+                          <EventoPerfilCard
+                            evento={evento}
+                          />
+                        </li>
+                      ))}
                     </ul>
                   ) : (
                     <div
@@ -1011,31 +653,19 @@ export default function PerfilMarca({
                   )}
                 </div>
 
-                {eventos.length > 5 && (
-                  <div className="mt-4 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMostrarTodosEventos(
-                          (anterior) =>
-                            !anterior
-                        )
-                      }
-                      className="
-                        rounded-lg
-                        border border-green-200
-                        px-4 py-2
-                        text-sm font-semibold
-                        text-green-900
-                        hover:bg-green-50
-                      "
-                    >
-                      {mostrarTodosEventos
-                        ? "Mostrar menos"
-                        : `Ver todos (${eventos.length})`}
-                    </button>
-                  </div>
-                )}
+                <div className="mt-4 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMostrarTodosEventos((anterior) => !anterior)
+                    }
+                    className="rounded-lg border border-green-200 px-4 py-2 text-sm font-semibold text-green-900 hover:bg-green-50"
+                  >
+                    {mostrarTodosEventos
+                      ? "Mostrar menos"
+                      : `Ver todos os eventos (${eventos.length})`}
+                  </button>
+                </div>
               </section>
 
               {entidadeEventoId ? (
