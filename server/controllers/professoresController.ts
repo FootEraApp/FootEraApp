@@ -82,37 +82,6 @@ export const listarAtletasDoProfessor = async (req: Request, res: Response) => {
   }
 };
 
-async function garantirOrganizacaoGestorProfessor(params: {
-  professorId: string;
-  tipo: "CLUBE" | "ESCOLINHA";
-  ownerId: string;
-}) {
-  const existente = await prisma.organizacaoGestor.findFirst({
-    where: {
-      professorId: params.professorId,
-      tipo: params.tipo as any,
-      ownerId: params.ownerId,
-    },
-    select: { id: true },
-  });
-
-  if (existente) {
-    await prisma.organizacaoGestor.update({
-      where: { id: existente.id },
-      data: { ativo: true },
-    });
-    return;
-  }
-
-  await prisma.organizacaoGestor.create({
-    data: {
-      professorId: params.professorId,
-      tipo: params.tipo as any,
-      ownerId: params.ownerId,
-      ativo: true,
-    },
-  });
-}
 
 async function resolveOrganizacao(organizacaoId?: string | null) {
   if (!organizacaoId) return { tipo: null as null, id: null as null };
@@ -1303,58 +1272,6 @@ export const listarHistoricoAtletasProfessor = async (req: Request, res: Respons
   }
 };
 
-export const vincularAtletaAoProfessor = async (req: Request, res: Response) => {
-  const { professorId } = req.params;
-  const { atletaId } = req.body;
-
-  if (!professorId || !atletaId) {
-    return res
-      .status(400)
-      .json({ message: "professorId e atletaId são obrigatórios." });
-  }
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      const relacaoExistente =
-        await tx.relacaoTreinamento.findFirst({
-          where: {
-            professorId,
-            atletaId,
-          },
-
-          orderBy: {
-            criadoEm: "desc",
-          },
-        });
-
-      if (relacaoExistente) {
-        await tx.relacaoTreinamento.update({
-          where: { id: relacaoExistente.id },
-          data: { encerradoEm: null, ativo: true },
-        });
-      } else {
-        await tx.relacaoTreinamento.create({
-          data: {
-            professorId,
-            atletaId,
-            ativo: true,
-          },
-        });
-      }
-
-      await tx.atleta.update({
-        where: { id: atletaId },
-        data: { statusConexao: "Aprovado" },
-      });
-    });
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error("Erro ao vincular atleta ao professor:", err);
-    return res
-      .status(500)
-      .json({ message: "Erro ao vincular atleta ao professor." });
-  }
-};
 
 export const desvincularAtletaDoProfessor = async (req: Request, res: Response) => {
   const { professorId } = req.params;

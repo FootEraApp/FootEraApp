@@ -2,7 +2,6 @@ import { Response, RequestHandler, Request } from "express";
 import { getIO } from "../socket.js";
 import { getDailyUsage } from "../services/usage.js";
 import { prisma } from "../prisma.js";
-import { deleteFromS3 } from "../middlewares/s3Upload.js";
 import {
   Prisma,
   VisibilidadePostagem,
@@ -406,27 +405,26 @@ async function emitirNovoPost(
   );
 }
 
-function getPostDateMs(post: any) {
-  const raw =
-    post?.dataCriacao ??
-    post?.createdAt ??
-    post?.criadoEm ??
-    post?.updatedAt ??
-    null;
-
-  const ms = raw ? new Date(raw).getTime() : 0;
+function getPostDateMs(post: any): number {
+  const ms = new Date(
+    post?.dataCriacao ?? ""
+  ).getTime();
 
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function ordenarPostsDestaquePrimeiro(posts: any[]) {
+function ordenarPostsMaisRecentes(posts: any[]) {
   return [...posts].sort((a, b) => {
-    const ad = a?.usuario?.destaque === true ? 1 : 0;
-    const bd = b?.usuario?.destaque === true ? 1 : 0;
+    const diferenca =
+      getPostDateMs(b) - getPostDateMs(a);
 
-    if (ad !== bd) return bd - ad;
+    if (diferenca !== 0) {
+      return diferenca;
+    }
 
-    return getPostDateMs(b) - getPostDateMs(a);
+    return String(b.id).localeCompare(
+      String(a.id)
+    );
   });
 }
 
@@ -711,7 +709,10 @@ export const getFeedPosts: RequestHandler = async (req, res) => {
 
     const postagensBase = await prisma.postagem.findMany({
       where,
-      orderBy: { dataCriacao: "desc" },
+      orderBy: [
+        { dataCriacao: "desc" },
+        { id: "desc" },
+      ],
       include: {
         ...postagemIncludeBase,
       },
@@ -733,7 +734,7 @@ export const getFeedPosts: RequestHandler = async (req, res) => {
       );
 
     const postagens =
-      ordenarPostsDestaquePrimeiro(
+      ordenarPostsMaisRecentes(
         postagensAutorizadas.map(
           normalizarOrganizacaoPost
         )

@@ -253,22 +253,8 @@ export default function LearningEventoAoVivoPage() {
     evento?.metodologia?.criadorUsuario?.nome ||
     "Creator do evento";
   
-  const labelPessoa =
-    evento?.pessoaDestaqueLabel ||
-    (evento?.temConvidado || evento?.convidadoNome || evento?.convidadoUsuario?.nome
-        ? "Convidado"
-        : "Creator");
 
-  const convidadoOuCreatorNome =
-    evento?.pessoaDestaqueNome ||
-    evento?.convidadoNome ||
-    evento?.convidadoUsuario?.nome ||
-    criadorNome;
 
-  const convidadoOuCreatorDescricao =
-    evento?.pessoaDestaqueDescricao ||
-    evento?.convidadoDescricao ||
-    (labelPessoa === "Convidado" ? "Convidado FootEra" : metodologiaTitulo);
 
   const convidadosLista = Array.isArray(evento?.convidados)
     ? evento.convidados.filter((c) => c?.nome || c?.usuario?.nome)

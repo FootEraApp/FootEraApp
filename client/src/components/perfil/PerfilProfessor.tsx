@@ -73,7 +73,6 @@ type CertificadoResumo = {
   codigoValidacao: string;
   pdfUrl?: string | null;
 };
-type Props = { idDaUrl?: string };
 type UsuarioMin = {
   id: string;
   nome: string;
@@ -268,7 +267,7 @@ export default function PerfilProfessor({
   const [vinculados, setVinculados] = useState<AtletaItem[] | null>(null);
   const [observados, setObservados] = useState<AtletaItem[] | null>(null);
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoItem[] | null>(null);
-  const [atividades, setAtividades] = useState<AtividadeRecente[] | null>(null);
+  const [, setAtividades] = useState<AtividadeRecente[] | null>(null);
   const [privacidade, setPrivacidade] = useState<{
     mostrarEmail: boolean;
   } | null>(null);

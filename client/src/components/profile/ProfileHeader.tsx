@@ -155,12 +155,12 @@ export default function ProfileHeader({
   const [pontosTotal, setPontosTotal] = useState<number>(pontuacao ?? 0);
   const [ehFavorito, setEhFavorito] = useState(false);
   const [seguindo, setSeguindo] = useState<boolean | null>(null);
-  const [followPendente, setFollowPendente] = useState(false);
-  const [treinoJunto, setTreinoJunto] = useState<boolean>(false);
-  const [souSolicitanteTreino, setSouSolicitanteTreino] = useState<boolean | null>(null);
+  const [, setFollowPendente] = useState(false);
+  const [, setTreinoJunto] = useState<boolean>(false);
+  const [, setSouSolicitanteTreino] = useState<boolean | null>(null);
   const [temVinculoTreino, setTemVinculoTreino] = useState(false);
   const [
-    solicitacaoTreinoRecebidaId,
+,
     setSolicitacaoTreinoRecebidaId,
   ] = useState<string | null>(
     null
@@ -172,7 +172,7 @@ export default function ProfileHeader({
   const [carregandoObs, setCarregandoObs] = useState(false);
   const [podeObservar, setPodeObservar] = useState(false);
   const [perfilTipo, setPerfilTipo] = useState<string | null>(perfilTipoProp ?? null);
-  const [perfilTipoId, setPerfilTipoId] = useState<string | null>(perfilTipoIdProp ?? null);
+  const [, setPerfilTipoId] = useState<string | null>(perfilTipoIdProp ?? null);
   const [checouVinculo, setChecouVinculo] = useState(false);
   const [
     vinculoRefreshKey,
@@ -1176,97 +1176,6 @@ export default function ProfileHeader({
     return r.ok;
   }
 
-  async function cancelarSolicitacaoTreino(usuarioAlvoId: string) {
-    const token = Storage.token;
-    if (!token) return false;
-
-    let solicitacaoId: string | null = null;
-    try {
-      const r = await fetch(
-        `${API.BASE_URL}/api/solicitacoes-treino/minhas`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (r.status === 401) {
-        handleAuthError(
-          { status: 401 },
-          {
-            message:
-              "Sua sessão expirou. Entre novamente para continuar.",
-          }
-        );
-
-        return false;
-      }
-
-      if (r.ok) {
-        const arr = await r.json();
-        const pend = (arr || []).find((x: any) => {
-          const envolve = [
-            x.destinatarioId,
-            x.solicitanteId,
-            x.usuarioId,
-            x.userId,
-          ].includes(usuarioAlvoId);
-          const s = String(x.status || "");
-          return /pend|solic|aguard|ativ|aprov|aceit/i.test(s);
-        });
-        solicitacaoId = pend?.id ?? null;
-      }
-    } catch {}
-
-    if (solicitacaoId) {
-      const del = await fetch(
-        `${API.BASE_URL}/api/solicitacoes-treino/${encodeURIComponent(
-          solicitacaoId
-        )}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (del.status === 401) {
-        handleAuthError(
-          { status: 401 },
-          {
-            message:
-              "Sua sessão expirou. Entre novamente para continuar.",
-          }
-        );
-
-        return false;
-      }
-
-      return del.ok || del.status === 204;
-    }
-
-    const delBody = await fetch(`${API.BASE_URL}/api/solicitacoes-treino`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ destinatarioId: usuarioAlvoId }),
-    });
-    if (delBody.status === 401) {
-      handleAuthError(
-        { status: 401 },
-        {
-          message:
-            "Sua sessão expirou. Entre novamente para continuar.",
-        }
-      );
-
-      return false;
-    }
-
-    return (
-      delBody.ok ||
-      delBody.status === 204 ||
-      delBody.status === 404
-    );
-  }
 
   const abrirModalCompartilhar =
     () => {
@@ -2040,7 +1949,6 @@ export default function ProfileHeader({
 
   const treinoLoading = !checouVinculo && !isOwnProfile && !isMe;
   const treinoDisabled = treinoLoading;
-  const alvoTipoNorm = String(perfilTipo || perfilTipoProp || "").toLowerCase();
 
   const mostrarTreinarJuntos =
     !isOwnProfile &&

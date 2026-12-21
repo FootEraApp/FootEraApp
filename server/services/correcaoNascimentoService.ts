@@ -626,6 +626,41 @@ export async function decidirCorrecaoNascimento(args: {
           ? "APROVADA"
           : "REJEITADA";
 
+      if (
+        process.env.ENABLE_BIRTH_DOCUMENT_RETENTION === "true"
+      ) {
+        const diasRetencao = Number(
+          process.env.BIRTH_DOCUMENT_RETENTION_DAYS
+        );
+
+        if (
+          !Number.isInteger(diasRetencao) ||
+          diasRetencao <= 0 ||
+          diasRetencao > 365
+        ) {
+          throw new CorrecaoNascimentoError(
+            "BIRTH_RETENTION_CONFIG_INVALID",
+            "Prazo de retenção documental não configurado.",
+            503
+          );
+        }
+
+        const expiraEm = new Date(
+          agora.getTime() +
+            diasRetencao * 24 * 60 * 60 * 1000
+        );
+
+        await tx.documentoCorrecaoNascimento.updateMany({
+          where: {
+            solicitacaoId,
+            expiraEm: null,
+          },
+          data: {
+            expiraEm,
+          },
+        });
+      }
+
       await tx.solicitacaoCorrecaoNascimento.update({
         where: { id: solicitacaoId },
         data: {

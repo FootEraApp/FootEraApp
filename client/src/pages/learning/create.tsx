@@ -23,7 +23,6 @@ import {
   createMetodologiaEstruturaItens,
   deleteMetodologiaEstruturaItens,
   uploadMetodologiaFile,
-  listMinhasMetodologiasCriadas,
   updateMetodologiaAvulsa,
   getMetodologiaAvulsaById,
   createMetodologiaAvulsaCompleta,
@@ -117,22 +116,6 @@ type LocalEstrutura = LearningEstruturaInput & {
   itens: LocalItem[];
 };
 type DestinoMetodologia = "LEARNING" | "AVULSA";
-type LearningDraft = {
-  step: 1 | 2;
-  tipoMetodologia: LearningMetodoTipo | null;
-  estruturaTipo: LearningEstruturaTipo | null;
-  titulo: string;
-  descricao: string;
-  publicoAlvo: PublicoOption;
-  area: AreaOption;
-  geraCertificado: boolean;
-  geraBadge: boolean;
-  capaUrl: string;
-  capaPreviewUrl: string | null;
-  estruturas: LocalEstrutura[];
-  destinoMetodologia: DestinoMetodologia;
-  precoAssinaturaMensal: string;
-};
 
 const LEARNING_DRAFT_KEY = "learning_create_draft_v1";
 const DURACOES = [2, 4, 6, 8];
@@ -226,9 +209,6 @@ function toInputDate(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 
 const SAO_PAULO_TZ = "America/Sao_Paulo";
 
@@ -1806,8 +1786,6 @@ export default function LearningCreatePage() {
         })),
       };
 
-      const { ativo: _ativoCriacao, ...payloadEdicao } = payloadBase;
-
       if (!editMetodologiaId) {
         if (destinoMetodologia === "LEARNING") {
           await createMetodologiaCompleta(payloadBase);
@@ -2195,7 +2173,6 @@ export default function LearningCreatePage() {
     );
   }
 
-  const hojeInput = toInputDate(startOfToday());
   const minInicioInput = toInputDate(addDays(startOfToday(), 0));
   const maxInicioInput = toInputDate(addDays(startOfToday(), 42));
   const minFinalInput = toInputDate(addDays(startOfToday(), 14));

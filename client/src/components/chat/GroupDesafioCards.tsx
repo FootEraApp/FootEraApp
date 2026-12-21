@@ -78,7 +78,6 @@ export function CardDesafioGrupo({ msg }: { msg: MsgGrupo }) {
     pontuacao,
     enviados: enviadosJson = 0,
     total: totalJson = 0,
-    linkSubmissao,
     desafioId: desafioIdJson,
   } = (msg.conteudoJson || {}) as {
     titulo: string; prazo?: string; pontos?: number; pontuacao?: number;

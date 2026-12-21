@@ -1,4 +1,4 @@
-import { Dumbbell, Flame, Timer, ChevronRight, Home, Sparkles } from "lucide-react";
+import { Dumbbell, Flame, ChevronRight, Home, Sparkles } from "lucide-react";
 import { useLocation } from "wouter";
 
 type Props = {

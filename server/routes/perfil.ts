@@ -28,17 +28,8 @@ import {
   atualizarPosicaoAtletaGerenciado,
 } from "../controllers/perfilController.js";
 import { authenticateToken, optionalAuthenticateToken } from "../middlewares/auth.js";
-import multer from "multer";
 import { uploadToS3 } from "../middlewares/s3Upload.js";
 
-const storage = multer.diskStorage({
-  destination: function (_req, _file, cb) {
-    cb(null, "uploads/");
-  },
-  filename: function (_req, file, cb) {
-    cb(null, Date.now() + "-" + file.originalname);
-  },
-});
 
 const router = Router();
 

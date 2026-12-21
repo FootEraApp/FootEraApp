@@ -34,7 +34,6 @@ import {
   unificarEventosPerfil,
   filtrarProximosEventosPerfil,
 } from "../../utils/eventosPerfil.js";
-import MeusPapeisCard from "../context/MeusPapeisCard.js";
 import {
   UserContext,
 } from "../../context/UserContext.js";
@@ -901,21 +900,7 @@ export default function PerfilEscola({
     }
   }
 
-  const TIMEZONE_BR = "America/Sao_Paulo";
 
-  function getDiaBR(value?: string | null) {
-    if (!value) return "";
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: TIMEZONE_BR,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(date);
-  }
 
   function getNomePessoa(item?: any) {
     if (!item) return "";
@@ -925,16 +910,6 @@ export default function PerfilEscola({
     ).trim();
   }
 
-  function getCriadorLabelFromCreator(resp?: any) {
-    if (!resp) return "";
-
-    return (
-      getNomePessoa(resp.creator) ||
-      getNomePessoa(resp.creator?.usuario) ||
-      getNomePessoa(resp.usuario) ||
-      getNomePessoa(resp)
-    );
-  }
 
   function getConvidadosLabelFromAula(aula?: any) {
     if (!aula) return "";
@@ -1562,7 +1537,6 @@ export default function PerfilEscola({
               <ul className="space-y-3">
                 {atividades.slice(0, 6).map((a) => {
                   const d = parseDateSafe(a);
-                  const label = d ? d.toLocaleDateString("pt-BR") : "—";
 
                   const content = (
                     <div className="flex items-center gap-3">

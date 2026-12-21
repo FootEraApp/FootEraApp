@@ -52,41 +52,9 @@ const TIMER_CONTINUE_KEY = (id: string) =>
 const CHECKLIST_KEY = (id: string) =>
   `footera:treino-metodologia:checklist:${id}`;
 
-function lerTempoTreinoMs(id: string): number {
-  const inicio = Number(localStorage.getItem(TIMER_KEY(id)));
-  const pausado = Number(localStorage.getItem(TIMER_PAUSED_KEY(id)) || 0);
 
-  if (inicio > 0 && Number.isFinite(inicio)) {
-    return Math.max(0, pausado + Date.now() - inicio);
-  }
 
-  return Math.max(0, pausado);
-}
 
-function pausarTempoTreino(id: string): number {
-  const tempoMs = lerTempoTreinoMs(id);
-
-  localStorage.setItem(TIMER_PAUSED_KEY(id), String(tempoMs));
-  localStorage.removeItem(TIMER_KEY(id));
-  localStorage.removeItem(TIMER_CONTINUE_KEY(id));
-
-  return Math.floor(tempoMs / 1000);
-}
-
-function continuarTempoTreino(id: string): void {
-  const inicio = Number(localStorage.getItem(TIMER_KEY(id)));
-
-  if (!(inicio > 0 && Number.isFinite(inicio))) {
-    localStorage.setItem(TIMER_KEY(id), String(Date.now()));
-  }
-
-  localStorage.setItem(TIMER_CONTINUE_KEY(id), "1");
-}
-
-function retomarTempoTreino(id: string): void {
-  localStorage.setItem(TIMER_KEY(id), String(Date.now()));
-  localStorage.removeItem(TIMER_CONTINUE_KEY(id));
-}
 
 function limparTempoTreino(id: string): void {
   localStorage.removeItem(TIMER_KEY(id));
@@ -295,7 +263,7 @@ export default function TreinoMetodologiaPage() {
   const [salvando, setSalvando] = useState(false);
   const [treino, setTreino] = useState<TreinoProgramadoDetalhe | null>(null);
   const [treinoAgendadoId, setTreinoAgendadoId] = useState<string>("");
-  const [startedAtIso, setStartedAtIso] = useState<string | null>(null);
+  const [, setStartedAtIso] = useState<string | null>(null);
   const [status, setStatus] = useState<"PENDING" | "IN_PROGRESS" | "READY_TO_SUBMIT">("PENDING");
   const [elapsedSec, setElapsedSec] = useState(0);
   const tempoOficialRef = useRef({

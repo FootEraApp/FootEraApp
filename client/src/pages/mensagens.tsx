@@ -1,7 +1,7 @@
 import { toast } from "@/lib/toast";
 import { useContext, useEffect, useState, useRef, useMemo } from "react";
 import { useLocation, Link } from "wouter";
-import { Share2, Mic, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
+import { Share2, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
 import Storage from "../../../server/utils/storage.js";
 import { API } from "../config.js";
 import socket from "../services/socket.js";
@@ -677,11 +677,6 @@ export default function PaginaMensagens() {
   const RECENTS_KEY = "mensagens_recent_usuarios";
 
 
-  function initials(name?: string) {
-    if (!name) return "U";
-    const parts = name.trim().split(/\s+/).slice(0, 2);
-    return parts.map(p => p[0]?.toUpperCase() ?? "").join("") || "U";
-  }
 
   function nomeUsuarioByIdSync(id: string) {
     const cached = usuariosCache[id];

@@ -20,12 +20,6 @@ const pickNumber = (...vals: any[]): number => {
   return 0;
 }
 
-const normaliza = (s?: string | null) =>
-  String(s || "")
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 
 const sumFromObject = (obj: any, scored = false): number => {
   if (!obj || typeof obj !== "object") return 0;

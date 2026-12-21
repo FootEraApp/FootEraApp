@@ -5,7 +5,6 @@ import {
 } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
@@ -181,25 +180,7 @@ async function main() {
       expiresIn: "30m",
     });
 
-  const tokenInvalido =
-    jwt.sign({
-      id: espectador.id,
 
-      tokenVersion:
-        espectador.tokenVersion + 1,
-    }, secret, {
-      expiresIn: "30m",
-    });
-
-  const tokenExpirado =
-    jwt.sign({
-      id: espectador.id,
-
-      tokenVersion:
-        espectador.tokenVersion,
-    }, secret, {
-      expiresIn: -60,
-    });
 
   pass("Usuarios e tokens QA preparados");
 

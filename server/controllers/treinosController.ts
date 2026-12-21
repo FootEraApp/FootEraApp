@@ -6521,7 +6521,6 @@ export async function criarTreinoProgramado(
       nivel,
       exercicios,
       tipoTreino,
-      objetivo,
       duracao,
       dataTreino,
       dataAgendada,
@@ -9217,29 +9216,6 @@ export async function statusDesafiosSemanais(
   }
 }
 
-export async function listarAgendados(req: Request, res: Response) {
-  try {
-    const atletaId = String(req.query.atletaId);
-    const apenasFuturos = String(req.query.apenasFuturos || "1") === "1";
-
-    if (!atletaId)
-      return res.status(400).json({ message: "atletaId obrigatório" });
-
-    const where: any = { atletaId };
-    if (apenasFuturos) where.dataTreino = { gte: startOfDay(new Date()) };
-
-    const itens = await prisma.treinoAgendado.findMany({
-      where,
-      orderBy: { dataTreino: "asc" },
-      include: { treinoProgramado: true },
-    });
-
-    res.json(itens);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Erro ao listar agendados", err });
-  }
-}
 
 export async function getTreinoStatus(
   req: AuthenticatedRequest,
@@ -10232,7 +10208,6 @@ export async function iniciarTreinoAgendado(
 ) {
   try {
     const { id } = req.params;
-    const usuarioId = req.userId!;
 
     const atletaOperacao =
       await resolverAtletaOperacao(

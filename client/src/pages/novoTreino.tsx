@@ -14,9 +14,6 @@ import Storage from "../../../server/utils/storage.js";
 import { API } from "../config.js";
 import { TreinosApi } from "../utils/treinosApi.js";
 import type { TreinoCreatePayload } from "../utils/treinos.types.js";
-import {
-  montarExerciciosParaPayload,
-} from "../utils/treinos.helpers.js";
 import BottomNav from "@/components/layout/BottomNav.js";
 import axios from "axios";
 import Avatar from "../components/shared/Avatar.js";
@@ -1288,10 +1285,6 @@ export default function NovoTreino() {
     };
   }, [ehResponsavelGerenciando, atletaIdGerenciado]);
 
-  const treinoIdEdit =
-    getQueryParam(search, "id") ||
-    getQueryParam(search, "treinoId") ||
-    getQueryParam(search, "programadoId");
   const editId = useMemo(() => {
     const qs = route.includes("?") ? route.split("?")[1] : "";
     const sp = new URLSearchParams(qs);
@@ -1373,7 +1366,6 @@ export default function NovoTreino() {
   const [capaPreview, setCapaPreview] = useState<string>("");
   const [capaUrl, setCapaUrl] = useState<string>("");        
   const [editProgramadoId, setEditProgramadoId] = useState<string>("");
-  const [categoriaSelecionada, setCategoriaSelecionada] = useState([]);
   type AbaTreinosAtleta = "meu_professor" | "footera" | "salvos";
   const [abaTreinosAtleta, setAbaTreinosAtleta] = useState<AbaTreinosAtleta>("meu_professor");
   const [buscaTreinoAtleta, setBuscaTreinoAtleta] = useState("");
@@ -1424,7 +1416,7 @@ export default function NovoTreino() {
     treinosFootera,
   ]);
 
-  const [professorVinculadoIds, setProfessorVinculadoIds] = useState<string[]>([]);
+  const [, setProfessorVinculadoIds] = useState<string[]>([]);
   const [atletasVinculados, setAtletasVinculados] = useState<AtletaVinculado[]>([]);
   const [atletasSelecionados, setAtletasSelecionados] = useState<string[]>([]);
   const [elencos, setElencos] = useState<Elenco[]>([]);
@@ -1439,10 +1431,10 @@ export default function NovoTreino() {
   const [objetivo, setObjetivo] = useState<string>("");
   const [iniciado, setIniciado] = useState<boolean>(false);
   const [exerciciosSelecionados, setExerciciosSelecionados] = useState<ExItemUILocal[]>([]);
-  const [pontuacao, setPontuacao] = useState<number>(0);
-  const [metas, setMetas] = useState<string>("");
-  const [dicas, setDicas] = useState<string[]>([]);
-  const [isParceiro, setIsParceiro] = useState<boolean>(false);
+  const [pontuacao] = useState<number>(0);
+  const [metas] = useState<string>("");
+  const [dicas] = useState<string[]>([]);
+  const [isParceiro] = useState<boolean>(false);
   const [treinoFootera, setTreinoFootera] = useState<boolean>(false);
   const [filtroEx, setFiltroEx] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState<string>("Todas as categorias");
@@ -1465,7 +1457,7 @@ export default function NovoTreino() {
   const [horaAgendamento, setHoraAgendamento] = useState<string>("18:00");
   const [horaAgendamentoInput, setHoraAgendamentoInput] = useState<string>("18:00");
   const [meusExercicios, setMeusExercicios] = useState<MeuExercicioItem[]>([]);
-  const [loadingMeusExercicios, setLoadingMeusExercicios] = useState(false);
+  const [loadingMeusExercicios] = useState(false);
   const [nivel, setNivel] = useState<NivelTreino>("Base");
   const [sessoesTreino, setSessoesTreino] = useState<string[]>([
     "Aquecimento",
@@ -1655,7 +1647,7 @@ export default function NovoTreino() {
   };
 
   const [exerciciosPersonalizados, setExerciciosPersonalizados] = useState<ExercicioPersonalizadoItem[]>([]);
-  const [loadingPersonalizados, setLoadingPersonalizados] = useState(false);
+  const [loadingPersonalizados] = useState(false);
 
   function hhmmNow() {
     const now = new Date();
@@ -3883,13 +3875,6 @@ export default function NovoTreino() {
         return; 
       }
 
-      const exerciciosRaw = montarExerciciosParaPayload(
-        exerciciosSelecionados.map((e) => ({
-          ...e,
-          videoDemonstrativoUrl:
-            e.videoUrl && String(e.videoUrl).startsWith("blob:") ? null : (e.videoUrl ?? null),
-        })) as any,
-      );
 
       const exerciciosValidos = (exerciciosSelecionados || []).filter((x: any) => {
         const id = x?.exercicioId ?? x?.idCatalogo ?? x?.exercicio?.id ?? x?.id ?? null;
@@ -4204,7 +4189,7 @@ export default function NovoTreino() {
                 headers,
               }
             );
-          const jj = await rr.json().catch(() => null);
+          await rr.json().catch(() => null);
         } catch (e) {
           console.warn("[NovoTreino] DEBUG confirmacao falhou:", e);
         }

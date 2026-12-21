@@ -31,9 +31,6 @@ export function prepararAudioPrivado(req: Request, _res: Response, next: () => v
   next();
 }
 
-export function prepararAudioGrupo(_req: Request, _res: Response, next: () => void): void {
-  next();
-}
 
 export async function baixarChatAudioPrivado(req: Request, res: Response): Promise<void> {
   const uid = String(req.userId ?? "");

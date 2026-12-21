@@ -28,9 +28,6 @@ interface Perfil {
   isPro?: boolean;
 }
 
-type Props = {
-  idDaUrl?: string;
-};
 
 type CertificadoResumo = {
   id: string;

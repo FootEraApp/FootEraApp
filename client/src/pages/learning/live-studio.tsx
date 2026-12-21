@@ -144,8 +144,8 @@ const VIDEO_FULL_HD = {
   index: 0,
   x: 0,
   y: 0,
-  width: 1920,
-  height: 1080,
+  width: 1280,
+  height: 720,
 };
 
 export default function LearningLiveStudioPage() {
@@ -708,47 +708,6 @@ export default function LearningLiveStudioPage() {
     );
   }, [isFinished]);
 
-  async function registrarPresenca(showError = false) {
-    if (!aulaId) return;
-
-    const token = getToken();
-    if (!token) return;
-
-    try {
-      const res = await fetch(`${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/presenca`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(json?.message || "Erro ao registrar presença.");
-      }
-
-      setAula((prev) =>
-        prev
-          ? {
-              ...prev,
-              totalOnline:
-                typeof json?.totalOnline === "number"
-                  ? json.totalOnline
-                  : prev.totalOnline,
-              totalParticipantes:
-                typeof json?.totalParticipantes === "number"
-                  ? json.totalParticipantes
-                  : prev.totalParticipantes,
-            }
-          : prev
-      );
-    } catch (e: any) {
-      if (showError) {
-        console.warn("[LIVE STUDIO] Falha ao registrar presença:", e?.message || e);
-      }
-    }
-  }
 
   async function solicitarEncerramentoSessaoTransmissao(
     sessao: SessaoTransmissaoEstudio,
@@ -763,13 +722,11 @@ export default function LearningLiveStudioPage() {
     }
 
     try {
-      await fetch(
+      const resposta = await fetch(
         `${API.BASE_URL}/api/aulas-ao-vivo/${sessao.aulaId}/sessao/encerrar`,
         {
           method: "POST",
-
           keepalive: true,
-
           headers: {
             "Content-Type":
               "application/json",
@@ -788,8 +745,27 @@ export default function LearningLiveStudioPage() {
         },
       );
 
-    } catch {
-    }
+      if (!resposta.ok && import.meta.env.DEV) {
+          console.warn(
+            "[LIVE-AUTH] Encerramento da sessão recusado.",
+            {
+              status: resposta.status,
+            }
+          );
+        }
+      } catch (error: unknown) {
+        if (import.meta.env.DEV) {
+          console.warn(
+            "[LIVE-AUTH] Falha ao solicitar encerramento.",
+            {
+              tipo:
+                error instanceof Error
+                  ? error.name
+                  : "UNKNOWN_ERROR",
+            }
+          );
+        }
+      }
   }
 
   function invalidarSessaoTransmissaoLocal() {
@@ -939,7 +915,7 @@ export default function LearningLiveStudioPage() {
     const timeout =
       window.setTimeout(
         () => controlador.abort(),
-        5000
+        10000
       );
 
     try {
@@ -1056,7 +1032,21 @@ export default function LearningLiveStudioPage() {
           novaExpiracao,
       };
 
-    } catch {
+    } catch (error: unknown) {
+      if (import.meta.env.DEV) {
+        console.warn(
+          "[LIVE-AUTH] Falha na renovação da sessão.",
+          {
+            tipo:
+              error instanceof Error
+                ? error.name
+                : "UNKNOWN_ERROR",
+            tempoMs:
+              Date.now() - inicioRequisicao,
+          }
+        );
+      }
+
       const atual =
         sessaoTransmissaoRef.current;
 
@@ -1307,15 +1297,22 @@ export default function LearningLiveStudioPage() {
       }
 
       if (!res.ok) {
+        const mensagemErro =
+          json?.message ||
+          "Erro ao carregar chat.";
+
         if ([401, 403, 404].includes(res.status)) {
           revogarAcessoEstudio();
 
           setMessages([]);
+
+          setBroadcastError(
+            mensagemErro
+          );
         }
 
         throw new Error(
-          json?.message ||
-          "Erro ao carregar chat."
+          mensagemErro
         );
       }
 
@@ -3467,7 +3464,7 @@ export default function LearningLiveStudioPage() {
         height: VIDEO_FULL_HD.height,
       },
       maxFramerate: 30,
-      maxBitrate: 8500,
+      maxBitrate: 3500,
     };
 
 
@@ -3551,7 +3548,7 @@ export default function LearningLiveStudioPage() {
 
         if (
           estado === "connected" ||
-          estado === "active"
+          estado === "completed"
         ) {
           broadcastConectadoRef.current = true;
 
@@ -3684,6 +3681,9 @@ export default function LearningLiveStudioPage() {
     return client;
 
     } catch (error) {
+      pararProgramCanvasStream();
+      pararAudioLiveProcessado();
+
       if (
         broadcastClientRef.current === client
       ) {
@@ -3763,7 +3763,7 @@ export default function LearningLiveStudioPage() {
       );
 
       if (config.sessaoId) {
-        await renovarSessaoTransmissaoEstudio();
+        void renovarSessaoTransmissaoEstudio();
       }
 
       exigirEstudioAutorizado(
@@ -3774,7 +3774,52 @@ export default function LearningLiveStudioPage() {
         config.sessaoId
       );
 
-      const startResult = await client.startBroadcast(streamKeyLimpa);
+      const limiteConexao =
+        Date.now() + 20_000;
+
+      let inicioExpirado = false;
+      let timeoutInicio: number | undefined;
+
+      let startResult: any;
+
+      try {
+        startResult = await Promise.race([
+          Promise.resolve(
+            client.startBroadcast(streamKeyLimpa)
+          ).then(async (resultado) => {
+            if (
+              inicioExpirado ||
+              broadcastClientRef.current !== client ||
+              geracaoInicio !== estudioGeracaoRef.current
+            ) {
+              await pararBroadcastSeguro(client);
+
+              throw new Error(
+                "A tentativa de transmissão foi encerrada."
+              );
+            }
+
+            return resultado;
+          }),
+
+          new Promise<never>((_, reject) => {
+            timeoutInicio = window.setTimeout(() => {
+              inicioExpirado = true;
+
+              reject(
+                new Error(
+                  "O IVS demorou demais para estabelecer a conexão. " +
+                  "Aguarde a liberação da sessão e tente novamente."
+                )
+              );
+            }, 20_000);
+          }),
+        ]);
+      } finally {
+        if (timeoutInicio !== undefined) {
+          window.clearTimeout(timeoutInicio);
+        }
+      }
 
       exigirEstudioAutorizado(
         geracaoInicio
@@ -3802,9 +3847,6 @@ export default function LearningLiveStudioPage() {
         );
       }
 
-      const limiteConexao =
-        Date.now() + 15000;
-
       while (Date.now() < limiteConexao) {
         exigirEstudioAutorizado(
           geracaoInicio
@@ -3829,7 +3871,7 @@ export default function LearningLiveStudioPage() {
 
         if (
           estadoAtual === "connected" ||
-          estadoAtual === "active"
+          estadoAtual === "completed"
         ) {
           break;
         }
@@ -3885,7 +3927,7 @@ export default function LearningLiveStudioPage() {
 
       const transmissaoAceita =
         estadoNormalizado === "connected" ||
-        estadoNormalizado === "active";
+        estadoNormalizado === "completed";
 
       if (!transmissaoAceita) {
         await pararBroadcastSeguro(client);
@@ -4050,6 +4092,9 @@ export default function LearningLiveStudioPage() {
           : dadosConfirmados
       );
     } catch (e: any) {
+      pararProgramCanvasStream();
+      pararAudioLiveProcessado();
+
       const sessao =
         obterSessaoTransmissaoAtual();
 
@@ -4097,84 +4142,6 @@ export default function LearningLiveStudioPage() {
     }
   }
 
-  async function sincronizarReplayComTentativas(tentativas = 3) {
-    const token = getToken();
-
-    if (!aulaId) return false;
-
-    if (
-      aula?.status === "FINALIZADA" &&
-      aula.replayDisponivel === true
-    ) {
-      setBroadcastError(null);
-      return true;
-    }
-
-    for (let tentativa = 1; tentativa <= tentativas; tentativa++) {
-      try {
-        const syncRes = await fetch(
-          `${API.BASE_URL}/api/aulas-ao-vivo/${aulaId}/sincronizar-replay`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-          }
-        );
-
-        const syncJson = await syncRes.json().catch(() => ({}));
-
-        if (syncRes.ok && syncJson?.item) {
-          const item = syncJson.item;
-
-          setAula((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  replayDisponivel: item?.replayDisponivel === true,
-                  videoGravadoUrl: item?.videoGravadoUrl || prev.videoGravadoUrl,
-                  thumbUrl: item?.thumbUrl || prev.thumbUrl,
-                }
-              : prev
-          );
-
-          setBroadcastError(null);
-          await carregarAula(false);
-
-          return item?.replayDisponivel === true;
-        }
-
-        if (syncRes.status === 202 || syncJson?.processing) {
-          setBroadcastError(
-            syncJson?.message ||
-              "Replay ainda está processando no S3. Aguarde alguns minutos."
-          );
-
-          if (tentativa < tentativas) {
-            await new Promise((resolve) =>
-              setTimeout(resolve, 30_000)
-            );
-
-            continue;
-          }
-
-          return false;
-        }
-
-        console.warn(`[REPLAY] Tentativa ${tentativa} falhou:`, syncJson);
-      } catch (e) {
-        console.warn(`[REPLAY] Tentativa ${tentativa} com erro:`, e);
-      }
-
-      if (tentativa < tentativas) {
-        await new Promise((resolve) => setTimeout(resolve, 30000));
-      }
-    }
-
-    setBroadcastError("Live finalizada. O replay ainda está processando no S3.");
-    return false;
-  }
 
   async function finalizarLive() {
     if (

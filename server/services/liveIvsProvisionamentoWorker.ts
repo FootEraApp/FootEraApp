@@ -126,9 +126,72 @@ export async function revogarProvisionamentoIvs(alvo: Alvo, gateway: GatewayRevo
   });
   if (!reserva) return { processada: false, revogada: false, ignorada: true };
 
+  let etapaRevogacao = "VALIDACAO_RECURSOS";
+
+  const gatewayComDiagnostico: GatewayRevogacaoIvs = {
+    async excluirChave(arn) {
+      etapaRevogacao = "DeleteStreamKey";
+
+      await gateway.excluirChave(arn);
+    },
+
+    async interromperStream(arn) {
+      etapaRevogacao = "StopStream";
+
+      await gateway.interromperStream(arn);
+    },
+
+    async streamAtiva(arn) {
+      etapaRevogacao = "GetStream/ListStreamKeys";
+
+      return gateway.streamAtiva(arn);
+    },
+
+    ...(gateway.confirmarCanalSemChaves
+      ? {
+          async confirmarCanalSemChaves(arn: string) {
+            etapaRevogacao = "ListStreamKeys";
+
+            await gateway.confirmarCanalSemChaves!(arn);
+          },
+        }
+      : {}),
+  };
+
   try {
-    await revogarRecursosIvs(reserva, gateway);
-  } catch {
+    await revogarRecursosIvs(
+      reserva,
+      gatewayComDiagnostico
+    );
+  } catch (error: unknown) {
+    const erro = error as {
+      name?: string;
+      message?: string;
+      $metadata?: {
+        httpStatusCode?: number;
+        requestId?: string;
+      };
+    } | null;
+
+    const codigoInterno =
+      typeof erro?.message === "string" &&
+      /^IVS_[A-Z0-9_]+$/.test(erro.message)
+        ? erro.message
+        : undefined;
+
+    console.error(
+      "[LIVE-IVS] Falha detalhada na revogacao.",
+      {
+        aulaId: alvo.aulaId,
+        provisionamentoId: alvo.provisionamentoId,
+        etapa: etapaRevogacao,
+        erro: erro?.name ?? "UNKNOWN_ERROR",
+        codigoInterno,
+        statusHttp: erro?.$metadata?.httpStatusCode,
+        requestId: erro?.$metadata?.requestId,
+      }
+    );
+
     await executarTransacaoAutorizacao(async tx => {
       await tx.liveIvsProvisionamento.updateMany({
         where: { id: alvo.provisionamentoId, status: "REVOGANDO", operacaoReservaId: reservaId },

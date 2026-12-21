@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
 import { toast } from "@/lib/toast";
 import { format } from "date-fns";
 import { publicImgUrl } from "../../utils/publicUrl.js";
 import { FaHeart, FaRegCommentDots, FaRetweet, FaShare } from "react-icons/fa";
-import { APP, API } from "../../config.js";
+import { API } from "../../config.js";
 import Storage from "../../../../server/utils/storage.js";
 import axios from "axios";
 import { X } from "lucide-react";
@@ -144,10 +143,6 @@ function cleanText(s?: string | null) {
   return String(s ?? "").replace(/\u200B/g, "").trim();
 }
 
-function username(u?: any) {
-  const h = u?.nomeDeUsuario ? `@${u.nomeDeUsuario}` : "";
-  return h || u?.nome || "Usuário";
-}
 
 function getPostAutor(
   post?:
@@ -673,7 +668,6 @@ export default function ProfilePostsSection({
         setLoadingPosts(true);
 
         const alvo = String(usuarioId || "").trim();
-        const isOwn = alvo === String(Storage.usuarioId || "").trim();
 
         const escopo = organizacaoId
           ? { organizacaoId }
@@ -754,7 +748,6 @@ export default function ProfilePostsSection({
     };
   }, [usuarioId, papel, organizacaoId]);
 
-  const FALLBACK_AVATAR = `${APP.FRONTEND_BASE_URL}/assets/usuarios/footera-logo-fundo-verde.png`;
 
   return (
     <div className="max-w-3xl mx-auto px-4 mt-4 pb-10">

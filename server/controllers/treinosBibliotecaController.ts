@@ -7,7 +7,6 @@ import {
 } from "../services/responsavelPermissoes.service.js";
 import {
   TipoUsuario,
-  StatusResponsavelAtleta,
 } from "@prisma/client";
 
 import {

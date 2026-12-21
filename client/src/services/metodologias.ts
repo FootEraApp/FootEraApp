@@ -321,20 +321,6 @@ export async function deleteMetodologiaEstruturaItens(
   );
 }
 
-export async function concluirEstruturaItem(
-  metodologiaId: string,
-  estruturaId: string,
-  itemId: string
-) {
-  return request<any>(
-    `/api/metodologias/${metodologiaId}/estruturas/${estruturaId}/concluir-item`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ itemId }),
-    }
-  );
-}
 
 export async function assinarMetodologia(id: string, payload?: any) {
   return request<any>(`/api/metodologias/${id}/assinar`, {

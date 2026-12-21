@@ -1,5 +1,5 @@
 import { toast } from "@/lib/toast";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import axios from "axios";
 import { Link, useLocation, useRoute } from "wouter";
 import { ArrowLeft, BarChart2, Timer, KeyRound, Play, CheckCircle, AlertCircle, Volleyball, User, CirclePlus, Search, House } from "lucide-react";
@@ -108,12 +108,6 @@ async function safeGet<T>(url: string, signal?: AbortSignal): Promise<T | null> 
   }
 }
 
-function fixFotoPath(f?: string | null) {
-  if (!f) return null;
-  if (/^https?:\/\//i.test(f)) return f;  
-  if (f.startsWith("/")) return `${API.BASE_URL}${f}`; 
-  return `${API.BASE_URL}/assets/usuarios/${f}`;     
-}
 
 async function toDataUrlWithAuth(url: string) {
   const token = readToken();
@@ -259,8 +253,6 @@ export default function PontuacaoDetalhada() {
   const [matchedWithId, params] = useRoute<{ id: string }>("/perfil/:id/pontuacao");
 
   const [postando, setPostando] = useState(false);
-  const IMG_PLACEHOLDER =
-    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420"><rect width="100%" height="100%" fill="%23eee"/></svg>';
   const cardShotRef = useRef<HTMLDivElement | null>(null);
 
   const targetUserId: string =
@@ -357,10 +349,6 @@ useEffect(() => {
         if (!atletaId && posAtual.atletaId) atletaId = posAtual.atletaId;
       }
 
-      const fotoAbs =
-        (/^https?:\/\//i.test(String(foto || "")) ? String(foto) :
-        foto ? `${API.BASE_URL}${String(foto).startsWith("/assets/") ? foto : `/assets/usuarios/${foto}`}`
-        : `${API.BASE_URL}/assets/usuarios/menina.png`);
 
       let fotoForCard: string | null | undefined = foto;
       if (fotoForCard && !fotoForCard.startsWith("data:")) {
@@ -444,12 +432,6 @@ useEffect(() => {
     }
   }, [loading]);
 
-  function buildForm(conteudo: string, blob: Blob) {
-    const form = new FormData();
-    form.append("conteudo", conteudo);
-    form.append("imagem", new File([blob], "card.png", { type: "image/png" }));
-    return form;
-  }
 
   async function postarMeuCard() {
     if (postando) return;

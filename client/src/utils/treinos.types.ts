@@ -36,18 +36,3 @@ export type TreinoCreatePayload = {
   sessaoTreinoId?: string | null;
   imagemUrl?: string | null;
 };
-
-export type ExItemUI = {
-  idCatalogo?: string | null;
-  nome?: string;        
-  descricao?: string | null;
-  repeticoes?: string | null;
-  ordem?: number;
-  series?: string; 
-  exercicioId?: string; 
-  repeticoesTexto?: string | null;
-  exercicioPersonalizadoId?: string | null;
-  videoDemonstrativoUrl?: string | null;
-  videoPosterUrl?: string | null;
-  videoUrl?: string | null;
-};

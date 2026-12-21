@@ -1,13 +1,13 @@
-
 import { prisma } from "../prisma.js";
-
 import {
   analisarDocumentoNascimentoPendente,
 } from "./analiseDocumentoNascimentoService.js";
-
 import {
   processarExclusoesDocumentosPendentes,
 } from "./documentosNascimentoRecuperacaoService.js";
+import {
+  prepararRetencaoDocumentoNascimento,
+} from "./documentosNascimentoRetencaoService.js";
 
 const INTERVALO_MS = 5 * 60_000;
 
@@ -151,6 +151,48 @@ export async function executarWorkerNascimentoUmaVez(
       }
     }
 
+    if (
+      !executandoQa &&
+      process.env.ENABLE_BIRTH_DOCUMENT_RETENTION === "true"
+    ) {
+      const documentosExpirados =
+        await prisma.documentoCorrecaoNascimento.findMany({
+          where: {
+            expiraEm: {
+              lte: new Date(),
+            },
+            solicitacao: {
+              status: {
+                in: ["APROVADA", "REJEITADA"],
+              },
+            },
+          },
+          select: {
+            id: true,
+          },
+          orderBy: {
+            expiraEm: "asc",
+          },
+          take: 10,
+        });
+
+      for (const documento of documentosExpirados) {
+        try {
+          await prepararRetencaoDocumentoNascimento(
+            documento.id
+          );
+        } catch (erro) {
+          console.error(
+            "[nascimento-worker] Falha na retenção:",
+            {
+              documentoId: documento.id,
+              erro,
+            }
+          );
+        }
+      }
+    }
+
     const recuperacao = executandoQa
         ? {
             processadas: 0,
@@ -203,11 +245,4 @@ export function iniciarWorkerDocumentosNascimento(): void {
   }, INTERVALO_MS);
 
   void executarWorkerNascimentoUmaVez();
-}
-
-export function pararWorkerDocumentosNascimento(): void {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
 }

@@ -8,22 +8,7 @@ import { prisma } from "../prisma.js";
 type DbClient =
   typeof prisma | Prisma.TransactionClient;
 
-export const PAPEIS_PESSOAIS = [
-  TipoUsuario.Atleta,
-  TipoUsuario.Professor,
-  TipoUsuario.Olheiro,
-  TipoUsuario.Creator,
-  TipoUsuario.Learning,
-  TipoUsuario.Responsavel,
-] as const;
 
-export const PAPEIS_ORGANIZACAO = [
-  TipoUsuario.Clube,
-  TipoUsuario.Escolinha,
-  TipoUsuario.Escola,
-  TipoUsuario.Marca,
-  TipoUsuario.Federacao,
-] as const;
 
 export function papelCanonico(
   papel: TipoUsuario,

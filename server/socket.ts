@@ -935,14 +935,7 @@ export function getIO() {
   return io;
 }
 
-export function emitToUser(userId: string, event: string, payload: any) {
-  if (io) io.to(`u:${userId}`).emit(event, payload);
-}
 
-export function emitToUsers(userIds: string[], event: string, payload: any) {
-  if (!io || !userIds?.length) return;
-  io.to(userIds.map((id) => `u:${id}`)).emit(event, payload);
-}
 
 export async function emitToGrupoAutorizado(
   grupoId: string,

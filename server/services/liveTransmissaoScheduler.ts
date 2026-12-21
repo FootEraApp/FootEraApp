@@ -651,10 +651,3 @@ export function startLiveTransmissaoScheduler() {
     void executarCiclo();
   }, INTERVALO_MS);
 }
-
-export function stopLiveTransmissaoScheduler() {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-}

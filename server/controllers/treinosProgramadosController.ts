@@ -491,11 +491,6 @@ function normTipoTreino(v?: string): TipoTreino | null {
   return null;
 }
 
-const SESSOES_PADRAO_TREINO = [
-  "Aquecimento",
-  "Coletivo",
-  "Treino de finalização",
-];
 
 function normalizarSessaoTreinoNome(nome: string) {
   return String(nome || "")
@@ -574,12 +569,9 @@ export const createTreinoProgramado = async (req: Request, res: Response) => {
       dicas,
       imagemUrl,
       metas,
-      pontuacao,
       expiraEm,
       naoExpira,
       exercicios,
-      tipoUsuario,
-      tipoUsuarioId,
       atletasIds = [],
       elencoId,
       elencosIds = [],
@@ -1288,7 +1280,7 @@ export async function updateTreino(req: Request, res: Response) {
     const { id } = req.params;
     const {
       nome, descricao, nivel, categoria, tipoTreino, dataAgendada, objetivo,
-      duracao, dicas, imagemUrl, metas, pontuacao, expiraEm, naoExpira,
+      duracao, dicas, imagemUrl, metas, expiraEm, naoExpira,
       exercicios = [],
       tipoUsuario, tipoUsuarioId,
       sessaoTreino,
@@ -1972,7 +1964,6 @@ export const getAllTreinos = async (req: Request, res: Response) => {
       tipoUsuario,
       tipoUsuarioId,
       onlyMine,
-      sessaoTreinoId,
     } = req.query as Record<string, string | undefined>;
 
     const where: any = {};

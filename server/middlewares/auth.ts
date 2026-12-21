@@ -16,7 +16,6 @@ if (!SECRET) {
   throw new Error("JWT_SECRET não configurado no ambiente.");
 }
 
-export type AuthUser = UserPayload;
 export type AuthenticatedRequest = Request & {
   userId?: string;
   authUser?: UserPayload;

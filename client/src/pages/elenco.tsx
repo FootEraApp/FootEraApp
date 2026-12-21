@@ -5,7 +5,6 @@ import {
   Droppable,
   Draggable,
   DropResult,
-  DroppableProps,
 } from "@hello-pangea/dnd";
 import axios from "axios";
 import Storage from "../utils/storage.js";
@@ -403,13 +402,6 @@ const CardAtleta: React.FC<{ atleta: Atleta }> = ({ atleta }) => {
   );
 };
 
-const safeUUID = () => {
-  try {
-    const c: any = (globalThis as any).crypto;
-    if (c && typeof c.randomUUID === "function") return c.randomUUID();
-  } catch {}
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
-};
 
 function normalizeAtletas(raw: any): Atleta[] {
   const list = Array.isArray(raw)
@@ -886,27 +878,6 @@ export default function PaginaElenco({
     return prev.filter(id => baseIds.has(id));
   }
   
-  function rebuildElencosKeepingLayout(prevElencos: ElencoUI[], baseAtletas: Atleta[]) {
-    const baseIds = new Set(baseAtletas.map(a => a.atletaId));
-
-    return prevElencos.map((old) => {
-      const escala: Record<PosicaoCampo, string | null> = POSICOES.reduce((acc, p) => {
-        const a = old.posicoes[p.id];
-        acc[p.id] = a && baseIds.has(a.atletaId) ? a.atletaId : null;
-        return acc;
-      }, {} as Record<PosicaoCampo, string | null>);
-
-      return buildElencoUI(
-        {
-          id: old.id ?? null,
-          nome: old.nome,
-          maxJogadores: old.maxJogadores,
-          escala,
-        } as any,
-        baseAtletas
-      );
-    });
-  }
 
   useEffect(() => {
     const t = String((Storage as any).tipoSalvo || "").toLowerCase();
@@ -1506,7 +1477,7 @@ export default function PaginaElenco({
 
   const handleDragEnd = (result: DropResult) => {
 
-    const { source, destination, reason } = result;
+    const { source, destination } = result;
 
     if (!destination) {
 
@@ -2170,7 +2141,6 @@ export default function PaginaElenco({
     );
   };
 
-  const direction: DroppableProps["direction"] = isMobile ? "horizontal" : "vertical";
 
 const maxSlotsPorLinha: Record<LinhaFormacao, number> = {
   atacantes: ATT_BASE.length,

@@ -2097,7 +2097,6 @@ export async function updateMetodologia(req: Request, res: Response) {
       descricao,
       capaUrl,
       totalSemanas,
-      ativo,
       nivel,
       categorias,
       publicoAlvo,
@@ -2175,7 +2174,7 @@ export async function updateMetodologia(req: Request, res: Response) {
     const notificacoesIds: string[] = [];
 
     const updated = await prisma.$transaction(async (tx) => {
-      const metodologiaAtualizada = await tx.metodologia.update({
+      await tx.metodologia.update({
         where: { id },
         data: {
           titulo: typeof titulo === "string" ? titulo.trim() : undefined,
@@ -3382,7 +3381,6 @@ export async function listEventosAoVivoVisiveis(req: Request, res: Response) {
     const items = aulas.map((aula: any) => {
       const isAvulsa = !!aula.metodologiaAvulsaId;
       const isLearning = !!aula.metodologiaId;
-      const isEventoAvulso = !isAvulsa && !isLearning;
 
       const origemTipo = isAvulsa
         ? "AVULSA"
@@ -5195,14 +5193,6 @@ export async function updateMetodologiaEstrutura(req: Request, res: Response) {
       body.quantidadeMinConclusao !== undefined
         ? asNullableNumber(body.quantidadeMinConclusao)
         : undefined;
-    const pontosPorItem =
-      body.pontosPorItem !== undefined ? asNullableNumber(body.pontosPorItem) : undefined;
-    const bonusConsistencia =
-      body.bonusConsistencia !== undefined
-        ? asNullableNumber(body.bonusConsistencia)
-        : undefined;
-    const bonusFinal =
-      body.bonusFinal !== undefined ? asNullableNumber(body.bonusFinal) : undefined;
 
     const prazoInicio =
       body.prazoInicio !== undefined
@@ -5482,32 +5472,6 @@ export async function createMetodologiaEstruturaItens(req: Request, res: Respons
             ? duracaoMinInformada
             : null;
 
-        let treinoPontuacao: number | null = null;
-
-        if (treinoProgramadoId) {
-          const treino = await tx.treinoProgramado.findUnique({
-            where: { id: treinoProgramadoId },
-            select: { id: true, pontuacao: true },
-          });
-
-          if (!treino) {
-            throw new Error(`Treino não encontrado para o item "${titulo}".`);
-          }
-
-          treinoPontuacao = treino.pontuacao ?? 0;
-        }
-
-        const duracaoMinFinal =
-          tipo === MetodologiaItemTipo.VIDEO || tipo === MetodologiaItemTipo.AULA
-            ? asNullableNumber(item?.duracaoMin)
-            : null;
-
-        const pontosFinais = calcularPontuacaoItemBackend({
-          tipo,
-          duracaoMin: duracaoMinFinal,
-          treinoPontuacao,
-        });
-
         const obrigatorio = item?.obrigatorio !== undefined ? asBool(item?.obrigatorio, true) : true;
         const publicado = item?.publicado !== undefined ? asBool(item?.publicado, true) : true;
 
@@ -5530,6 +5494,8 @@ export async function createMetodologiaEstruturaItens(req: Request, res: Respons
         if (tipo === MetodologiaItemTipo.MATERIAL && !arquivoUrl && !materialUrl) {
           throw new Error(`O item "${titulo}" exige arquivoUrl ou materialUrl.`);
         }
+
+        let treinoPontuacao: number | null = null;
 
         if (treinoProgramadoId) {
           const treino = await tx.treinoProgramado.findUnique({

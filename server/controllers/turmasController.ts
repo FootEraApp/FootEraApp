@@ -382,7 +382,6 @@ export async function getAlunosTurma(req: AuthenticatedRequest, res: Response) {
   }
 
   try {
-    const usuarioLogadoId = String((req as any).userId || (req as any).userCtx?.id || "").trim();
     const turma = await prisma.turma.findUnique({
       where: { id },
       select: { id: true, clubeId: true, escolinhaId: true },
@@ -734,27 +733,6 @@ export async function getAlunosTurma(req: AuthenticatedRequest, res: Response) {
   }
 }
 
-export async function obterAlunosTurma(req: Request, res: Response) {
-  const { id } = req.params;
-
-  const membros = await prisma.turmaUsuario.findMany({
-    where: { turmaId: id },
-    select: { usuarioId: true },
-  });
-
-  const usuarioIds = membros.map((m) => m.usuarioId).filter(Boolean);
-
-  const atletas = usuarioIds.length
-    ? await prisma.atleta.findMany({
-        where: { usuarioId: { in: usuarioIds } },
-        select: { id: true, usuarioId: true },
-      })
-    : [];
-
-  const atletaIds = atletas.map((a) => a.id);
-
-  return res.json({ usuarioIds, atletaIds });
-}
 
 export async function listarMinhasTurmas(
   req: AuthenticatedRequest,
@@ -1333,7 +1311,6 @@ export async function criarTurma(
       vagasNormalizadas =
         numero;
     }
-    const usuarioLogadoId = String((req as any).userId || (req as any).userCtx?.id || "").trim();
 
     let professorIds: string[] = Array.isArray(req.body?.professorIds)
       ? req.body.professorIds.map(String).filter(Boolean)

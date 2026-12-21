@@ -555,10 +555,6 @@ export async function syncConquistasDoUsuario(
 
     if (tipo === "METODOLOGIA" || codigo.startsWith("metodologia_")) {
       const isAvulsa = codigo.startsWith("metodologia_avulsa_");
-      const isMetodologiaNormal =
-        codigo.startsWith("metodologia_") &&
-        !codigo.startsWith("metodologia_avulsa_") &&
-        !codigo.startsWith("metodologia_learning_");
       const refId = codigo
         .replace(/^metodologia_avulsa_/, "")
         .replace(/^metodologia_learning_/, "")

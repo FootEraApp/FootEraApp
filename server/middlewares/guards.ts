@@ -3,7 +3,6 @@ import type { AuthenticatedRequest } from "./auth.js";
 import { canDetailed } from "../services/entitlements.js";
 import {
   canPermission,
-  type AppPermission,
 } from "../services/permissions.js";
 import {
   TipoUsuario,
@@ -41,46 +40,6 @@ export function requireCapability(
   };
 }
 
-export function requirePermission(
-  permission: AppPermission,
-) {
-  return async (
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    const userId =
-      String(
-        req.userId ??
-          (req as any).user?.id ??
-          (req as any).authUser?.id ??
-          "",
-      ).trim();
-
-    if (!userId) {
-      return res.status(401).json({
-        error: "Não autenticado.",
-        code: "UNAUTHENTICATED",
-      });
-    }
-
-    const permitido =
-      await canPermission(
-        userId,
-        permission,
-      );
-
-    if (!permitido) {
-      return res.status(403).json({
-        error: "Sem permissão.",
-        code: "PERMISSION_DENIED",
-        permission,
-      });
-    }
-
-    return next();
-  };
-}
 
 export function requireOrgSeat(
   getOrgId:

@@ -256,7 +256,7 @@ export async function enviarPushParaUsuario(params: {
     badge: "/icon-192.png",
   });
 
-  const results = await Promise.allSettled(
+  await Promise.allSettled(
     subscriptions.map(async (sub) => {
       try {
         await webpush.sendNotification(

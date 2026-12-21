@@ -6,11 +6,6 @@ import fs from "fs";
 
 const prisma = new PrismaClient();
 
-async function safeUnlink(p: string) {
-  try {
-    if (p && fs.existsSync(p)) await fs.promises.unlink(p);
-  } catch {}
-}
 
 function shouldUseS3() {
   const use = String(process.env.USE_S3 || "").trim().toLowerCase();

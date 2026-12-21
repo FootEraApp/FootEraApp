@@ -236,26 +236,6 @@ function mapPersonalizadoToCardResponse(exercicio: any, usadoEmTreinos = 0) {
   };
 }
 
-async function gerarCodigoUnicoParaExercicio(nomeBase: string) {
-  const base = String(nomeBase || "EXERCICIO")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9\s]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .toUpperCase()
-    .slice(0, 30) || "EXERCICIO";
-
-  let codigo = `${base}-${Date.now().toString().slice(-6)}`;
-  let contador = 2;
-
-  while (await prisma.exercicio.findFirst({ where: { codigo } })) {
-    codigo = `${base}-${Date.now().toString().slice(-6)}-${contador}`;
-    contador += 1;
-  }
-
-  return codigo;
-}
 
 async function gerarNomeUnicoParaExercicio(nomeBase: string) {
   const base = String(nomeBase || "Exercício").trim() || "Exercício";
@@ -270,58 +250,6 @@ async function gerarNomeUnicoParaExercicio(nomeBase: string) {
   return nome;
 }
 
-async function migrarPersonalizadoParaExercicio(personalizado: any, userId: string) {
-  const nomeNormalizado = normalizarNomeExercicio(personalizado.nome);
-
-  const exercicioExistente = await prisma.exercicio.findFirst({
-    where: { nomeNormalizado },
-    select: { id: true },
-  });
-
-  if (exercicioExistente) {
-    await prisma.exercicioPersonalizado.delete({
-      where: { id: personalizado.id },
-    });
-
-    return prisma.exercicio.findUnique({
-      where: { id: exercicioExistente.id },
-    });
-  }
-  const codigoUnico = await gerarCodigoUnicoParaExercicio(personalizado.nome);
-
-  const exercicioCriado = await prisma.exercicio.create({
-    data: {
-      id: personalizado.id,
-      codigo: codigoUnico,
-      nome: String(personalizado.nome).trim(),
-      nomeNormalizado,
-      objetivo: personalizado.descricao ?? null,
-      nivel: (personalizado.nivel ?? "Base") as any,
-      videoDemonstrativoUrl: personalizado.videoDemonstrativoUrl ?? null,
-      criadoPorId: userId,
-      favorito: false,
-      tipo: null,
-      faixaEtaria: {
-        set: Array.isArray(personalizado.categorias) ? personalizado.categorias : [],
-      },
-      modoExecucao: null,
-      series: null,
-      repeticoes: null,
-      duracao: null,
-      descanso: null,
-      tags: [],
-      quantidadeAtletas: null,
-      materiaisNecessarios: null,
-      espacoNecessario: null,
-    } as any,
-  });
-
-  await prisma.exercicioPersonalizado.delete({
-    where: { id: personalizado.id },
-  });
-
-  return exercicioCriado;
-}
 
 export const criarExercicio = async (req: Request, res: Response) => {
   try {
@@ -338,7 +266,6 @@ export const criarExercicio = async (req: Request, res: Response) => {
       objetivo,
       nivel,
       tipo,
-      faixaEtaria,
       modoExecucao,
       series,
       repeticoes,
@@ -567,7 +494,6 @@ export const editarExercicio = async (req: Request, res: Response) => {
       objetivo,
       nivel,
       tipo,
-      faixaEtaria,
       modoExecucao,
       series,
       repeticoes,
@@ -940,7 +866,6 @@ export const duplicarExercicio = async (req: Request, res: Response) => {
     if (personalizado.criadorUsuarioId !== userId) return res.status(403).json({ message: "Você não pode duplicar esse exercício." });
 
     const nomeUnico = await gerarNomeUnicoParaExercicio(`${personalizado.nome} (Cópia)`);
-    const codigoUnico = await gerarCodigoUnicoParaExercicio(personalizado.nome);
 
     const duplicado = await prisma.exercicioPersonalizado.create({
       data: {
@@ -1094,9 +1019,7 @@ export const criarExercicioPersonalizado = async (req: Request, res: Response) =
       tags,
       quantidadeAtletas,
       materiaisNecessarios,
-      espacoNecessario,
-      favorito
-    } = req.body;
+      espacoNecessario    } = req.body;
 
     if (!nome || !String(nome).trim()) {
       return res.status(400).json({ message: "Nome é obrigatório." });

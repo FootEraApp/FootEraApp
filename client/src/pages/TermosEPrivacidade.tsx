@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Instagram, Facebook } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -71,12 +71,6 @@ export default function TermosEPrivacidade() {
     window.history.replaceState({}, "", url);
   };
 
-  const paragraphs = useMemo(() => {
-    return conteudo
-      .split(/\n{2,}/g)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }, [conteudo]);
 
   return (
     <div className="min-h-screen bg-[#F6F1E7]">

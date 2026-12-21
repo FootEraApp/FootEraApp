@@ -368,7 +368,6 @@ export default function SalaCopaEventoPage() {
           : "Creator e convidados"
         : "Creator";
 
-  const temMaisDeUmConvidado = convidadosLista.length > 1;
 
   const capaUrl = evento?.thumbUrl || "";
   const isOwner = evento?.acesso?.isOwner === true;

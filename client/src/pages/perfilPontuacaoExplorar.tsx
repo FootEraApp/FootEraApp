@@ -1,7 +1,7 @@
 import { toast } from "@/lib/toast";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Link, useLocation, useRoute } from "wouter";
+import { useLocation, useRoute } from "wouter";
 import { BarChart2, Timer, KeyRound, CheckCircle, Play, ArrowLeft } from "lucide-react";
 import Storage from "../../../server/utils/storage.js";
 import { API } from "../config.js";
@@ -115,7 +115,6 @@ export default function PontuacaoDePerfil() {
           resp = await axios.get(`${API.BASE_URL}/api/perfil/${targetId}/pontuacao`, { headers: axiosHeaders });
         }
 
-      const { performance, disciplina, responsabilidade, historico, videos } = resp!.data;
       const wire = resp!.data;
 
       const calc = computeFromHistorico(wire);

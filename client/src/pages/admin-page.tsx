@@ -4,8 +4,6 @@ import { API, APP } from "../config.js";
 import ValidacaoVideo from "./validacaovideo.js";
 import { FLAGS } from "../config.js";
 import ToggleSwitch from "../components/ToggleSwitch";
-import axios from "axios";
-import Storage from "../utils/storage.js"
 import LearningCard from "../components/learning/LearningCard.js";
 import { Pencil, Trash2, ChevronDown, ChevronUp, Play } from "lucide-react";
 import Avatar from "../components/shared/Avatar.js";
@@ -386,35 +384,6 @@ function labelPapeisUsuario(
     : "—";
 }
 
-function usuarioSomenteLearning(
-  usuario:
-    | {
-        tipo?: string | null;
-        papeis?: string[] | null;
-      }
-    | null
-    | undefined
-) {
-  const papeis =
-    papeisDoUsuarioFront(
-      usuario
-    ).map(
-      normalizarTipoAssinatura
-    );
-
-  if (
-    papeis.length === 0
-  ) {
-    return false;
-  }
-
-  return papeis.every(
-    (papel) =>
-      papel === "learning" ||
-      papel === "marca" ||
-      papel === "federacao"
-  );
-}
 
 function contextoSomenteLearning(
   tipoContexto?: string | null
@@ -1500,7 +1469,7 @@ async function executarAcaoAutorizacaoEstornoAdmin(
   const [totalUsuarios, setTotalUsuarios] = useState(0);
   const [exQ, setExQ] = useState("");
   const [exDebQ, setExDebQ] = useState("");
-  const [exCat, setExCat] = useState<string>("");
+  const [exCat] = useState<string>("");
   const [exFiltroVideo, setExFiltroVideo] = useState<
     "todos" | "com_video" | "sem_video"
   >("todos");
@@ -1509,7 +1478,7 @@ async function executarAcaoAutorizacaoEstornoAdmin(
   >("todos");
   const [trQ, setTrQ] = useState("");
   const [trDebQ, setTrDebQ] = useState("");
-  const [trCat, setTrCat] = useState<string>("");
+  const [trCat] = useState<string>("");
   const [ordenacaoExercicios, setOrdenacaoExercicios] =
     useState<OrdenacaoConteudoAdmin>("uso_desc");
   const [ordenacaoTreinos, setOrdenacaoTreinos] = useState<OrdenacaoConteudoAdmin>("uso_desc");
@@ -1550,7 +1519,7 @@ async function executarAcaoAutorizacaoEstornoAdmin(
   const [modStatus, setModStatus] = useState<"pendente" | "aprovado" | "invalido" | "todos">("pendente");
   const [meId, setMeId] = useState<string | null>(null);
   const [canManageAdmins, setCanManageAdmins] = useState(false);
-  const [adminNivel, setAdminNivel] = useState<number>(0);
+  const [, setAdminNivel] = useState<number>(0);
   const [profDeleteModalOpen, setProfDeleteModalOpen] = useState(false);
   const [profToDelete, setProfToDelete] = useState<{ id: string; nome?: string } | null>(null);
   const [profDeleteBusy, setProfDeleteBusy] = useState(false);
@@ -1696,9 +1665,9 @@ async function executarAcaoAutorizacaoEstornoAdmin(
   const [metTotal, setMetTotal] = useState(0);
   const metPageSize = 20;
   const [metDetailOpen, setMetDetailOpen] = useState(false);
-  const [metDetailLoading, setMetDetailLoading] = useState(false);
-  const [metDetail, setMetDetail] = useState<MetodologiaDetail | null>(null);
-  const [metDetailErr, setMetDetailErr] = useState<string>("");
+  const [metDetailLoading] = useState(false);
+  const [metDetail] = useState<MetodologiaDetail | null>(null);
+  const [metDetailErr] = useState<string>("");
 
   function showToast(type: "success" | "error", msg: string) {
     setToast({ type, msg });
@@ -2231,90 +2200,6 @@ function fecharGerenciamentoExclusao() {
   setMotivoExclusaoAdmin("");
 }
 
-async function excluirContaPermanente(u: UsuarioAdmin) {
-  if (!canManageAdmins) {
-    notify.error(
-      "Esta operação exige permissão de superadministrador."
-    );
-    return;
-  }
-
-  if (u.id === meId) {
-    notify.error(
-      "Você não pode excluir sua própria conta pelo Admin."
-    );
-    return;
-  }
-
-  const nome =
-    u.nome ||
-    u.nomeDeUsuario ||
-    u.email ||
-    "este usuário";
-
-  const confirmacao = window.prompt(
-    `Você deseja colocar a conta de ${nome} na lixeira por 30 dias?\n\n` +
-    `Digite exatamente: Excluir Conta Footera`
-  );
-
-  if (confirmacao === null) return;
-
-  if (confirmacao.trim() !== "Excluir Conta Footera") {
-    notify.error("Frase de confirmação incorreta.");
-    return;
-  }
-
-  const motivo = window.prompt(
-    "Informe o motivo da exclusão administrativa (mínimo de 10 caracteres):"
-  );
-
-  if (motivo === null) return;
-
-  if (motivo.trim().length < 10) {
-    notify.error(
-      "O motivo deve ter pelo menos 10 caracteres."
-    );
-    return;
-  }
-
-  try {
-    const resposta = await fetch(
-      `${API.BASE_URL}/api/admin/usuarios/${encodeURIComponent(u.id)}`,
-      {
-        method: "DELETE",
-        headers: authHeaders({
-          "Content-Type": "application/json",
-        }),
-        body: JSON.stringify({
-          confirm: confirmacao.trim(),
-          motivo: motivo.trim(),
-        }),
-      }
-    );
-
-    const data = await resposta.json().catch(() => ({}));
-
-    if (!resposta.ok) {
-      notify.error(
-        data?.message ||
-        "Não foi possível solicitar a exclusão."
-      );
-      return;
-    }
-
-    notify.success(
-      data?.message ||
-      "Conta enviada para a lixeira."
-    );
-
-    await carregarUsuarios(pagina);
-  } catch (error: any) {
-    notify.error(
-      error?.message ||
-      "Erro de conexão ao solicitar exclusão."
-    );
-  }
-}
 
 async function toggleParceiroProfessor(professorId: string, next: boolean) {
   setProfParceiroBusyId(professorId);
@@ -4280,14 +4165,6 @@ async function agendarManutencaoPersonalizada() {
     });
   }, [exerciciosFiltrados, ordenacaoExercicios]);
 
-  const isProfessorParceiro = (p: any) => {
-    return !!(
-      p?.usuario?.parceiro ??
-      p?.parceiro ??
-      p?.isParceiro ??
-      p?.usuario?.isParceiro
-    );
-  };
 
   const professoresFiltrados = useMemo(() => {
     return Array.isArray(professores)
@@ -9012,78 +8889,7 @@ function fmt(n: number) {
   return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n);
 }
 
-function LineChart({
-  data,
-  w = 560,
-  h = 140,
-}: {
-  data: Array<{ bucket: string | Date; value: number }>;
-  w?: number;
-  h?: number;
-}) {
-  const vals = data.map((d) => num(d.value));
-  const max = Math.max(1, ...vals);
-  const stepX = (w - 20) / Math.max(1, data.length - 1);
-  const path = data
-    .map((_, i) => {
-      const x = 10 + i * stepX;
-      const y = h - 12 - (vals[i] / max) * (h - 24);
-      return `${i === 0 ? "M" : "L"}${x},${y}`;
-    })
-    .join(" ");
 
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-[160px]">
-      <rect x="0" y="0" width={w} height={h} rx="8" className="fill-white" />
-      <path d={path} className="stroke-green-700 fill-none" strokeWidth={2} />
-
-      {data.map((d, i) => {
-        const x = 10 + i * stepX;
-        const y = h - 12 - (vals[i] / max) * (h - 24);
-
-        const label =
-          typeof d.bucket === "string"
-            ? d.bucket
-            : new Date(d.bucket).toISOString().slice(0, 10);
-
-        return (
-          <g key={i}>
-            <circle cx={x} cy={y} r={4} className="fill-green-700">
-              <title>{`${label}: ${vals[i]}`}</title>
-            </circle>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function ColumnChart({ series, w = 520, h = 180 }: { series: Array<{ label: string; value: number }>; w?: number; h?: number }) {
-  const vals = series.map(s => s.value);
-  const max = Math.max(1, ...vals);
-  const bw = Math.max(24, Math.floor((w - 40) / Math.max(1, series.length)));
-  const gap = 12;
-  const totalWidth = 40 + series.length * (bw + gap);
-  return (
-    <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${Math.max(totalWidth, w)} ${h}`} className="min-w-full">
-        <rect x="0" y="0" width={Math.max(totalWidth, w)} height={h} rx="8" className="fill-white" />
-        {series.map((s, i) => {
-          const x = 20 + i * (bw + gap);
-          const bh = Math.round(((s.value || 0) / max) * (h - 50));
-          const y = h - 30 - bh;
-          return (
-            <g key={i}>
-              <rect x={x} y={y} width={bw} height={bh} className="fill-green-600" rx="6" />
-              <text x={x + bw / 2} y={h - 12} textAnchor="middle" className="fill-gray-600 text-[10px]">{s.label}</text>
-              <text x={x + bw / 2} y={y - 6} textAnchor="middle" className="fill-gray-800 text-[10px]">{s.value}</text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
 
 function DonutTwoSegments({
   a,
@@ -9259,11 +9065,11 @@ function AnalyticsPane() {
   const [overview, setOverview] = useState<any>(null);
   const [activeSeries, setActiveSeries] = useState<Array<{ bucket: string; active: number }>>([]);
   const [engSummary, setEngSummary] = useState<any>(null);
-  const [convE, setConvE] = useState<any[]>([]);
-  const [convC, setConvC] = useState<any[]>([]);
+  const [, setConvE] = useState<any[]>([]);
+  const [, setConvC] = useState<any[]>([]);
   const [churn, setChurn] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loginSummary, setLoginSummary] = useState<any>(null);
+  const [, setLoginSummary] = useState<any>(null);
   const [activeByType, setActiveByType] = useState<any[]>([]);
 
   async function safeJson(url: string) {
@@ -9281,7 +9087,6 @@ function AnalyticsPane() {
     const dFrom30 = new Date(dTo);
     dFrom30.setDate(dTo.getDate() - 30);
 
-    const from30 = dFrom30.toISOString().slice(0,10);
 
     try {
       const q = (o: Record<string, string>) => new URLSearchParams(o).toString();

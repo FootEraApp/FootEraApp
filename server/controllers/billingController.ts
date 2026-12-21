@@ -34,7 +34,6 @@ import {
   reembolsarMetodologiaAvulsaQa,
 } from "../services/billingReembolsoService.js";
 import {
-  buscarPagamentoPorReferenciaExternaMercadoPago,
   classificarConciliacaoMercadoPago,
   consultarPagamentoMercadoPago,
   consultarEstornosPagamentoMercadoPago,
@@ -1937,14 +1936,6 @@ async function enviarComunicacoesBilling(
   }
 }
 
-const METODOLOGIA_BASE = 19.9;
-const METODOLOGIA_POR_SEMANA = 2.5;
-const METODOLOGIA_POR_ITEM = 1.0;
-const METODOLOGIA_POR_VIDEO = 2.0;
-const METODOLOGIA_POR_TREINO = 2.0;
-const METODOLOGIA_POR_PONTO = 0.1;
-const METODOLOGIA_MIN = 20.9;
-const METODOLOGIA_MAX = 249.9;
 
 export async function processExpiringSubscriptions(
   options: {
@@ -9833,7 +9824,6 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       }
     }
 
-    const now = new Date();
 
     if (
       status === "approved"
@@ -10058,12 +10048,7 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
 
 export async function getMetodologiasAvulsas(req: AuthenticatedRequest, res: Response) {
   try {
-    const usuarioId = getUserId(req);
 
-    const tipoQuery =
-      String(
-        req.query.tipo ?? ""
-      ).trim();
 
     const tipo =
       normalizeTipoBilling(

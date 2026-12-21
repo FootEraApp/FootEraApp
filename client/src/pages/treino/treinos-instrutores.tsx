@@ -640,9 +640,9 @@ export default function TreinosInstrutores({
     "TODOS" | "FAVORITOS"
   >("TODOS");
   const [profNomeById, setProfNomeById] = useState<Record<string, string>>({});
-  const [metodologias, setMetodologias] = useState<MetodologiaCard[]>([]);
-  const [loadingMetodologias, setLoadingMetodologias] = useState(false);
-  const [erroMetodologias, setErroMetodologias] = useState<string | null>(null);
+  const [, setMetodologias] = useState<MetodologiaCard[]>([]);
+  const [, setLoadingMetodologias] = useState(false);
+  const [, setErroMetodologias] = useState<string | null>(null);
   const [
     treinoCompartilhar,
     setTreinoCompartilhar,
@@ -706,11 +706,9 @@ export default function TreinosInstrutores({
     return raw ? resolveUploadUrl(raw) : null;
   }
 
-  const [filtroPublico, setFiltroPublico] = useState<"TODOS" | "ATLETAS" | "PROFISSIONAIS" | "AMBOS">("TODOS");
+  const [filtroPublico] = useState<"TODOS" | "ATLETAS" | "PROFISSIONAIS" | "AMBOS">("TODOS");
   const [atletasVinculados, setAtletasVinculados] = useState<AtletaVinculado[]>([]);
-  const [atletasSelecionadosByTreinoId, setAtletasSelecionadosByTreinoId] = useState<Record<string, string[]>>({});
   const [turmas, setTurmas] = useState<Turma[]>([]);
-  const [turmaSelecionadaByTreinoId, setTurmaSelecionadaByTreinoId] = useState<Record<string, string>>({});
   const [sessoesDeHoje, setSessoesDeHoje] = useState<SessaoDeHoje[]>([]);
   const [sessaoAbertaExerciciosId, setSessaoAbertaExerciciosId] = useState<string | null>(null);
   const [sessaoEmRemarcacaoId, setSessaoEmRemarcacaoId] = useState<string | null>(null);
@@ -746,7 +744,7 @@ export default function TreinosInstrutores({
   const [alterandoPausaSessaoId, setAlterandoPausaSessaoId] = useState<string | null>(null);
   const [professoresVinculadosIds, setProfessoresVinculadosIds] = useState<string[]>([]);
   const [professoresVinculadosNomeById, setProfessoresVinculadosNomeById] = useState<Record<string, string>>({});
-  const [realizadoCountByTreinoId, setRealizadoCountByTreinoId] = useState<Record<string, number>>({});
+  const [, setRealizadoCountByTreinoId] = useState<Record<string, number>>({});
   const [exerciciosCountByTreinoId, setExerciciosCountByTreinoId] = useState<Record<string, number>>({});
   const [videoByExId, setVideoByExId] = useState<Record<string, string>>({});
   const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
@@ -2223,7 +2221,6 @@ export default function TreinosInstrutores({
     });
   }, [listaParaExibir, usuario?.tipoUsuarioId, profNomeById, professoresVinculadosNomeById]);
 
-  const totalTreinosExibidos = useMemo(() => listaOrdenadaParaExibir.length, [listaOrdenadaParaExibir]);
 
   const totalExerciciosExibidos = useMemo(() => {
     return (listaOrdenadaParaExibir || []).reduce((acc, t) => {
@@ -3246,30 +3243,7 @@ export default function TreinosInstrutores({
                           const turmaId = String(s.turma?.id ?? "");
                           const turmaLocal = turmaId ? turmaById[turmaId] : null;
                           const nomeTurma = turmaLocal?.nome ?? s.turma?.nome ?? "Turma";
-                          const profsFromSessao = Array.from(
-                            new Set(
-                              (Array.isArray(s.turma?.professores) ? s.turma.professores : [])
-                                .map((tp: any) =>
-                                  String(
-                                    tp?.professor?.usuario?.nome ??
-                                    tp?.professor?.nome ??
-                                    tp?.usuario?.nome ??
-                                    tp?.nome ??
-                                    ""
-                                  ).trim()
-                                )
-                                .filter(Boolean)
-                            )
-                          );
 
-                          const profsFromTurmaLocal = Array.from(
-                            new Set(
-                              [
-                                String(turmaLocal?.professorNome ?? "").trim(),
-                                ...(turmaLocal?.professorNomes ?? []).map((x) => String(x || "").trim()),
-                              ].filter(Boolean)
-                            )
-                          );
 
                           const splitNomes = (v: any) =>
                             String(v || "")

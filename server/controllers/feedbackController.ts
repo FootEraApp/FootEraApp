@@ -1,6 +1,6 @@
 import type { Response } from "express";
 import { prisma } from "../prisma.js";
-import type { AuthenticatedRequest, AuthUser } from "../middlewares/auth.js";
+import type { AuthenticatedRequest } from "../middlewares/auth.js";
 import { sendError } from "../utils/httpError.js";
 
 export async function create(req: AuthenticatedRequest, res: Response) {

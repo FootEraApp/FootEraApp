@@ -1179,30 +1179,8 @@ export async function patchAdminUser(
   }
 }
 
-export async function banUser(_req: Request, res: Response) {
-  res.status(501).json({ message: "Banimento não implementado." });
-}
 
-export async function unbanUser(_req: Request, res: Response) {
-  res.status(501).json({ message: "Desbanir não implementado." });
-}
 
-export async function removeUserContent(req: Request, res: Response) {
-  const { id } = req.params;
-  const { escopo } = req.body as {
-    escopo: "posts" | "comentarios" | "todos";
-  };
-  if (escopo === "posts" || escopo === "todos")
-    await prisma.postagem.deleteMany({
-      where: {
-        usuarioId: id,
-        organizacaoId: null,
-      },
-    });
-  if (escopo === "comentarios" || escopo === "todos")
-    await prisma.comentario.deleteMany({ where: { usuarioId: id } });
-  res.json({ ok: true });
-}
 
 export async function hardDeleteUsuario(
   req: Request,

@@ -241,7 +241,6 @@ export async function submeterDesafioGrupo(
           throw new Error("DESAFIO_JA_ENVIADO");
         }
 
-        const agora = new Date();
 
         const pontos = Math.max(
           0,

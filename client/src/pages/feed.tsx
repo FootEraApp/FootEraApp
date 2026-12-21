@@ -1,5 +1,5 @@
 import { toast } from "@/lib/toast";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   FaHeart,
   FaRegHeart,
@@ -10,9 +10,7 @@ import {
   FaRetweet,
 } from "react-icons/fa";
 import {
-  House,
   Send,
-  Trophy,
 } from "lucide-react";
 import {
   getFeedPosts,
@@ -41,160 +39,7 @@ import {
 } from "../utils/authSession.js";
 import PublicShareModal from "../components/share/PublicShareModal.js";
 
-const ENABLE_TOP_HOME_BUTTON = false;
 
-function HeaderSliderLite({
-  title,
-  start,
-}: {
-  title: string;
-  start: "feed" | "desafios";
-}) {
-  const [, setLocation] = useLocation();
-  const [pos, setPos] = useState(start === "feed" ? 0 : 1);
-  const [dragging, setDragging] = useState(false);
-  const {
-    requireAuth,
-  } = useAuthGate();
-
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const widthRef = useRef(0);
-  const startX = useRef(0);
-  const startPos = useRef(0);
-
-  useEffect(() => {
-    const update = () => {
-      widthRef.current = wrapRef.current?.clientWidth || window.innerWidth;
-    };
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
-
-  useEffect(() => {
-    setPos(start === "feed" ? 0 : 1);
-  }, [start]);
-
-  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-
-  const onDown: React.PointerEventHandler<HTMLButtonElement> = (e) => {
-    (e.currentTarget as any).setPointerCapture?.(e.pointerId);
-    setDragging(true);
-    startX.current = e.clientX;
-    startPos.current = pos;
-  };
-
-  const onMove: React.PointerEventHandler<HTMLButtonElement> = (e) => {
-    if (!dragging) return;
-    const w = widthRef.current || window.innerWidth;
-    setPos(clamp01(startPos.current + (e.clientX - startX.current) / w));
-  };
-
-  const onUp: React.PointerEventHandler<HTMLButtonElement> = () => {
-    setDragging(false);
-    const target = pos >= 0.5 ? "desafios" : "feed";
-    setPos(target === "desafios" ? 1 : 0);
-    if (target !== start) setTimeout(() => setLocation(`/${target}`), 120);
-  };
-
-  const px = Math.round(pos * (widthRef.current || 0));
-  const houseOpacity = 1 - pos;
-  const trophyOpacity = pos;
-
-  return (
-    <div
-      ref={wrapRef}
-      className="relative h-16 sm:h-20 -mx-4 mb-2"
-    >
-      <div className="absolute inset-0 bg-green-900 z-0" />
-
-      <div className="relative z-10 h-full">
-        <div className="h-full flex items-center justify-center pointer-events-none">
-          {title && (
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-wide text-white">
-              {title}
-            </h1>
-          )}
-        </div>
-
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 z-20">
-          <button
-            type="button"
-            aria-label="Abrir mensagens"
-            onClick={() => {
-              if (
-                requireAuth({
-                  message:
-                    "Entre na FootEra para acessar suas mensagens.",
-                })
-              ) {
-                setLocation(
-                  "/mensagens"
-                );
-              }
-            }}
-            className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-green-700/70 bg-green-800/80 text-white shadow-md hover:bg-green-700 hover:border-green-500 active:scale-95 transition-colors"
-          >
-            <Send className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="absolute inset-0">
-          <div
-            className={`absolute inset-y-2 left-0 right-0 rounded-full border overflow-hidden transition-colors duration-150 ${
-              dragging
-                ? "bg-green-100/70 border-green-200 shadow-inner"
-                : "bg-transparent border-transparent"
-            }`}
-          />
-          <div
-            className="absolute inset-y-2 left-0 rounded-full bg-green-200/60 transition-[width,opacity] duration-150"
-            style={{ width: `${px}px`, opacity: dragging ? 1 : 0 }}
-          />
-          <div
-            className={`absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-green-800/70 text-xs sm:text-sm transition-opacity duration-150 ${
-              dragging ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <House className="w-4 h-4" />
-            <span className="hidden sm:inline">Feed</span>
-          </div>
-          <div
-            className={`absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-yellow-700/80 text-xs sm:text-sm transition-opacity duration-150 ${
-              dragging ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <span className="hidden sm:inline">Desafios</span>
-            <Trophy className="w-4 h-4" />
-          </div>
-        </div>
-
-        {ENABLE_TOP_HOME_BUTTON && (
-          <button
-            aria-label="Trocar entre Feed e Desafios (arraste)"
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
-            className="absolute top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-white shadow-lg border active:scale-[0.98] touch-none"
-            style={{
-              left: Math.max(6, Math.min(px - 20, (widthRef.current || 0) - 46)),
-              transition: dragging ? "none" : "left 140ms ease",
-            }}
-          >
-            <div className="relative w-full h-full flex items-center justify-center">
-              <House className="absolute" style={{ opacity: houseOpacity }} />
-              <Trophy
-                className="absolute text-yellow-600"
-                style={{ opacity: trophyOpacity }}
-              />
-            </div>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 type AgendaTipo = "TREINO" | "DESAFIO" | "EVENTO" | "JOGO" | "PENEIRA" | "OUTRO";
 
@@ -640,46 +485,35 @@ function getRepostChain(p: PostagemComUsuario): PostagemComUsuario[] {
   return chain;
 }
 
-function isPostUsuarioDestaque(p: PostagemComUsuario): boolean {
-  const usuario = (p as any)?.usuario;
-
-  return Boolean(
-    usuario?.destaque === true ||
-      usuario?.perfilDestaque === true ||
-      usuario?.isDestaque === true
-  );
-}
-
-function getPostDateMs(p: PostagemComUsuario): number {
-  const raw =
-    (p as any)?.createdAt ??
-    (p as any)?.criadoEm ??
-    (p as any)?.dataCriacao ??
-    (p as any)?.updatedAt ??
-    null;
-
-  const ms = raw ? new Date(raw).getTime() : 0;
+function getPostDateMs(
+  post: PostagemComUsuario
+): number {
+  const ms = new Date(
+    post.dataCriacao
+  ).getTime();
 
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function sortPostsDestaquePrimeiro(
+function sortPostsMaisRecentes(
   arr: PostagemComUsuario[]
 ): PostagemComUsuario[] {
   return [...arr].sort((a, b) => {
-    const ad = isPostUsuarioDestaque(a) ? 1 : 0;
-    const bd = isPostUsuarioDestaque(b) ? 1 : 0;
+    const diferenca =
+      getPostDateMs(b) - getPostDateMs(a);
 
-    if (ad !== bd) return bd - ad;
+    if (diferenca !== 0) {
+      return diferenca;
+    }
 
-    return getPostDateMs(b) - getPostDateMs(a);
+    return b.id.localeCompare(a.id);
   });
 }
 
 function PaginaFeed(): JSX.Element {
   const [, setLocation] = useLocation();
   const [posts, setPosts] = useState<PostagemComUsuario[]>([]);
-  const [mostrarInputPorPost, setMostrarInputPorPost] = useState<Record<string, boolean>>({});
+  const [mostrarInputPorPost] = useState<Record<string, boolean>>({});
   const [comentarioTextoPorPost, setComentarioTextoPorPost] = useState<Record<string, string>>(
     {}
   );
@@ -693,14 +527,13 @@ function PaginaFeed(): JSX.Element {
       null
     );
   const [filtro, setFiltro] = useState<"todos" | "seguindo" | "favoritos">("todos");
-  const [agendaFeed, setAgendaFeed] = useState<AgendaItem[]>([]);
-  const [carregandoAgenda, setCarregandoAgenda] = useState(false);
+  const [, setAgendaFeed] = useState<AgendaItem[]>([]);
+  const [, setCarregandoAgenda] = useState(false);
   const [conquistasById, setConquistasById] = useState<Record<string, ConquistaDB>>({});
   const [carregandoPosts, setCarregandoPosts] = useState(true);
   const [erroFeed, setErroFeed] = useState(false);
   const {
     requireAuth,
-    openAuthGate,
     handleAuthError,
   } = useAuthGate();
 
@@ -787,7 +620,7 @@ function PaginaFeed(): JSX.Element {
         ).values()
       );
 
-      const ordenados = sortPostsDestaquePrimeiro(unicos);
+      const ordenados = sortPostsMaisRecentes(unicos);
 
       setPosts(ordenados);
 
@@ -838,7 +671,7 @@ function PaginaFeed(): JSX.Element {
           return prev;
         }
 
-        return sortPostsDestaquePrimeiro(
+        return sortPostsMaisRecentes(
           [
             novo,
             ...prev,
@@ -1107,7 +940,7 @@ function PaginaFeed(): JSX.Element {
         setPosts((prev) =>
           prev.some((p) => p.id === novoPost.id)
             ? prev
-            : sortPostsDestaquePrimeiro([novoPost, ...prev])
+            : sortPostsMaisRecentes([novoPost, ...prev])
         );
         return;
       }

@@ -59,7 +59,6 @@ export type PostagemComUsuario = {
   repostOf?: PostagemComUsuario | null;
 };
 
-export type PostId = string;
 
 export interface CriarPostInput {
   descricao?: string;

@@ -3,18 +3,8 @@ import {
   StartViewerSessionRevocationCommand,
 } from "@aws-sdk/client-ivs";
 import {
-  obterViewerIdIvs,
-} from "./livePlaybackTokenService.js";
-import {
   exigirOperacaoIvsRealPermitida,
 } from "./ivsAmbienteService.js";
-
-export type RevogarPlaybackParams = {
-  channelArn: string;
-  usuarioId: string;
-  viewerIdSecret: string;
-  versaoSessao: number;
-};
 
 export type GatewayRevogacaoPlayback = {
   revogar(
@@ -24,44 +14,6 @@ export type GatewayRevogacaoPlayback = {
   ): Promise<void>;
 };
 
-export async function revogarPlaybackUsuario(
-  params: RevogarPlaybackParams,
-  gateway: GatewayRevogacaoPlayback,
-) {
-  if (
-    !/^arn:aws:ivs:[a-z0-9-]+:\d{12}:channel\/[a-zA-Z0-9-]+$/
-      .test(params.channelArn)
-  ) {
-    throw new Error(
-      "IVS_PLAYBACK_CHANNEL_ARN_INVALIDO"
-    );
-  }
-
-  if (
-    !Number.isSafeInteger(
-        params.versaoSessao
-    ) ||
-
-    params.versaoSessao < 1 || params.versaoSessao > 2147483647
-    ) {
-    throw new Error(
-        "IVS_PLAYBACK_VERSAO_INVALIDA"
-    );
-    }
-
-  const viewerId =
-    obterViewerIdIvs(
-      params.channelArn,
-      params.usuarioId,
-      params.viewerIdSecret,
-    );
-
-  await gateway.revogar(
-    params.channelArn,
-    viewerId,
-    params.versaoSessao,
-  );
-}
 
 export function criarGatewayRevogacaoPlaybackReal():
   GatewayRevogacaoPlayback {

@@ -32,14 +32,6 @@ function resolveUploadUrl(raw?: string | null) {
   if (raw.startsWith("/uploads/")) return `${API.BASE_URL}${raw}`;
   return `${API.BASE_URL}/uploads/${raw.replace(/^\/+/, "")}`;
 }
-function initials(nome: string) {
-  return nome
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 function AvatarCircle({ src, nome, size = 40 }: { src?: string; nome: string; size?: number }) {
   const [imgSrc, setImgSrc] = useState(src || AVATAR_FALLBACK);

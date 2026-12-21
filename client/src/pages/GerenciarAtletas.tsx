@@ -125,44 +125,14 @@ function pad2(n: number) {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
-function toISODateOnly(d: Date) {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
 
 function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
 }
 
-function addMonths(d: Date, delta: number) {
-  return new Date(d.getFullYear(), d.getMonth() + delta, 1, 0, 0, 0, 0);
-}
 
-function parseAsDate(x: any): Date | null {
-  if (!x) return null;
-  if (x instanceof Date) return x;
-  const d = new Date(x);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
 
-function dayKeyFromAny(x: any) {
-  const d = parseAsDate(x);
-  if (!d) return "";
-  return toISODateOnly(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
-}
 
-function submissaoToAgendadoLike(s: SubmissaoItem): TreinoAgendadoItem {
-  return {
-    id: `sub_${s.id}`,
-    titulo: s.titulo ?? "Treino",
-    dataTreino: s.data,
-    treinoProgramadoId: null,
-    treinoProgramado: { id: "", nome: s.titulo ?? "Treino" },
-    meuStatus: s.aprovado === true ? "COMPLETED" : "PENDENTE",
-    status: null,
-    execucaoStatus: null,
-    submissaoTreinoId: s.tipo === "treino" ? s.id : null,
-  };
-}
 
 const nomeCompletoAtleta = (a: Pick<AtletaMin, "nome" | "sobrenome" | "nomeUsuario">) => {
   const nu = String((a as any).nomeUsuario || "").trim();
@@ -316,13 +286,13 @@ const GerenciarAtletas: React.FC = () => {
   const [selecionados, setSelecionados] = useState<Record<string, boolean>>({});
   const [focado, setFocado] = useState<AtletaMin | null>(null);
   const [stats, setStats] = useState<EstatisticasAtleta | null>(null);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const [, setStatsLoading] = useState(false);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollingStatsRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollingSubsRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [submissoes, setSubmissoes] = useState<SubmissaoItem[]>([]);
   const [subsLoading, setSubsLoading] = useState(false);
-  const [aba, setAba] = useState<"atletas" | "professores">("atletas");
+  const [aba] = useState<"atletas" | "professores">("atletas");
   const [turmasOpen, setTurmasOpen] = useState(false);
   const [turmasProfessorId, setTurmasProfessorId] = useState<string | null>(null);
   const [
@@ -338,14 +308,14 @@ const GerenciarAtletas: React.FC = () => {
   const [profLoading, setProfLoading] = useState(false);
   const [profError, setProfError] = useState<string | null>(null);
   const [carreiraOpen, setCarreiraOpen] = useState(false);
-  const [cursorMonth, setCursorMonth] = useState<Date>(() => startOfMonth(new Date()));
-  const [loadingCalendar, setLoadingCalendar] = useState(false);
-  const [agendados, setAgendados] = useState<TreinoAgendadoItem[]>([]);
-  const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(true);
-  const [loadingProgramados, setLoadingProgramados] = useState(false);
-  const [treinosProgramados, setTreinosProgramados] = useState<TreinoProgramadoItem[]>([]);
-  const [treinoProgramadoId, setTreinoProgramadoId] = useState<string>("");
+  const [cursorMonth] = useState<Date>(() => startOfMonth(new Date()));
+  const [, setLoadingCalendar] = useState(false);
+  const [, setAgendados] = useState<TreinoAgendadoItem[]>([]);
+  const [, setSelectedDays] = useState<string[]>([]);
+  const [, setDrawerOpen] = useState(true);
+  const [, setLoadingProgramados] = useState(false);
+  const [, setTreinosProgramados] = useState<TreinoProgramadoItem[]>([]);
+  const [, setTreinoProgramadoId] = useState<string>("");
   const [avaliarOpen, setAvaliarOpen] = useState(false);
   const [avaliarLoading, setAvaliarLoading] = useState(false);
   const [submissaoSelecionada, setSubmissaoSelecionada] = useState<string>("");
@@ -461,7 +431,6 @@ const GerenciarAtletas: React.FC = () => {
       setError(null);
       setLoading(true);
 
-      const usuarioId = String(usuarioIdEntidade || "").trim();
       
       const tipoEfetivo = contextoTipo;
       const entidadeIdReal = String(contextoTipoUsuarioId || "").trim();
@@ -874,45 +843,6 @@ const GerenciarAtletas: React.FC = () => {
       .slice(0, 20); 
   }, [submissoes]);
 
-  const agendadosPorDia = useMemo(() => {
-    const map = new Map<string, TreinoAgendadoItem[]>();
-
-    for (const t of agendados) {
-      const k = dayKeyFromAny(t.dataTreino);
-      if (!k) continue;
-      const arr = map.get(k) ?? [];
-      arr.push(t);
-      map.set(k, arr);
-    }
-
-    for (const s of submissoes) {
-      const k = dayKeyFromAny(s.data);
-      if (!k) continue;
-
-      const arr = map.get(k) ?? [];
-      const like = submissaoToAgendadoLike(s);
-      const nomeLike = (like.treinoProgramado?.nome || like.titulo || "").trim();
-      const idx = arr.findIndex((x) => {
-        const nomeX = (x.treinoProgramado?.nome || x.titulo || "").trim();
-        return nomeX && nomeX === nomeLike;
-      });
-
-      
-      if (idx >= 0) {
-        const atual = arr[idx];
-        arr[idx] = {
-          ...atual,
-          submissaoTreinoId: atual.submissaoTreinoId ?? like.submissaoTreinoId ?? null,
-          submissaoFeita: atual.submissaoFeita ?? true,
-          meuStatus: atual.meuStatus ?? like.meuStatus,
-        };
-      } else {
-        arr.push(like);
-      }
-      map.set(k, arr);
-    }
-    return map;
-  }, [agendados, submissoes]);
 
   const qsGestor = useMemo(() => {
     if (!modoGestor) return "";
