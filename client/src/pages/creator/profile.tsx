@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import CreatorCard from "../../components/CreatorCard";
 import ProfilePostsSection from "../../components/perfil/ProfilePostsSection";
-import CoverImage from "../../components/shared/CoverImage";
 import ProfileReplaysSection from "../../components/perfil/ProfileReplaysSection";
 import { UserContext } from "../../context/UserContext";
 import { formatarUrlFoto } from "../../utils/formatarFoto.js";
@@ -143,110 +142,11 @@ const compact = (value: number) => {
   return String(value);
 };
 
-function normalizarTexto(value: any) {
-  return String(value || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
 
-function getEventoPublicoUrl(aula: AulaAoVivoCreator) {
-  const texto = normalizarTexto(
-    [
-      aula?.titulo,
-      aula?.descricao,
-      aula?.metodologia?.titulo,
-      aula?.metodologiaAvulsa?.titulo,
-    ]
-      .filter(Boolean)
-      .join(" ")
-  );
 
-  const deveUsarSalaCopa =
-    texto.includes("sala copa") ||
-    texto.includes("copa") ||
-    texto.includes("copa do mundo") ||
-    texto.includes("mundial");
 
-  if (!deveUsarSalaCopa) {
-    return `/learning/evento/${aula.id}`;
-  }
 
-  const origem = aula?.metodologiaAvulsa?.id ? "avulsa" : "learning";
-  const metodologiaId = aula?.metodologiaAvulsa?.id || aula?.metodologia?.id || "";
 
-  return `/learning/evento/sala-copa?aulaId=${aula.id}&origem=${origem}&metodologiaId=${metodologiaId}`;
-}
-
-function getMetodologiaUrl(aula: AulaAoVivoCreator) {
-  if (aula.metodologiaAvulsa?.id) {
-    return `/learning/${aula.metodologiaAvulsa.id}?origem=avulsa`;
-  }
-
-  if (aula.metodologia?.id) {
-    return `/learning/${aula.metodologia.id}?origem=learning`;
-  }
-
-  return "/learning";
-}
-
-function getLiveStatusLabel(status?: string) {
-  const s = String(status || "").toUpperCase();
-
-  if (s === "AO_VIVO") return "Ao vivo agora";
-  if (s === "FINALIZADA") return "Finalizada";
-  if (s === "CANCELADA") return "Cancelada";
-  return "Agendada";
-}
-
-function getLiveStatusClass(status?: string) {
-  const s = String(status || "").toUpperCase();
-
-  if (s === "AO_VIVO") return "bg-red-50 text-red-700 border-red-200";
-  if (s === "FINALIZADA") return "bg-slate-100 text-slate-700 border-slate-200";
-  if (s === "CANCELADA") return "bg-red-50 text-red-700 border-red-200";
-  return "bg-amber-50 text-amber-700 border-amber-200";
-}
-
-function getOrigemLiveBadge(aula?: AulaAoVivoCreator | null) {
-  if (!aula) {
-    return {
-      label: "Evento",
-      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    };
-  }
-
-  const isPremium =
-    !!aula.metodologiaAvulsa?.id ||
-    !!aula.metodologiaAvulsaId ||
-    !!aula.itemAvulsaId ||
-    !!aula.estruturaAvulsaId;
-
-  if (isPremium) {
-    return {
-      label: "Premium",
-      className: "bg-purple-50 text-purple-700 border-purple-200",
-    };
-  }
-
-  const isMetodologia =
-    !!aula.metodologia?.id ||
-    !!aula.metodologiaId ||
-    !!aula.itemId ||
-    !!aula.estruturaId;
-
-  if (isMetodologia) {
-    return {
-      label: "Metodologia",
-      className: "bg-blue-50 text-blue-700 border-blue-200",
-    };
-  }
-
-  return {
-    label: "Evento avulso",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  };
-}
 
 function getNomeUsuarioAula(usuario?: UsuarioResumoAula | null) {
   if (!usuario) return "";
@@ -296,56 +196,7 @@ function getConvidadosLabel(aula?: AulaAoVivoCreator | null) {
   return "";
 }
 
-function parseDataEvento(value?: string | null) {
-  const raw = String(value || "").trim();
 
-  if (!raw) return null;
-
-  const direta = new Date(raw);
-  if (!Number.isNaN(direta.getTime())) {
-    return direta;
-  }
-
-  const brMatch = raw.match(
-    /^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(\d{2}):(\d{2})(?::(\d{2}))?)?$/
-  );
-
-  if (brMatch) {
-    const [, dia, mes, ano, hora = "0", minuto = "0", segundo = "0"] = brMatch;
-
-    return new Date(
-      Number(ano),
-      Number(mes) - 1,
-      Number(dia),
-      Number(hora),
-      Number(minuto),
-      Number(segundo),
-      0
-    );
-  }
-
-  return null;
-}
-
-function isEventoAindaNaoOcorreu(dataInicio?: string | null, status?: string | null) {
-  const s = String(status || "").toUpperCase();
-
-  if (s === "AO_VIVO") return true;
-
-  if (
-    s === "FINALIZADA" ||
-    s === "CANCELADA" ||
-    s === "ENCERRADO" ||
-    s === "CANCELADO"
-  ) {
-    return false;
-  }
-
-  const data = parseDataEvento(dataInicio);
-  if (!data) return false;
-
-  return data.getTime() > Date.now();
-}
 
 export default function CreatorProfile() {
   const userContext =
@@ -876,11 +727,6 @@ export default function CreatorProfile() {
     perfilOriginal.telefone2 ||
     "";
 
-  const cepSobre =
-    entidadeOriginal.cep ||
-    perfilOriginal.cep ||
-    perfilOriginal.usuario?.cep ||
-    "";
 
   const logradouroSobre =
     entidadeOriginal.logradouro ||

@@ -114,7 +114,7 @@ export default function PaginaNovoEventoEscola({ escolaId }: Props) {
     setMostrarInformacoesAdicionais
   ] = useState(false);
   const [erro, setErro] = useState<string>("");
-  const [erroCreator, setErroCreator] = useState(false);
+  const [erroCreator] = useState(false);
 
   const avisoOrdemDatas = (() => {
     const evento = form.dataEvento

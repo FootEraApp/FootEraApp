@@ -673,10 +673,3 @@ export async function executarPostEstornoAutorizadoMercadoPago(
     motivo: "RESPOSTA_APROVADA_REQUER_GET",
   };
 }
-
-export async function solicitarEstornoMercadoPago():
-  Promise<never> {
-  throw new Error(
-    "BILLING_ESTORNO_ENVIO_REAL_DESABILITADO"
-  );
-}

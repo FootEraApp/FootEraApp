@@ -235,17 +235,3 @@ export async function registrarPendenciaRecurso(
     },
   );
 }
-
-export async function registrarPendenciaEventoExcedente(
-  args: {
-    pagamentoId: string;
-    eventoId: string;
-  },
-) {
-  return registrarPendenciaRecurso({
-    pagamentoId: args.pagamentoId,
-    eventoId: args.eventoId,
-    aulaAoVivoId: null,
-    motivo: "BILLING_EVENT_CAPACITY_EXCEEDED",
-  });
-}

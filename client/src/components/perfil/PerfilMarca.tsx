@@ -7,7 +7,6 @@ import { API } from "../../config.js";
 import Storage from "../../utils/storage.js";
 import { Link } from "wouter";
 import {
-  CalendarClock,
   ChevronRight,
   Plus,
 } from "lucide-react";
@@ -430,7 +429,6 @@ export default function PerfilMarca({
   const telefone2Info = entidade.telefone2 || "";
   const siteInfo = entidade.siteOficial || "";
   const sedeInfo = entidade.sede || "";
-  const cepInfo = entidade.cep || usuario.cep || "";
   const logradouroInfo = entidade.logradouro || usuario.logradouro || "";
   const cidadeInfo = entidade.cidade || usuario.cidade || "";
   const estadoInfo = entidade.estado || usuario.estado || "";

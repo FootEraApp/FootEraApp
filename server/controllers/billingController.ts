@@ -33,7 +33,6 @@ import {
   reembolsarMetodologiaAvulsaQa,
 } from "../services/billingReembolsoService.js";
 import {
-  buscarPagamentoPorReferenciaExternaMercadoPago,
   classificarConciliacaoMercadoPago,
   consultarPagamentoMercadoPago,
   consultarEstornosPagamentoMercadoPago,
@@ -1940,14 +1939,6 @@ async function enviarComunicacoesBilling(
   }
 }
 
-const METODOLOGIA_BASE = 19.9;
-const METODOLOGIA_POR_SEMANA = 2.5;
-const METODOLOGIA_POR_ITEM = 1.0;
-const METODOLOGIA_POR_VIDEO = 2.0;
-const METODOLOGIA_POR_TREINO = 2.0;
-const METODOLOGIA_POR_PONTO = 0.1;
-const METODOLOGIA_MIN = 20.9;
-const METODOLOGIA_MAX = 249.9;
 
 export async function processExpiringSubscriptions(
   options: {
@@ -6643,113 +6634,6 @@ async function approvePaymentAndProvision(
   return resultado;
 }
 
-export async function aprovarPagamentoEventoConcorrenciaQa(
-  pagamentoId: string,
-  eventoId: string
-) {
-  let databaseUrl: URL;
-
-  try {
-    databaseUrl = new URL(
-      process.env.DATABASE_URL ?? ""
-    );
-  } catch {
-    throw new Error(
-      "BILLING_APROVACAO_QA_DATABASE_INVALIDA"
-    );
-  }
-
-  if (
-    process.env.NODE_ENV !== "test" ||
-    Boolean(process.env.MP_ACCESS_TOKEN) ||
-    process.env.BILLING_CUPOM_RESERVA_QA !== "true" ||
-    process.env.ENABLE_BILLING_SCHEDULER !== "false" ||
-    process.env.ENABLE_MP_CONCILIACAO_SCHEDULER !== "false" ||
-    databaseUrl.protocol !== "postgresql:" ||
-    !["localhost", "127.0.0.1"].includes(
-      databaseUrl.hostname
-    ) ||
-    databaseUrl.port !== "5433" ||
-    databaseUrl.pathname !== "/footera_billing_qa"
-  ) {
-    throw new Error(
-      "BILLING_APROVACAO_CONCORRENCIA_QA_DISABLED"
-    );
-  }
-
-  const banco = await prisma.$queryRaw<
-    Array<{ nome: string }>
-  >`
-    SELECT current_database() AS nome
-  `;
-
-  if (banco[0]?.nome !== "footera_billing_qa") {
-    throw new Error(
-      "BILLING_APROVACAO_QA_BANCO_INCORRETO"
-    );
-  }
-
-  if (
-    !/^[0-9a-f-]{36}$/i.test(pagamentoId) ||
-    !/^[0-9a-f-]{36}$/i.test(eventoId)
-  ) {
-    throw new Error(
-      "BILLING_APROVACAO_QA_ID_INVALIDO"
-    );
-  }
-
-  const pagamento = await prisma.pagamento.findUnique({
-    where: { id: pagamentoId },
-    select: {
-      id: true,
-      plano: true,
-      status: true,
-      provider: true,
-      valor: true,
-      moeda: true,
-      reembolsadoEm: true,
-    },
-  });
-
-  if (
-    !pagamento ||
-    pagamento.plano !== `EVENTO:${eventoId}` ||
-    pagamento.status !== PagamentoStatus.PENDENTE ||
-    pagamento.provider !== "MERCADOPAGO" ||
-    pagamento.moeda !== "BRL" ||
-    pagamento.reembolsadoEm !== null
-  ) {
-    throw new Error(
-      "BILLING_APROVACAO_QA_PAGAMENTO_INVALIDO"
-    );
-  }
-
-  const pendencia = await prisma.billingPendenciaEvento.findUnique({
-    where: { pagamentoId },
-  });
-
-  const compensacao = await prisma.billingCompensacaoEvento.findUnique({
-    where: { pagamentoId },
-  });
-
-  if (
-    !pendencia ||
-    pendencia.eventoId !== eventoId ||
-    !compensacao ||
-    compensacao.pendenciaId !== pendencia.id
-  ) {
-    throw new Error(
-      "BILLING_APROVACAO_QA_COMPENSACAO_AUSENTE"
-    );
-  }
-
-  return approvePaymentAndProvision(pagamentoId, [
-    {
-      planoId: `EVENTO:${eventoId}`,
-      periodicidade: "Mensal",
-    },
-  ]);
-}
 
 export async function validarRecursoCheckoutTx(
   tx: Prisma.TransactionClient,
@@ -9846,7 +9730,6 @@ export async function mercadoPagoWebhook(req: Request, res: Response) {
       }
     }
 
-    const now = new Date();
 
     if (
       status === "approved"

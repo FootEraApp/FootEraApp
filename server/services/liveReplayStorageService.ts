@@ -85,13 +85,6 @@ function exigirAmbienteReplayQa() {
   }
 }
 
-export function configurarGatewayArquivoReplayQa(
-  gateway: GatewayArquivoReplayQa | null,
-) {
-  exigirAmbienteReplayQa();
-
-  gatewayArquivoReplayQa = gateway;
-}
 
 export async function buscarArquivoReplayS3(
   params: ArquivoReplayParams,

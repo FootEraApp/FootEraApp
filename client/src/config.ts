@@ -93,5 +93,3 @@ export const FLAGS = {
   PAGAMENTOS_SHOW_METODOLOGIAS_AVULSAS: true,
   PAGAMENTOS_SHOW_METODOLOGIAS_LEARNING: true,
 } as const;
-
-export default { API, APP, appUrl };

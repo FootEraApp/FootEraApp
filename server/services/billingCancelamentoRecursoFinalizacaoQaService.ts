@@ -1,9 +1,6 @@
 import {
   Prisma,
 } from "@prisma/client";
-import {
-  prisma,
-} from "../prisma.js";
 import { validarLiveVinculadaCancelamentoTx } from "./billingCancelamentoLiveVinculadaService.js";
 import { avaliarListaEstornosCompensacaoEvento } from "./billingCompensacaoEventoListaEstornosService.js";
 import type { EstornoMercadoPago } from "./billingConciliacaoMercadoPagoService.js";
@@ -18,25 +15,6 @@ type OpcoesFinalizacaoRecursoQa = {
   estornosSimulados?: EstornoMercadoPago[];
 };
 
-export async function finalizarCancelamentoRecursoQa(
-  pagamentoId: string,
-  opcoes: OpcoesFinalizacaoRecursoQa = {},
-) {
-  return prisma.$transaction(
-    tx =>
-      finalizarCancelamentoRecursoQaTx(
-        tx,
-        pagamentoId,
-        opcoes
-      ),
-    {
-      isolationLevel:
-        Prisma.TransactionIsolationLevel.Serializable,
-      maxWait: 10000,
-      timeout: 15000,
-    }
-  );
-}
 
 export async function finalizarCancelamentoRecursoQaTx(
   tx: Prisma.TransactionClient,

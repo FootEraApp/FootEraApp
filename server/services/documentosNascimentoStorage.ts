@@ -44,7 +44,15 @@ function obterBucketPrivado(): string {
     );
   }
 
-  if (publicos.includes(privado)) {
+  const compartilhamentoAutorizado =
+    process.env.NODE_ENV === "production" &&
+    process.env.ENABLE_BIRTH_SHARED_BUCKET === "true" &&
+    privado === process.env.AWS_S3_BUCKET?.trim();
+
+  if (
+    publicos.includes(privado) &&
+    !compartilhamentoAutorizado
+  ) {
     throw new Error(
       "BIRTH_PRIVATE_BUCKET_MUST_BE_SEPARATE"
     );
@@ -83,14 +91,6 @@ function ambienteQaLocal(): boolean {
   } catch { return false; }
 }
 
-export function configurarArmazenamentoNascimentoQa(
-  implementacao: ArmazenamentoNascimentoQA | null
-): void {
-  if (!ambienteQaLocal()) {
-    throw new Error("BIRTH_DOCUMENT_QA_ENV_INVALID");
-  }
-  armazenamentoQa = implementacao;
-}
 
 export function documentosNascimentoDisponiveis(): boolean {
   if (armazenamentoQa && ambienteQaLocal()) {

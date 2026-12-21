@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import axios from "axios";
@@ -60,7 +60,7 @@ export default function JogosElencoPage() {
   const [elencos, setElencos] = useState<ElencoMin[]>([]);
   const [seed, setSeed] = useState<ElencoMin[]>([]);
   const [evento, setEvento] = useState<EventoElenco | null>(null);
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const [, setSocket] = useState<Socket | null>(null);
   const [partidaSel, setPartidaSel] = useState<Partida | null>(null);
   const [timerSec, setTimerSec] = useState<number>(0);
   const timerRef = useRef<number | null>(null);

@@ -1,8 +1,3 @@
-export type CapabilityKey =
-  | "SUBMISSAO_TREINO"
-  | "SUBMISSAO_DESAFIO"
-  | "TREINO_SALVO"
-  | "ADS";
 
 export const UPGRADE_HINT_BY_CAP: Record<string, string | undefined> = {
   SUBMISSAO_TREINO: "Treinos ilimitados por semana",

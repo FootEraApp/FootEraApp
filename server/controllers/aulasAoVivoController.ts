@@ -3376,13 +3376,58 @@ export async function sairPresencaAulaAoVivo(req: AuthRequest, res: Response) {
   }
 }
 
+const LIVE_CHAT_ACESSO_SELECT = {
+  id: true,
+  status: true,
+  chatAtivo: true,
+  criadorUsuarioId: true,
+  contextoKind: true,
+  contextoTipo: true,
+  contextoPerfilId: true,
+  contextoOrganizacaoId: true,
+  contextoLegacyOrganizationId: true,
+} satisfies Prisma.AulaAoVivoSelect;
+
+type AulaLiveAcessoChat =
+  Prisma.AulaAoVivoGetPayload<{
+    select: typeof LIVE_CHAT_ACESSO_SELECT;
+  }>;
+
+async function podeAcessarChatLive(
+  aula: AulaLiveAcessoChat,
+  userId: string,
+): Promise<boolean> {
+  if (!userId) {
+    return false;
+  }
+
+  const estudioDisponivel =
+    aula.status === "AGENDADA" ||
+    aula.status === "AO_VIVO";
+
+  if (
+    estudioDisponivel &&
+    (await isDonoDaAula(aula, userId))
+  ) {
+    return true;
+  }
+
+  return verificarAcessoPresencaLive(
+    aula.id,
+    userId,
+  );
+}
+
 export async function listarMensagensAulaAoVivo(req: AuthRequest, res: Response) {
   try {
     const { id } = req.params;
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id, arquivadoEm: null, },
-      select: { id: true },
+      where: {
+        id,
+        arquivadoEm: null,
+      },
+      select: LIVE_CHAT_ACESSO_SELECT,
     });
 
     if (!aula) {
@@ -3400,9 +3445,9 @@ export async function listarMensagensAulaAoVivo(req: AuthRequest, res: Response)
     }
 
     const autorizado =
-      await verificarAcessoPresencaLive(
-        id,
-        userId
+      await podeAcessarChatLive(
+        aula,
+        userId,
       );
 
     if (!autorizado) {
@@ -3474,12 +3519,11 @@ export async function enviarMensagemAulaAoVivo(req: AuthRequest, res: Response) 
     }
 
     const aula = await prisma.aulaAoVivo.findUnique({
-      where: { id, arquivadoEm: null, },
-      select: {
-        id: true,
-        chatAtivo: true,
-        status: true,
+      where: {
+        id,
+        arquivadoEm: null,
       },
+      select: LIVE_CHAT_ACESSO_SELECT,
     });
 
     if (!aula) {
@@ -3489,9 +3533,9 @@ export async function enviarMensagemAulaAoVivo(req: AuthRequest, res: Response) 
     }
 
     const autorizado =
-      await verificarAcessoPresencaLive(
-        id,
-        userId
+      await podeAcessarChatLive(
+        aula,
+        userId,
       );
 
     if (!autorizado) {

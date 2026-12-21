@@ -313,9 +313,7 @@ const [
         string | null
     >(null);
 
-  const [
-    salvandoPermissoesAtletaId,
-    setSalvandoPermissoesAtletaId,
+  const [,
   ] =
     useState<
       string | null

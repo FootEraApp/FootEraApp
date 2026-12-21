@@ -421,58 +421,6 @@ function SoccerFieldIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function StarsRating({ value }: { value: number }) {
-  const v = Math.max(0, Math.min(5, Number(value || 0)));
-  const half = Math.round(v * 2) / 2;
-  const full = Math.floor(half);
-  const hasHalf = half - full === 0.5;
-
-  return (
-    <div className="flex items-center">
-      {Array.from({ length: 5 }).map((_, i) => {
-        const idx = i + 1;
-
-        if (idx <= full) {
-          return (
-            <StarIcon
-              key={i}
-              className="w-4 h-4 text-amber-500"
-              fill="currentColor"
-            />
-          );
-        }
-
-        if (idx === full + 1 && hasHalf) {
-          return (
-            <span key={i} className="relative inline-block w-4 h-4">
-              <StarIcon
-                className="absolute inset-0 w-4 h-4 text-gray-300"
-                fill="currentColor"
-              />
-              <span
-                className="absolute inset-0 overflow-hidden"
-                style={{ width: "50%" }}
-              >
-                <StarIcon
-                  className="w-4 h-4 text-amber-500"
-                  fill="currentColor"
-                />
-              </span>
-            </span>
-          );
-        }
-
-        return (
-          <StarIcon
-            key={i}
-            className="w-4 h-4 text-gray-300"
-            fill="none"
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 const getToken = () =>
   (Storage as any).token ??
@@ -835,17 +783,17 @@ export default function TreinosAtletas({
     `footera:metodologiaLink:${treinoAgendadoId}`;
 
   const [treinosAgendados, setTreinosAgendados] = useState<TreinoAgendado[]>([]);
-  const [desafios, setDesafios] = useState<Desafio[]>([]);
-  const [semanasDesafio, setSemanasDesafio] = useState<WeekStatus[]>([]);
-  const [idsAgendadosSubmetidos, setIdsAgendadosSubmetidos] = useState<
+  const [desafios] = useState<Desafio[]>([]);
+  const [semanasDesafio] = useState<WeekStatus[]>([]);
+  const [idsAgendadosSubmetidos] = useState<
     Set<string>
   >(new Set());
   const [midiaPorNomeExercicio, setMidiaPorNomeExercicio] = useState<
     Record<string, { video?: string | null; img?: string | null }>
   >({});
-  const [filtroPublico, setFiltroPublico] = useState<string>("TODOS");
-  const [filtroTipo, setFiltroTipo] = useState<string>("TODOS");
-  const [filtroNivel, setFiltroNivel] = useState<string>("TODOS");
+  const [filtroPublico] = useState<string>("TODOS");
+  const [filtroTipo] = useState<string>("TODOS");
+  const [filtroNivel] = useState<string>("TODOS");
 
   function normNome(n?: string | null) {
     return String(n || "")
@@ -1397,15 +1345,15 @@ function navegarPeloMenu(rota: string) {
   navigate(rota);
 }
 
-  const [buscaMetodologia, setBuscaMetodologia] = useState("");
+  const [buscaMetodologia] = useState("");
 
   const [addFiltroOpen, setAddFiltroOpen] = useState(false);
-  const [metodologias, setMetodologias] = useState<MetodologiaCatalogo[]>([]);
-  const [metodologiasLoading, setMetodologiasLoading] = useState(false);
-  const [metodologiasErro, setMetodologiasErro] = useState<string | null>(null);
+  const [, setMetodologias] = useState<MetodologiaCatalogo[]>([]);
+  const [, setMetodologiasLoading] = useState(false);
+  const [, setMetodologiasErro] = useState<string | null>(null);
 
   const stripRef = useRef<HTMLDivElement | null>(null);
-  const [missedClickCounts, setMissedClickCounts] = useState<
+  const [, setMissedClickCounts] = useState<
     Record<string, number>
   >({});
 
@@ -2146,7 +2094,7 @@ const tituloDiaAgenda = dataAgendaSelecionada.toLocaleDateString("pt-BR", {
 
   const bottomNavRef = useRef<HTMLElement | null>(null);
   const agendadosCardRef = useRef<HTMLDivElement | null>(null);
-  const [agendadosMaxH, setAgendadosMaxH] = useState<number>(0);
+  const [, setAgendadosMaxH] = useState<number>(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -4323,7 +4271,6 @@ return (
                 (st as string) === "EXPIRED" ||
                 (atual as any)?.execucaoStatus === "EXPIRED";
               const dExib = atual ? getDataExibicaoTreino(atual) : null;
-              const horaTop = getHoraHHMM(dExib);
               const isCompletedTreino =
                 st === "COMPLETED" || submittedAgendado;
               const isMissedTreino =

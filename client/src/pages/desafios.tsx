@@ -134,10 +134,9 @@ const calcOVR = (r: RankItem) => Math.round((Number(r.performance||0)+Number(r.d
 const RankingGlobalTab: React.FC = () => {
   const token = Storage.token || localStorage.getItem("token") || sessionStorage.getItem("token") || "";
   const [uf,setUf] = useState<string>(""); const [categoria,setCategoria]=useState<string>(""); const [qTop,setQTop]=useState<string>("");
-  const [lista,setLista]=useState<RankItem[]>([]); const [total,setTotal]=useState(0); const [loading,setLoading]=useState(true);
-  const [buscaNome,setBuscaNome]=useState(""); const [minhaPosicao,setMinhaPosicao]=useState<PosicaoResp|null>(null); const [buscandoPos,setBuscandoPos]=useState(false);
+  const [lista,setLista]=useState<RankItem[]>([]); const [,setTotal]=useState(0); const [loading,setLoading]=useState(true);
+  const [buscaNome,setBuscaNome]=useState(""); const [,setMinhaPosicao]=useState<PosicaoResp|null>(null); const [buscandoPos,setBuscandoPos]=useState(false);
   const [cardModal,setCardModal]=useState<RankItem|null>(null);
-  const openCardModal=(r:RankItem)=>{setCardModal(r);document.body.style.overflow="hidden";};
   const closeCardModal=()=>{setCardModal(null);document.body.style.overflow="";};
   useEffect(()=>{ const onKey=(e:KeyboardEvent)=>{ if(e.key==="Escape") closeCardModal(); }; window.addEventListener("keydown",onKey); return()=>window.removeEventListener("keydown",onKey);},[]);
   const carregar = async ()=>{ setLoading(true); try{
@@ -230,7 +229,7 @@ const RankingGlobalTab: React.FC = () => {
 };
 
 function DesafiosInner() {
-  const [submissoes, setSubmissoes] = useState<Submissao[]>([]);
+  const [, setSubmissoes] = useState<Submissao[]>([]);
   const [filtroSeguindo, setFiltroSeguindo] = useState(false);
   const [filtroNivel, setFiltroNivel] = useState<string | null>(null);
   const [filtroCategoria, setFiltroCategoria] = useState<string | null>(null);
@@ -451,7 +450,7 @@ function DesafiosInner() {
 export default function DesafiosPage(): JSX.Element | null {
   const [, setLocation] = useLocation();
   const [pos, setPos] = useState(1); 
-  const [dragging, setDragging] = useState(false);
+  const [, setDragging] = useState(false);
 
   const HEADER_H_MOBILE = 64;
   const HEADER_H_DESKTOP = 80; 

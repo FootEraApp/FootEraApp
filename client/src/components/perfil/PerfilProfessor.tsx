@@ -73,7 +73,6 @@ type CertificadoResumo = {
   codigoValidacao: string;
   pdfUrl?: string | null;
 };
-type Props = { idDaUrl?: string };
 type UsuarioMin = {
   id: string;
   nome: string;
@@ -270,7 +269,7 @@ export default function PerfilProfessor({
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoItem[] | null>(
     null,
   );
-  const [atividades, setAtividades] = useState<AtividadeRecente[] | null>(null);
+  const [, setAtividades] = useState<AtividadeRecente[] | null>(null);
   const [privacidade, setPrivacidade] = useState<{
     mostrarEmail: boolean;
   } | null>(null);
@@ -411,12 +410,6 @@ export default function PerfilProfessor({
     },
   ];
 
-  const owner = useMemo(() => {
-    const { clubeId, escolinhaId } = data?.professor ?? {};
-    if (clubeId) return { tipo: "Clube" as const, id: clubeId };
-    if (escolinhaId) return { tipo: "Escolinha" as const, id: escolinhaId };
-    return undefined;
-  }, [data?.professor?.clubeId, data?.professor?.escolinhaId]);
 
   const rawToken =
     Storage.token ||

@@ -269,7 +269,7 @@ export default function MetodologiaUnicaPage() {
     );
 
   const [
-    matchOld,
+,
     paramsOld,
   ] =
     useRoute(
@@ -304,9 +304,9 @@ export default function MetodologiaUnicaPage() {
   const [thumbFromVideo, setThumbFromVideo] = useState<Record<string, string>>({});
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playerItem, setPlayerItem] = useState<MetodologiaEstruturaItem | null>(null);
-  const [maxTime, setMaxTime] = useState(0);
-  const [playerEstruturaId, setPlayerEstruturaId] = useState<string | null>(null);
-  const [videoConcluindo, setVideoConcluindo] = useState(false);
+  const [, setMaxTime] = useState(0);
+  const [, setPlayerEstruturaId] = useState<string | null>(null);
+  const [, setVideoConcluindo] = useState(false);
   const [videoPercentual, setVideoPercentual] = useState<number | null>(null);
   const [videoMensagem, setVideoMensagem] = useState<string | null>(null);
   const [
@@ -1266,14 +1266,6 @@ export default function MetodologiaUnicaPage() {
       )
     ) {
         const motivo = String(data.viewer?.motivoBloqueio || "");
-        const label =
-        data.viewer?.isAssinante
-            ? "✅ Assinada"
-            : (motivo === "LIMITE_METODOLOGIAS" || motivo === "JA_ESCOLHIDA_NO_MES")
-            ? "Ver minhas metodologias"
-            : (motivo === "PRECISA_LEARNING" || motivo === "PRECISA_PAGAR")
-                ? "Ativar Learning"
-                : "Assinar metodologia";
 
         if (
           motivo ===
@@ -1390,9 +1382,6 @@ export default function MetodologiaUnicaPage() {
       return AVATAR_FALLBACK;
     }
 
-  function bloquearAcao(): boolean {
-    return !data?.viewer?.temAcesso;
-  }
 
   function getAulaEventoHref(it: MetodologiaEstruturaItem) {
     const aulaId = it.aulaAoVivo?.id;
@@ -1812,15 +1801,6 @@ export default function MetodologiaUnicaPage() {
                 const aulaHref = isAulaAoVivo ? getAulaEventoHref(it) : "";
                 const concluido = concluIds.has(it.id);
                 const locked = !adminPreview && !data.viewer.temAcesso;
-                const thumbRaw = isVideo
-                  ? (it.thumbUrl || thumbFromVideo[it.id] || null)
-                  : isMaterial
-                  ? (it.thumbUrl || null)
-                  : isTreino
-                  ? (it.treinoProgramado?.imagemUrl || null)
-                  : isDesafio
-                  ? (it.thumbUrl || null)
-                  : null;
 
                 const imgSrc = getItemImage(it, thumbFromVideo);
                 const pontosItem = Number(

@@ -382,7 +382,6 @@ export async function getAlunosTurma(req: AuthenticatedRequest, res: Response) {
   }
 
   try {
-    const usuarioLogadoId = String((req as any).userId || (req as any).userCtx?.id || "").trim();
     const turma = await prisma.turma.findUnique({
       where: { id },
       select: { id: true, clubeId: true, escolinhaId: true },
@@ -734,27 +733,6 @@ export async function getAlunosTurma(req: AuthenticatedRequest, res: Response) {
   }
 }
 
-export async function obterAlunosTurma(req: Request, res: Response) {
-  const { id } = req.params;
-
-  const membros = await prisma.turmaUsuario.findMany({
-    where: { turmaId: id },
-    select: { usuarioId: true },
-  });
-
-  const usuarioIds = membros.map((m) => m.usuarioId).filter(Boolean);
-
-  const atletas = usuarioIds.length
-    ? await prisma.atleta.findMany({
-        where: { usuarioId: { in: usuarioIds } },
-        select: { id: true, usuarioId: true },
-      })
-    : [];
-
-  const atletaIds = atletas.map((a) => a.id);
-
-  return res.json({ usuarioIds, atletaIds });
-}
 
 export async function listarMinhasTurmas(
   req: AuthenticatedRequest,
@@ -1353,7 +1331,6 @@ export async function criarTurma(
         numero;
     }
 
-    const usuarioLogadoId = String((req as any).userId || (req as any).userCtx?.id || "").trim();
 
     let professorIds: string[] = Array.isArray(req.body?.professorIds)
       ? req.body.professorIds.map(String).filter(Boolean)
@@ -2015,27 +1992,6 @@ export async function deleteTurma(
   }
 }
 
-export async function professoresDisponiveis(req: Request, res: Response) {
-  try {
-    const { ownerTipo, ownerId } = req.query as { ownerTipo?: "Escolinha" | "Clube"; ownerId?: string };
-
-    if (!ownerTipo || !ownerId) return res.status(400).json({ message: "Informe ownerTipo e ownerId" });
-
-    const where: any = {};
-    if (ownerTipo === "Escolinha") where.escolinhaId = ownerId;
-    if (ownerTipo === "Clube") where.clubeId = ownerId;
-
-    const profs = await prisma.professor.findMany({
-      where,
-      select: { id: true, nome: true, codigo: true, cref: true, usuarioId: true },
-      orderBy: { nome: "asc" },
-    });
-
-    res.json({ items: profs });
-  } catch (e: any) {
-    sendError(res, e, "Falha ao listar professores");
-  }
-}
 
 export async function substituirAlunosTurma(req: AuthenticatedRequest, res: Response) {
   const { id } = req.params;

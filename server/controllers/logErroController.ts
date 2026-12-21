@@ -27,7 +27,7 @@ export const getLogs = async (req: Request, res: Response) => {
 
 export const createLog = async (req: Request, res: Response) => {
   try {
-    const { errorMessage, requestId, timestamp, path, clientIp, userAgent, referer } = req.body;
+    const { errorMessage, requestId, timestamp, path, clientIp, userAgent } = req.body;
 
     if (!errorMessage || !timestamp || !path || !clientIp || !userAgent) {
       return res.status(400).json({ message: "Campos obrigatórios ausentes." });

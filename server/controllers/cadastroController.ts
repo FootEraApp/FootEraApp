@@ -50,16 +50,6 @@ function absUrl(p?: string | null) {
   return `${base}${p}`;
 }
 
-function verificationEmailHtml(link: string) {
-  return `
-    <div style="font-family:Arial,sans-serif">
-      <h2>Confirme seu e-mail</h2>
-      <p>Para finalizar seu cadastro na FootEra, clique no botão abaixo:</p>
-      <p><a href="${link}" style="background:#0a5f2e;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Validar e-mail</a></p>
-      <p>Ou copie e cole este link no navegador:<br/>${link}</p>
-    </div>
-  `;
-}
 
 async function issueEmailVerification(params: {
   userId: string;
@@ -134,16 +124,6 @@ export const checarUsername = async (req: Request, res: Response) => {
   res.json({ ok: true, disponivel: !existe });
 };
 
-export const deletarUsuario = async (
-  _req: Request,
-  res: Response
-) => {
-  return res.status(409).json({
-    code: "ACCOUNT_DELETION_UNDER_REVIEW",
-    message:
-      "A exclusão definitiva de contas está temporariamente indisponível enquanto verificamos a preservação dos dados financeiros e institucionais.",
-  });
-};
 
 export async function buscarPerfisPublico(req: Request, res: Response) {
   try {
@@ -648,8 +628,6 @@ export const cadastrarUsuario = async (req: Request, res: Response) => {
     pais,
     bairro,
     cpf,
-    idade,
-    categoria,
     logradouro,
     vinculo,
     areaFormacao,

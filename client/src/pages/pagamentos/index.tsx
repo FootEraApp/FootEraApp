@@ -1242,7 +1242,7 @@ export default function PagamentosPage() {
   const [pixQrUrl, setPixQrUrl] = useState<string | null>(null);
   const [boletoLinha, setBoletoLinha] = useState<string | null>(null);
   const [boletoPdf, setBoletoPdf] = useState<string | null>(null);
-  const [pendingPaymentId, setPendingPaymentId] = useState<string | null>(null);
+  const [, setPendingPaymentId] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const checkoutEmAndamentoRef = useRef(false);
 
@@ -3988,7 +3988,6 @@ export default function PagamentosPage() {
           {metodologiasFiltradas
             .slice(0, limiteMetodologias)
             .map((m) => {
-            const preco = Number(m.precoAssinaturaMensal ?? 0);
 
             return (
               <label

@@ -153,12 +153,6 @@ function isValidHHMM(v: string) {
   return /^\d{2}:\d{2}$/.test(v);
 }
 
-function clampToMinIfToday(v: string, hasTodaySelected: boolean) {
-  if (!hasTodaySelected) return v;
-
-  const minNow = hhmmNow();
-  return v < minNow ? minNow : v;
-}
 
 function isPastDayISO(dayISO: string) {
   return dayISO < todayISO();
@@ -335,13 +329,6 @@ function agruparAgendadosPorTreinoEDia(
   });
 }
 
-function statusLabel(s?: string | null) {
-  const v = String(s || "").toUpperCase();
-  if (v === "COMPLETED" || v === "CONCLUIDO" || v === "CONCLUÍDO") return "Concluído";
-  if (v === "IN_PROGRESS" || v === "EM_ANDAMENTO") return "Em andamento";
-  if (v === "EXPIRED" || v === "EXPIRADO" || v === "PERDIDO") return "Perdido";
-  return "Pendente";
-}
 
 function isCompleted(s?: string | null) {
   const v = String(s || "").toUpperCase();
@@ -837,7 +824,6 @@ export default function AgendaTreinos({
     setAlunosDoTreino,
     carregarAlunosDoTreinoTurma,
     alunosCountByKey,
-    setAlunosCountByKey,
   } = useAgendaTreinos({
     open,
     title,
@@ -876,9 +862,6 @@ export default function AgendaTreinos({
     return selectedDays.includes(t);
   }, [selectedDays]);
 
-  const minTimeToday = useMemo(() => {
-    return hhmmNow();
-  }, [hasTodaySelected]); 
   
   useEffect(() => {
     if (!open) return;

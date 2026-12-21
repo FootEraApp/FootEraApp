@@ -6242,7 +6242,6 @@ export async function criarTreinoProgramado(
       nivel,
       exercicios,
       tipoTreino,
-      objetivo,
       duracao,
       dataTreino,
       dataAgendada,
@@ -8253,140 +8252,6 @@ export async function atualizarTreinoProgramado(
   }
 }
 
-export const deletarTreinoProgramado = async (req: any, res: any) => {
-  try {
-    const { id } = req.params;
-    const usuarioId = req.userId;
-
-    if (!usuarioId)
-      return res.status(401).json({ message: "Não autenticado." });
-
-    const treino = await prisma.treinoProgramado.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        professorId: true,
-        clubeId: true,
-        escolinhaId: true,
-        professores: { select: { professorId: true } },
-      },
-    });
-
-    if (!treino)
-      return res.status(404).json({ message: "Treino não encontrado." });
-
-    const resolved = await resolveEntidade(usuarioId);
-    if (!resolved) {
-      return res
-        .status(403)
-        .json({ message: "Sem permissão para excluir este treino." });
-    }
-
-    let permitido = false;
-
-    if (resolved.tipo === "professor") {
-      permitido =
-        treino.professorId === resolved.id ||
-        treino.professores.some((p) => p.professorId === resolved.id);
-
-      if (!permitido && treino.escolinhaId) {
-        const escolinhaDoProfessor = await getEscolinhaIdDoProfessor(
-          resolved.id,
-        );
-        if (
-          escolinhaDoProfessor &&
-          treino.escolinhaId === escolinhaDoProfessor
-        ) {
-          permitido = true;
-        }
-      }
-
-      if (!permitido && treino.clubeId) {
-        const clubeDoProfessor = await getClubeIdDoProfessor(resolved.id);
-        if (clubeDoProfessor && treino.clubeId === clubeDoProfessor) {
-          permitido = true;
-        }
-      }
-    } else if (resolved.tipo === "clube") {
-      permitido = treino.clubeId === resolved.id;
-
-      if (!permitido) {
-        const profIds = await getProfessorIdsDoClube(resolved.id);
-        if (profIds.length) {
-          permitido =
-            (treino.professorId
-              ? profIds.includes(treino.professorId)
-              : false) ||
-            treino.professores.some((p) => profIds.includes(p.professorId));
-        }
-      }
-    } else if (resolved.tipo === "escolinha") {
-      permitido = treino.escolinhaId === resolved.id;
-
-      if (!permitido) {
-        const profIds = await getProfessorIdsDaEscolinha(resolved.id);
-        if (profIds.length) {
-          permitido =
-            (treino.professorId
-              ? profIds.includes(treino.professorId)
-              : false) ||
-            treino.professores.some((p) => profIds.includes(p.professorId));
-        }
-      }
-    }
-
-    if (!permitido) {
-      return res
-        .status(403)
-        .json({ message: "Sem permissão para excluir este treino." });
-    }
-
-    await prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const futuros = await tx.treinoAgendado.findMany({
-        where: {
-          treinoProgramadoId: id,
-          dataTreino: { gte: now },
-        },
-        select: { id: true },
-      });
-
-      const futurosIds = futuros.map((a) => a.id);
-
-      if (futurosIds.length) {
-        await tx.submissaoTreino.deleteMany({
-          where: { treinoAgendadoId: { in: futurosIds } },
-        });
-
-        await tx.treinoAgendado.deleteMany({
-          where: { id: { in: futurosIds } },
-        });
-      }
-
-      await tx.atividadeRecente.deleteMany({
-        where: { id: id },
-      });
-
-      await tx.treinoProgramadoExercicio.deleteMany({
-        where: { treinoProgramadoId: id },
-      });
-
-      await tx.exercicioTemporario.deleteMany({
-        where: { treinoProgramadoId: id },
-      });
-
-      await tx.treinoProgramado.delete({ where: { id } });
-    });
-
-    return res.json({
-      ok: true,
-      message:
-        "Treino excluído. Agendamentos futuros e submissões relacionadas foram removidos.",
-    });
-  } catch (e: any) {
-    return sendError(res, e, "Erro ao excluir treino.");
-  }
-};
 
 export async function validarSubmissaoTreino(
   req: AuthenticatedRequest,
@@ -8938,29 +8803,6 @@ export async function statusDesafiosSemanais(
   }
 }
 
-export async function listarAgendados(req: Request, res: Response) {
-  try {
-    const atletaId = String(req.query.atletaId);
-    const apenasFuturos = String(req.query.apenasFuturos || "1") === "1";
-
-    if (!atletaId)
-      return res.status(400).json({ message: "atletaId obrigatório" });
-
-    const where: any = { atletaId };
-    if (apenasFuturos) where.dataTreino = { gte: startOfDay(new Date()) };
-
-    const itens = await prisma.treinoAgendado.findMany({
-      where,
-      orderBy: { dataTreino: "asc" },
-      include: { treinoProgramado: true },
-    });
-
-    res.json(itens);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Erro ao listar agendados", err });
-  }
-}
 
 export async function getTreinoStatus(
   req: AuthenticatedRequest,
@@ -9954,7 +9796,6 @@ export async function iniciarTreinoAgendado(
 ) {
   try {
     const { id } = req.params;
-    const usuarioId = req.userId!;
 
     const atletaOperacao =
       await resolverAtletaOperacao(

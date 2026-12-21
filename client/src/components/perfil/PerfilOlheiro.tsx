@@ -3,7 +3,6 @@ import { toast } from "@/lib/toast";
 import axios from "axios";
 import {
   Activity,
-  CalendarClock,
   PlusCircle,
   ChevronRight,
   Save,

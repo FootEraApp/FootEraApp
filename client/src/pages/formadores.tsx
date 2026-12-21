@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "@/lib/toast";
 import axios from "axios";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { API } from "../config.js";
 import Storage from "../../../server/utils/storage.js";
 

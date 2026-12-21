@@ -5,7 +5,6 @@ import {
   Droppable,
   Draggable,
   DropResult,
-  DroppableProps,
 } from "@hello-pangea/dnd";
 import axios from "axios";
 import Storage from "../utils/storage.js";
@@ -403,13 +402,6 @@ const CardAtleta: React.FC<{ atleta: Atleta }> = ({ atleta }) => {
   );
 };
 
-const safeUUID = () => {
-  try {
-    const c: any = (globalThis as any).crypto;
-    if (c && typeof c.randomUUID === "function") return c.randomUUID();
-  } catch {}
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
-};
 
 function normalizeAtletas(raw: any): Atleta[] {
   const list = Array.isArray(raw)
@@ -1485,7 +1477,7 @@ export default function PaginaElenco({
 
   const handleDragEnd = (result: DropResult) => {
 
-  const { source, destination, reason } = result;
+  const { source, destination } = result;
 
   if (!destination) {
 
@@ -2150,7 +2142,6 @@ export default function PaginaElenco({
     );
   };
 
-  const direction: DroppableProps["direction"] = isMobile ? "horizontal" : "vertical";
 
   const maxSlotsPorLinha: Record<LinhaFormacao, number> = {
     atacantes: ATT_BASE.length,

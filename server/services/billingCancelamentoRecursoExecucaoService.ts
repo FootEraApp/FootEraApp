@@ -880,9 +880,6 @@ export async function validarPreflightCancelamentoReal(pagamentoId: string, exec
 export async function executarCancelamentoRealControlado(pagamentoId: string, executorId: string, confirmacao: string) {
   return executarCancelamento(pagamentoId, executorId, confirmacao, contextoReal(true));
 }
-export async function consultarResultadoCancelamentoReal(pagamentoId: string, executorId: string) {
-  return consultarResultadoCancelamento(pagamentoId, executorId, contextoReal(false));
-}
 export async function finalizarCancelamentoRealConciliado(pagamentoId: string, executorId: string) {
   return finalizarCancelamentoConciliado(pagamentoId, executorId, contextoReal(false));
 }

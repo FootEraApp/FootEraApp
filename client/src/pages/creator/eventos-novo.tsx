@@ -157,7 +157,7 @@ export default function CreatorNovoEventoPage() {
     aulaId,
     setLocation,
   ]);
-  const [eventoVinculadoAAula, setEventoVinculadoAAula] = useState(false);
+  const [, setEventoVinculadoAAula] = useState(false);
   const [form, setForm] = useState<EventoForm>({
     titulo: "",
     tipo: "AULA_AO_VIVO",

@@ -919,21 +919,7 @@ export default function PerfilClube({
     }
   }
 
-  const TIMEZONE_BR = "America/Sao_Paulo";
 
-  function getDiaBR(value?: string | null) {
-    if (!value) return "";
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: TIMEZONE_BR,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(date);
-  }
 
   function getNomePessoa(item?: any) {
     if (!item) return "";
@@ -943,16 +929,6 @@ export default function PerfilClube({
     ).trim();
   }
 
-  function getCriadorLabelFromCreator(resp?: any) {
-    if (!resp) return "";
-
-    return (
-      getNomePessoa(resp.creator) ||
-      getNomePessoa(resp.creator?.usuario) ||
-      getNomePessoa(resp.usuario) ||
-      getNomePessoa(resp)
-    );
-  }
 
   function getConvidadosLabelFromAula(aula?: any) {
     if (!aula) return "";

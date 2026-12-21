@@ -162,8 +162,6 @@ export default function TurmasManager({
       ? activeTipoUsuarioId
       : "";
 
-  const tipoUsuarioLogado =
-    activeTipoUsuario;
 
   const activeLegacyOrganizationId =
     String(

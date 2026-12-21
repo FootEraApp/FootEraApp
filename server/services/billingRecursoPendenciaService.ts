@@ -16,9 +16,6 @@ export type MotivoPendenciaEvento =
 export type MotivoPendenciaLive =
   typeof MOTIVOS_PENDENCIA_LIVE[number];
 
-export type MotivoPendenciaFinanceira =
-  | MotivoPendenciaEvento
-  | MotivoPendenciaLive;
 
 export type DadosRecursoPendencia = {
   eventoId: string | null;

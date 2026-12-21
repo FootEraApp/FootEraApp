@@ -842,7 +842,6 @@ export async function upsertConvocacaoEvento(
 
     const notifs = atletas.map((a) => {
       const isReserva = reservas.includes(a.id);
-      const posRaw = isReserva ? "RESERVA" : (posByAtleta[a.id] || "TITULAR");
       const posKey = posByAtleta[a.id];
       const pos = isReserva ? "Reserva" : (posKey ? `Titular (${labelPosicao(posKey)})` : "Titular");
 

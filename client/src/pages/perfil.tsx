@@ -145,8 +145,8 @@ export default function ProfilePage() {
   const [tipo, setTipo] = useState<TipoPerfil | null>(null);
   const [usuarioId, setUsuarioId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [assinatura, setAssinatura] = useState<AssinaturaLite | null>(null);
-  const [loadingBilling, setLoadingBilling] = useState(false);
+  const [, setAssinatura] = useState<AssinaturaLite | null>(null);
+  const [, setLoadingBilling] = useState(false);
   const [hasCreator, setHasCreator] = useState(false);
   const userContext =
     useContext(
@@ -552,7 +552,6 @@ export default function ProfilePage() {
     );
   }
 
-  const assinaturaAtiva = Boolean(assinatura?.ativo);
 
   return (
     <div className="min-h-screen bg-transparent pb-20">

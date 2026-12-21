@@ -136,11 +136,6 @@ function calcularValidadeReplay(
   };
 }
 
-function getBearerToken(req: Request) {
-  const raw = req.headers.authorization || "";
-  if (!raw.startsWith("Bearer ")) return "";
-  return raw.replace("Bearer ", "").trim();
-}
 
 function getUserIdFromOptionalToken(req: Request) {
   const autenticada = req as Request & {
@@ -971,13 +966,6 @@ async function montarEventoResponse(
       aula.precoAcesso ?? 0
     );
 
-  const aulaAvulsaPaga =
-    produtoTipo ===
-      "AULA_AO_VIVO" &&
-    Number.isFinite(
-      precoAulaAoVivo
-    ) &&
-    precoAulaAoVivo > 0;
 
   const aulaAvulsaGratuita =
     produtoTipo === "AULA_AO_VIVO" &&

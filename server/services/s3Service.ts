@@ -25,22 +25,6 @@ function getBucketName() {
   return bucket;
 }
 
-export const s3Service = {
-  async uploadFileAsync(file: Express.Multer.File, folder: string): Promise<string> {
-    const key = `${folder}/${Date.now()}_${file.originalname}`;
-
-    const params = {
-      Bucket: getBucketName(),
-      Key: key,
-      Body: file.buffer,
-      ContentType: file.mimetype,
-      ACL: "public-read",
-    };
-
-    const result = await s3.upload(params).promise();
-    return result.Location;
-  },
-};
 
 export async function uploadToS3(
   filePath: string,

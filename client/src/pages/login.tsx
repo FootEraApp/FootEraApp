@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback, type ComponentPropsWithoutRef } from 
 import { useLocation } from "wouter";
 import axios from "axios";
 import { API } from "../config.js";
-import Storage from "../../../server/utils/storage.js";
 import MaintenanceScreen from "../components/MaintenanceScreen";
 import GoogleButton from "../components/auth/GoogleButton";
 import { applyAuthSession, consumirRetornoAuth } from "../utils/authSession.js";

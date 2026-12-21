@@ -1,9 +1,6 @@
 import {
   IvsClient,
   CreateChannelCommand,
-  CreateStreamKeyCommand,
-  ChannelType,
-  ChannelLatencyMode,
   GetRecordingConfigurationCommand,
   ListChannelsCommand,
   GetChannelCommand,
@@ -35,9 +32,6 @@ const ivsClient = new IvsClient({
     "us-east-1",
 });
 
-type CriarCanalIvsParams = {
-  nome: string;
-};
 
 export function exigirConfiguracaoPlaybackPrivado() {
   if (
@@ -64,68 +58,6 @@ export function exigirConfiguracaoPlaybackPrivado() {
   }
 }
 
-export async function criarCanalIvsParaAula(
-  { nome }: CriarCanalIvsParams
-) {
-  await exigirOperacaoIvsRealPermitida();
-  exigirConfiguracaoPlaybackPrivado();
-
-  const createChannel = await ivsClient.send(
-    new CreateChannelCommand({
-      name: nome,
-
-      type:
-        (process.env.IVS_CHANNEL_TYPE as ChannelType) ||
-        "STANDARD",
-
-      latencyMode:
-        (process.env.IVS_LATENCY_MODE as ChannelLatencyMode) ||
-        "LOW",
-
-      authorized: process.env.ENABLE_IVS_PLAYBACK_PRIVADO === "true",
-    })
-  );
-
-  const channel = createChannel.channel;
-
-  if (
-    !channel?.arn ||
-    !channel?.ingestEndpoint ||
-    !channel?.playbackUrl
-  ) {
-    throw new Error(
-      "Falha ao criar canal IVS. Dados do canal incompletos."
-    );
-  }
-
-  let streamKey = createChannel.streamKey;
-
-  if (!streamKey?.arn || !streamKey?.value) {
-    await exigirOperacaoIvsRealPermitida();
-
-    const createStreamKey = await ivsClient.send(
-      new CreateStreamKeyCommand({
-        channelArn: channel.arn,
-      })
-    );
-
-    streamKey = createStreamKey.streamKey;
-  }
-
-  if (!streamKey?.arn || !streamKey?.value) {
-    throw new Error(
-      "Falha ao criar stream key IVS."
-    );
-  }
-
-  return {
-    channelArn: channel.arn,
-    streamKeyArn: streamKey.arn,
-    ingestEndpoint: channel.ingestEndpoint,
-    playbackUrl: channel.playbackUrl,
-    streamKey: streamKey.value,
-  };
-}
 
 export function criarGatewayProvisionamentoIvsReal():
   GatewayProvisionamentoIvs {

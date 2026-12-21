@@ -23,7 +23,6 @@ import {
   createMetodologiaEstruturaItens,
   deleteMetodologiaEstruturaItens,
   uploadMetodologiaFile,
-  listMinhasMetodologiasCriadas,
   updateMetodologiaAvulsa,
   getMetodologiaAvulsaById,
   createMetodologiaAvulsaCompleta,
@@ -210,9 +209,6 @@ function toInputDate(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 
 const SAO_PAULO_TZ = "America/Sao_Paulo";
 
@@ -1791,7 +1787,7 @@ export default function LearningCreatePage() {
         })),
       };
 
-      const { ativo: _ativoCriacao, ...payloadEdicao } = payloadBase;
+      const { ativo: _ativoCriacao } = payloadBase;
 
       if (!editMetodologiaId) {
         if (destinoMetodologia === "LEARNING") {
@@ -2179,7 +2175,6 @@ export default function LearningCreatePage() {
     );
   }
 
-  const hojeInput = toInputDate(startOfToday());
   const minInicioInput = toInputDate(addDays(startOfToday(), 0));
   const maxInicioInput = toInputDate(addDays(startOfToday(), 42));
   const minFinalInput = toInputDate(addDays(startOfToday(), 14));

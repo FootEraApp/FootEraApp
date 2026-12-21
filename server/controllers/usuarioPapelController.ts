@@ -6,7 +6,6 @@ import {
   CreatorTipo,
   OrigemSolicitacaoResponsavel,
   StatusResponsavelAtleta,
-  FuncaoMembroOrganizacao,
 } from "@prisma/client";
 import {
   garantirOrganizacaoLegada,
@@ -219,105 +218,6 @@ async function perfilEspecificoExiste(
   }
 }
 
-async function obterPerfilEspecificoId(
-  usuarioId: string,
-  papel: TipoUsuario,
-): Promise<string | null> {
-  switch (papel) {
-    case TipoUsuario.Atleta:
-      return (
-        (
-          await prisma.atleta.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Professor:
-      return (
-        (
-          await prisma.professor.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Clube:
-      return (
-        (
-          await prisma.clube.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Escolinha:
-    case TipoUsuario.Escola:
-      return (
-        (
-          await prisma.escolinha.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Olheiro:
-      return (
-        (
-          await prisma.olheiro.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Learning:
-      return (
-        (
-          await prisma.learningProfile.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Federacao:
-      return (
-        (
-          await prisma.federacao.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Marca:
-      return (
-        (
-          await prisma.marca.findUnique({
-            where: { usuarioId },
-            select: { id: true },
-          })
-        )?.id ?? null
-      );
-
-    case TipoUsuario.Creator:
-      return getProfileIdForRole(
-        usuarioId,
-        TipoUsuario.Creator
-      );
-
-    case TipoUsuario.Responsavel:
-      return usuarioId;
-
-    default:
-      return null;
-  }
-}
 
 export async function listarMeusPapeis(
   req: AuthenticatedRequest,
@@ -686,7 +586,6 @@ export async function adicionarPapel(
             });
           }
 
-          const agora = new Date();
 
           const alteracao = await prisma.usuarioPapel.updateMany({
             where: {
@@ -796,7 +695,6 @@ export async function adicionarPapel(
         });
       }
 
-      const agora = new Date();
 
       const novoPapel = await prisma.usuarioPapel.create({
         data: {

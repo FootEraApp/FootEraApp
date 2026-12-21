@@ -23,7 +23,6 @@ import {
 import bcrypt from "bcryptjs";
 import {
   calcularIdadePorNascimento,
-  categoriaAtletaPorIdade,
 } from "../utils/categoriaAtleta.js";
 
 type AuthRequest =
@@ -4684,8 +4683,7 @@ export async function desvincularMeuAtletaComoResponsavel(
       outrosResponsaveis.length ===
       0
     ) {
-      const atualizado =
-        await prisma.responsavelAtleta.update({
+      await prisma.responsavelAtleta.update({
           where: {
             id:
               vinculoAtual.id,
@@ -4968,53 +4966,7 @@ export async function desvincularMeuAtletaComoResponsavel(
   }
 }
 
-export async function consultarResponsavelPorId(req: AuthRequest, res: Response) {
-  try {
-    const usuarioId = getUsuarioId(req, res);
-    if (!usuarioId) return;
-    const id = String(req.params.usuarioId ?? "").trim();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-      return res.status(400).json({ message: "ID inválido." });
-    }
-    const usuario = await prisma.usuario.findFirst({
-      where: {
-        id, deletedAt: null,
-        papeis: { some: { papel: TipoUsuario.Responsavel, status: StatusUsuarioPapel.ATIVO } },
-      },
-      select: { id: true, nome: true, nomeDeUsuario: true, foto: true },
-    });
-    if (!usuario) return res.status(404).json({ message: "Responsável não encontrado." });
-    return res.json({ usuario });
-  } catch (error) {
-    console.error("[Responsaveis] consulta:", error);
-    return res.status(500).json({ message: "Não foi possível consultar o responsável." });
-  }
-}
 
-const RELACOES_RESPONSAVEL = ["Mãe", "Pai", "Responsável legal", "Avó", "Avô", "Outro"] as const;
-export async function atualizarParentescoComoAtleta(req: AuthRequest, res: Response) {
-  try {
-    const usuarioId = await exigirAtleta(req, res);
-    if (!usuarioId) return;
-    const vinculoId = String(req.params.vinculoId ?? "").trim();
-    const valor = req.body?.parentesco;
-    if (valor !== null && !RELACOES_RESPONSAVEL.includes(valor)) {
-      return res.status(400).json({ message: "Relação com o atleta inválida." });
-    }
-    const vinculo = await prisma.responsavelAtleta.findFirst({
-      where: { id: vinculoId, status: StatusResponsavelAtleta.ATIVO, atleta: { usuarioId } },
-      select: { id: true },
-    });
-    if (!vinculo) return res.status(404).json({ message: "Vínculo ativo não encontrado." });
-    const atualizado = await prisma.responsavelAtleta.update({
-      where: { id: vinculo.id }, data: { parentesco: valor }, select: { id: true, parentesco: true },
-    });
-    return res.json({ ok: true, vinculo: atualizado });
-  } catch (error) {
-    console.error("[Responsaveis] parentesco:", error);
-    return res.status(500).json({ message: "Não foi possível alterar a relação com o atleta." });
-  }
-}
 
 export async function desvincularResponsavelSecundarioComoPrincipal(
   req: AuthRequest,

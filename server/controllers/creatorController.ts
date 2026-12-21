@@ -62,56 +62,6 @@ function responderErroContextoCreator(
   });
 }
 
-async function exigirContextoCreator(
-  req: Request,
-  res: Response
-): Promise<string | null> {
-  const usuarioId = getAuthUserId(req);
-
-  if (!usuarioId) {
-    res.status(401).json({
-      code: "UNAUTHENTICATED",
-      message: "Usuário não autenticado.",
-    });
-
-    return null;
-  }
-
-  const activeContext =
-    await getActiveContext(usuarioId);
-
-  const ehCreatorPessoal =
-    activeContext?.kind === "PERSONAL" &&
-    activeContext.tipoUsuario === TipoUsuario.Creator;
-
-  if (!ehCreatorPessoal) {
-    res.status(403).json({
-      code: "CREATOR_CONTEXT_REQUIRED",
-      message:
-        "Selecione seu perfil Creator para acessar esta área.",
-    });
-
-    return null;
-  }
-
-  const possuiCreator =
-    await hasRole(
-      usuarioId,
-      TipoUsuario.Creator
-    );
-
-  if (!possuiCreator) {
-    res.status(403).json({
-      code: "CREATOR_ROLE_REQUIRED",
-      message:
-        "O perfil Creator não está ativo nesta conta.",
-    });
-
-    return null;
-  }
-
-  return usuarioId;
-}
 
 function toNumber(value: any): number {
   if (value === null || value === undefined) return 0;
@@ -129,12 +79,6 @@ function initials(name?: string | null) {
     .toUpperCase();
 }
 
-async function findCreatorByUsuarioId(usuarioId: string) {
-  return prisma.creator.findUnique({
-    where: { usuarioId },
-    include: { usuario: true },
-  });
-}
 
 export const ativarCreator = async (req: Request, res: Response) => {
   const usuarioId = getAuthUserId(req);

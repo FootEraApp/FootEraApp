@@ -1749,16 +1749,6 @@ export async function listUnread(req: any, res: Response) {
   res.json(rows);
 }
 
-export async function markAllRead(req: any, res: Response) {
-  const userId = req.userId;
-  await prisma.mensagem.updateMany({
-    where: { paraId: userId, lida: false },
-    data: { lida: true },
-  });
-
-  await recomputeAndEmitBadge(userId);
-  res.sendStatus(204);
-}
 
 export const enviarMensagemGrupo = async (req: AuthenticatedRequest, res: Response) => {
   try {

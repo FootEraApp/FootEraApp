@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState, useRef, useMemo } from "react";
 import { toast } from "@/lib/toast";
 import { useLocation, Link } from "wouter";
-import { Share2, Mic, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
+import { Share2, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
 import Storage from "../../../server/utils/storage.js";
 import { API, APP } from "../config.js";
 import socket from "../services/socket.js";
@@ -684,11 +684,6 @@ export default function PaginaMensagens() {
   const RECENTS_KEY = "mensagens_recent_usuarios";
 
 
-  function initials(name?: string) {
-    if (!name) return "U";
-    const parts = name.trim().split(/\s+/).slice(0, 2);
-    return parts.map(p => p[0]?.toUpperCase() ?? "").join("") || "U";
-  }
 
   function nomeUsuarioByIdSync(id: string) {
     const cached = usuariosCache[id];
@@ -1202,7 +1197,7 @@ export default function PaginaMensagens() {
       const node = cardRef.current;
       if (!node) { toast.error("Falha ao preparar o card para captura."); return; }
 
-      const dataUrl = await htmlToImage.toPng(node, {
+      await htmlToImage.toPng(node, {
         cacheBust: false,
         pixelRatio: 2,
         imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="

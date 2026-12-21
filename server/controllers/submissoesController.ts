@@ -1145,7 +1145,7 @@ export async function criarSubmissaoTreinoSessaoUpload(
       }
     );
 
-    const { criadas, existedSet } = resultadoSessao;
+    const { criadas } = resultadoSessao;
 
     await Promise.all(
       criadas.map(async (c) => {

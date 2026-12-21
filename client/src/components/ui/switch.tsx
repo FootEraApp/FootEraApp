@@ -1,4 +1,3 @@
-import * as React from "react"
 import { Switch as HeadlessSwitch } from "@headlessui/react"
 import { clsx } from "clsx"
 

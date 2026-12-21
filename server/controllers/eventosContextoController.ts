@@ -122,7 +122,6 @@ export async function criarEventoNoContextoAtivo(req: Request & { user?: any; us
       return res.status(400).json({ message: "Confira a ordem das datas de inscrição e término." });
     }
 
-    const vagasRaw = req.body?.vagas;
     let vagas: number | null;
 
     try {

@@ -169,11 +169,6 @@ export async function listMetodologiasVisiveis() {
   });
 }
 
-export async function listMetodologias() {
-  return request<{ items: any[] }>("/api/metodologias", {
-    headers: authHeaders(),
-  });
-}
 
 export async function getMetodologiaById(id: string) {
   return request<{ item: any }>(`/api/metodologias/${id}`, {
@@ -181,19 +176,7 @@ export async function getMetodologiaById(id: string) {
   });
 }
 
-export async function getMetodologiaDetalhe(id: string) {
-  return request<any>(`/api/metodologias/${id}/detalhe`, {
-    headers: authHeaders(),
-  });
-}
 
-export async function createMetodologia(payload: LearningMetodologiaInput) {
-  return request<{ item: any }>("/api/metodologias", {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
-}
 
 export async function createMetodologiaCompleta(payload: any) {
   return request<{ item: any }>("/api/metodologias/completa", {
@@ -218,13 +201,6 @@ export async function deleteMetodologia(id: string) {
   });
 }
 
-export async function createMetodologiaAvulsa(payload: any) {
-  return request<{ item: any }>("/api/metodologias/metodologias-avulsas", {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
-}
 
 export async function createMetodologiaAvulsaCompleta(payload: any) {
   return request<{ item: any }>("/api/metodologias/metodologias-avulsas/completa", {
@@ -319,39 +295,4 @@ export async function deleteMetodologiaEstruturaItens(
       body: JSON.stringify({ itemIds: itemIds || [] }),
     }
   );
-}
-
-export async function concluirEstruturaItem(
-  metodologiaId: string,
-  estruturaId: string,
-  itemId: string
-) {
-  return request<any>(
-    `/api/metodologias/${metodologiaId}/estruturas/${estruturaId}/concluir-item`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ itemId }),
-    }
-  );
-}
-
-export async function assinarMetodologia(id: string, payload?: any) {
-  return request<any>(`/api/metodologias/${id}/assinar`, {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload || {}),
-  });
-}
-
-export async function criarAvaliacaoMetodologia(payload: {
-  metodologiaId: string;
-  nota: number;
-  comentario?: string | null;
-}) {
-  return request<any>("/api/metodologias/avaliacoes", {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
-  });
 }

@@ -172,66 +172,7 @@ function getActivityImage(a: any): string {
   return publicImgUrl(raw) || AVATAR_FALLBACK;
 }
 
-function pickNumber(...vals: any[]): number {
-  for (const v of vals) {
-    if (v === null || v === undefined) continue;
-    if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string") {
-      const m = v.match(/-?\d+(?:\.\d+)?/);
-      if (m) {
-        const n = Number(m[0]);
-        if (Number.isFinite(n)) return n;
-      }
-    }
-  }
-  return 0;
-}
 
-function computeFromHistorico(wire?: any) {
-  const hist: any[] = Array.isArray(wire?.historico) ? wire.historico : [];
-
-  const isTreino = (t: any) =>
-    /treino/i.test(String(t?.tipo ?? t?.categoria ?? ""));
-  const isDesafio = (t: any) =>
-    /desaf/i.test(String(t?.tipo ?? t?.categoria ?? ""));
-  const isMetodologia = (t: any) =>
-   /metodologia/i.test(String(t?.tipo ?? t?.categoria ?? ""));
-  const isConcluido = (t: any) => /conclu|aprov|finaliz|valid|ok|encerr/i
-    .test(String(t?.status ?? t?.situacao ?? ""));
-
-  const treinosConcluidos  = hist.filter((t) => isTreino(t)  && isConcluido(t));
-  const desafiosConcluidos = hist.filter((t) => isDesafio(t) && isConcluido(t));
-
-  const metodologiasConcluidas = hist.filter((t) => isMetodologia(t) && isConcluido(t));
-
-  const eventosPontuaveis = [
-    ...treinosConcluidos,
-    ...desafiosConcluidos,
-    ...metodologiasConcluidas,
-  ];
-  const performance = eventosPontuaveis.reduce((acc, it) => {
-    const p = pickNumber(
-      it?.pontos,
-      it?.pontuacao,
-      it?.pontosPerformance,
-      it?.pontosDesafio,
-      it?.score,
-      it?.totalPontos,
-      it?.valor
-    );
-    return acc + p;
-  }, 0);
-
-  const disciplina = treinosConcluidos.length * 2;
-  const responsabilidade = desafiosConcluidos.length * 2;
-
-  return {
-    performance,
-    disciplina,
-    responsabilidade,
-    total: performance + disciplina + responsabilidade,
-  };
-}
 
 export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProgressProps) {
   const authContext =
@@ -690,8 +631,6 @@ export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProg
 
       if (debugLoggedIds.has(id)) continue;
       debugLoggedIds.add(id);
-
-      const d = safeDateFromWire(t.dataTreino);
     }
   }, [upcomingTrainings, debugLoggedIds]);
 
@@ -1104,7 +1043,6 @@ export default function TrainingProgress({ userId, tipoUsuarioId }: TrainingProg
                 <div className="space-y-3">
                   {upcomingTrainings.slice(0, 6).map((treino) => {
                     const agendadoPara = toDate(treino.dataTreino);
-                    const prazo = toDate(treino.prazoEnvio);
                     return (
                       <div key={treino.id} className="border rounded-lg p-3">
                         <img

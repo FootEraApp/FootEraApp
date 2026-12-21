@@ -9,18 +9,11 @@ import {
 } from "./billingCompensacaoEventoVerificadaService.js";
 import {
   consultarEvidenciaEstornoMercadoPago,
-  testarTransporteEstornoMercadoPagoQa,
   executarPostEstornoAutorizadoMercadoPago,
 } from "./billingEstornoMercadoPagoGateway.js";
 import {
   finalizarCompensacaoEventoVerificada,
 } from "./billingCompensacaoEventoFinalizacaoService.js";
-import {
-  iniciarTentativaCompensacaoQa,
-  reservarChaveOperacaoCompensacaoQa,
-  registrarIntencaoEnvioEstornoQa,
-  avaliarRetomadaCompensacaoQa,
-} from "./billingCompensacaoEventoTentativaQaService.js";
 import {
   consultarEstornosPagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
@@ -90,131 +83,7 @@ function validarPagamentoId(pagamentoId: string): void {
   }
 }
 
-export async function prepararIntencaoEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
 
-  const preparada =
-    await prepararCompensacaoEventoVerificada(
-      pagamentoId
-    );
-
-  if (
-    preparada.compensacao.pagamentoId !== pagamentoId
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_PREPARACAO_DIVERGENTE"
-    );
-  }
-
-  const aquisicao =
-    await iniciarTentativaCompensacaoQa(pagamentoId);
-
-  if (!aquisicao.adquirida) {
-    const retomada =
-      await avaliarRetomadaCompensacaoQa(pagamentoId);
-
-    return {
-      pagamentoId,
-      executouEstorno: false,
-      intencaoRegistrada: false,
-      requerConciliacao: true,
-      motivo: "TENTATIVA_JA_EXISTENTE",
-      retomada,
-    };
-  }
-
-  const reserva =
-    await reservarChaveOperacaoCompensacaoQa(
-      pagamentoId
-    );
-
-  if (!reserva.reservada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_RESERVA_NAO_CONFIRMADA"
-    );
-  }
-
-  const chaveEsperada =
-    `footera-evento-refund-${pagamentoId}`;
-
-  if (reserva.chaveIdempotencia !== chaveEsperada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_CHAVE_DIVERGENTE"
-    );
-  }
-
-  const intencao =
-    await registrarIntencaoEnvioEstornoQa(
-      pagamentoId
-    );
-
-  if (!intencao.registrada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_INTENCAO_NAO_CONFIRMADA"
-    );
-  }
-
-  if (
-    intencao.chaveIdempotencia !== chaveEsperada ||
-    intencao.operacaoExternaExecutada !== false
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_ESTADO_INVALIDO"
-    );
-  }
-
-  const retomada =
-    await avaliarRetomadaCompensacaoQa(
-      pagamentoId
-    );
-
-  if (
-    retomada.motivo !==
-      "INTENCAO_PERSISTIDA_SEM_CONFIRMACAO" ||
-    retomada.podeEnviarEstorno !== false ||
-    retomada.podeRepetirEstorno !== false
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_RETOMADA_INCONSISTENTE"
-    );
-  }
-
-  return {
-    pagamentoId,
-    compensacaoId: intencao.compensacaoId,
-    tentativaId: intencao.tentativaId,
-    chaveIdempotencia: chaveEsperada,
-
-    intencaoRegistrada: true,
-    executouEstorno: false,
-    requerConciliacao: true,
-
-    motivo: "INTENCAO_QA_REGISTRADA_SEM_ENVIO",
-    retomada,
-  };
-}
-
-export async function consultarRetomadaEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
-
-  const retomada =
-    await avaliarRetomadaCompensacaoQa(
-      pagamentoId
-    );
-
-  return {
-    ...retomada,
-    executarNovoEstorno: false,
-    atualizarPagamento: false,
-    confirmarCompensacao: false,
-  };
-}
 
 function validarAmbienteEstornoReal(): void {
   if (
@@ -724,16 +593,6 @@ export async function adquirirExecucaoEnvioEstornoReal(
   );
 }
 
-export async function adquirirExecucaoEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-
-  return executarAquisicaoEnvioEstorno(
-    pagamentoId,
-    "QA"
-  );
-}
 
 
 type ModoRegistroEstorno = "REAL" | "QA";
@@ -982,20 +841,6 @@ export async function registrarResultadoEnvioEstornoReal(
   );
 }
 
-export async function registrarResultadoEnvioEstornoQa(
-  pagamentoId: string,
-  estornoProviderRef: string,
-  evidenciaSimulada: EvidenciaEstornoValidada
-) {
-  await validarBancoRealQa();
-
-  return persistirResultadoEstornoConfirmado(
-    pagamentoId,
-    estornoProviderRef,
-    "QA",
-    async () => evidenciaSimulada
-  );
-}
 
 export async function conciliarEstornoReal(
   pagamentoId: string
@@ -1218,105 +1063,6 @@ export async function investigarEstornoSemReferenciaReal(
     };
 }
 
-export async function executarFluxoEstornoIntegradoQa(
-  pagamentoId: string,
-  fetchSimulado: typeof fetch,
-  evidenciaSimulada: EvidenciaEstornoValidada
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
-
-  if (
-    process.env.ENABLE_EVENT_REFUNDS_REAL === "true"
-  ) {
-    throw new Error(
-      "BILLING_FLUXO_INTEGRADO_QA_INSEGURO"
-    );
-  }
-
-  const aquisicao =
-    await adquirirExecucaoEnvioEstornoQa(pagamentoId);
-
-  if (!aquisicao.adquirida) {
-    return {
-      pagamentoId,
-      adquirida: false as const,
-      executouTransporte: false,
-      requerConciliacao: true,
-      motivo: aquisicao.motivo,
-    };
-  }
-
-  const resultado =
-    await testarTransporteEstornoMercadoPagoQa({
-      pagamentoProviderRef:
-        aquisicao.pagamentoProviderRef,
-      chaveIdempotencia:
-        aquisicao.chaveIdempotencia,
-      valorEsperadoCentavos:
-        aquisicao.valorCentavos,
-      token: "TOKEN_QA_FICTICIO",
-      fetchImpl: fetchSimulado,
-    });
-
-  if (
-    resultado.resultado !== "CONFIRMADO" ||
-    !resultado.estornoProviderRef
-  ) {
-    return {
-      pagamentoId,
-      adquirida: true as const,
-      executouTransporte: true,
-      requerConciliacao: true,
-      motivo: resultado.motivo,
-      resultado: resultado.resultado,
-      estornoProviderRef:
-        resultado.estornoProviderRef,
-    };
-  }
-
-  if (
-    evidenciaSimulada.estornoProviderRef !==
-      resultado.estornoProviderRef ||
-    evidenciaSimulada.pagamentoProviderRef !==
-      aquisicao.pagamentoProviderRef ||
-    evidenciaSimulada.status !== "approved" ||
-    evidenciaSimulada.moeda !== aquisicao.moeda ||
-    !new Prisma.Decimal(
-      evidenciaSimulada.valor
-    ).mul(100).equals(
-      aquisicao.valorCentavos
-    )
-  ) {
-    return {
-      pagamentoId,
-      adquirida: true as const,
-      executouTransporte: true,
-      requerConciliacao: true,
-      motivo: "EVIDENCIA_SIMULADA_DIVERGENTE",
-      resultado: "DESCONHECIDO" as const,
-    };
-  }
-
-  const registro =
-    await registrarResultadoEnvioEstornoQa(
-      pagamentoId,
-      resultado.estornoProviderRef,
-      evidenciaSimulada
-    );
-
-  return {
-    pagamentoId,
-    adquirida: true as const,
-    executouTransporte: true,
-    requerConciliacao: false,
-    motivo: "EVIDENCIA_QA_PERSISTIDA",
-    resultado: resultado.resultado,
-    estornoProviderRef:
-      resultado.estornoProviderRef,
-    registro,
-  };
-}
 
 export async function executarEstornoRealControlado(
   pagamentoId: string,

@@ -1,15 +1,6 @@
 import { API } from "../config.js";
 import { readToken } from "../utils/auth.js";
 
-export interface Usuario {
-  id: string;
-  nome: string;
-  nomeDeUsuario?: string;
-  foto?: string | null;
-  tipo: string;
-  destaque?: boolean | null;
-  verified?: boolean | null;
-}
 
 export interface Comentarios {
   id: string;
@@ -59,7 +50,6 @@ export type PostagemComUsuario = {
   repostOf?: PostagemComUsuario | null;
 };
 
-export type PostId = string;
 
 export interface CriarPostInput {
   descricao?: string;

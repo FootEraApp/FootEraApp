@@ -37,18 +37,12 @@ function getEventoIdFromQuery() {
   return qs.get("eventoId") || "";
 }
 
-function getReturnToFromQuery() {
-  if (typeof window === "undefined") return "";
-  const qs = new URLSearchParams(window.location.search);
-  return qs.get("returnTo") || "";
-}
 
 export default function PaginaConvocarEvento() {
   const contexto = useContext(UserContext);
   const chaveContexto = contexto?.activeContext?.key ?? "";
   const token = Storage.token;
   const eventoId = useMemo(() => getEventoIdFromQuery(), []);
-  const returnToQuery = useMemo(() => getReturnToFromQuery(), []);
 
   const [ev, setEv] = useState<Evento | null>(null);
   const [loading, setLoading] = useState(true);

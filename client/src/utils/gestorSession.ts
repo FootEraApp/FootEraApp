@@ -1,9 +1,9 @@
 export type GestorContext = {
-  enabled: boolean; 
+  enabled: boolean;
   org: {
-    id: string;        
+    id: string;
     tipo: "CLUBE" | "ESCOLINHA";
-    ownerId: string;   
+    ownerId: string;
     nome?: string | null;
     logo?: string | null;
     cidade?: string | null;
@@ -46,9 +46,4 @@ export function clearGestorContext() {
 export function setGestorOrg(org: GestorContext["org"]) {
   const cur = loadGestorContext();
   saveGestorContext({ ...cur, enabled: !!org, org: org ?? null });
-}
-
-export function setGestorEnabled(enabled: boolean) {
-  const cur = loadGestorContext();
-  saveGestorContext({ ...cur, enabled: !!enabled && !!cur.org });
 }
