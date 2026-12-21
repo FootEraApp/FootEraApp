@@ -14,7 +14,7 @@ import {
   TipoOrganizacao,
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { sanitizeMediaPath } from '../../utils/mediaSanitizer.js';
+import { sanitizeMediaPath } from '../utils/mediaSanitizer.js';
 
 const prisma = new PrismaClient();
 const m = (p?: string | null) => sanitizeMediaPath(p);
@@ -581,6 +581,12 @@ async function main() {
     | { kind: "PROF"; professorId: string }
     | { kind: "CLUBE"; clubeId: string }
     | { kind: "ESCOLA"; escolinhaId: string };
+
+  function donoData(d: Dono) {
+    if (d.kind === "PROF") return { professorId: d.professorId, clubeId: null, escolinhaId: null };
+    if (d.kind === "CLUBE") return { clubeId: d.clubeId, professorId: null, escolinhaId: null };
+    return { escolinhaId: d.escolinhaId, professorId: null, clubeId: null };
+  }
 
   async function criarTreinoDoDono(args: {
     dono: Dono;
@@ -1265,7 +1271,7 @@ async function main() {
     where: { nomeDeUsuario: 'atleta_pro' },
   });
 
-  if (atletaFree) {
+    if (atletaFree) {
     const atletaFreePerfil =
       await prisma.atleta.findUnique({
         where: {
