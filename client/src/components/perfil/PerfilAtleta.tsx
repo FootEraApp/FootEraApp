@@ -1,4 +1,3 @@
-// client/src/components/perfil/perfilAtleta
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { API } from "../../config.js";
@@ -29,9 +28,6 @@ interface Perfil {
   isPro?: boolean;
 }
 
-type Props = {
-  idDaUrl?: string;
-};
 
 type CertificadoResumo = {
   id: string;

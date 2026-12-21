@@ -68,7 +68,11 @@ export default function CreatorDashboard() {
   const [loading, setLoading] = useState(true);
   const [erroDashboard, setErroDashboard] =
     useState<string | null>(null);
+  const [ativandoCreator, setAtivandoCreator] =
+    useState(false);
 
+  const [erroAtivacao, setErroAtivacao] =
+    useState<string | null>(null);
   const requisicaoAtual = useRef(0);
 
   const creatorPessoalAtivo =
@@ -90,7 +94,69 @@ export default function CreatorDashboard() {
 
   const creatorAtivo =
     creatorPessoalAtivo || creatorInstitucionalAtivo;
-      
+
+  const podeAtivarCreatorInstitucional =
+    activeContext?.kind === "ORGANIZATION" &&
+    Boolean(activeContext.organizationId) &&
+    String(
+      activeContext.organizationRole ?? ""
+    ).toUpperCase() === "PROPRIETARIO";
+
+  const ativarCreatorDaOrganizacao = async () => {
+    if (
+      !podeAtivarCreatorInstitucional ||
+      !activeContext?.organizationId ||
+      ativandoCreator
+    ) {
+      return;
+    }
+
+    const organizacaoId =
+      activeContext.organizationId;
+
+    try {
+      setAtivandoCreator(true);
+      setErroAtivacao(null);
+
+      const resposta = await fetch(
+        `${API}/api/creator/organization/${encodeURIComponent(
+          organizacaoId
+        )}/ativar`,
+        {
+          method: "POST",
+
+          headers: {
+            Authorization: `Bearer ${token()}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      const resultado = await resposta
+        .json()
+        .catch(() => ({}));
+
+      if (!resposta.ok) {
+        throw new Error(
+          resultado.message ||
+            "Não foi possível ativar o Creator da organização."
+        );
+      }
+
+      window.location.reload();
+
+    } catch (error) {
+      setErroAtivacao(
+        error instanceof Error
+          ? error.message
+          : "Erro ao ativar Creator."
+      );
+
+    } finally {
+      setAtivandoCreator(false);
+    }
+  };
+
   const carregar = async () => {
     const numeroRequisicao = ++requisicaoAtual.current;
     setLoading(true);
@@ -100,6 +166,10 @@ export default function CreatorDashboard() {
       const res = await fetch(`${API}/api/creator/dashboard`, {
         headers: { Authorization: `Bearer ${token()}` },
       });
+
+      if (numeroRequisicao !== requisicaoAtual.current) {
+        return;
+      }
 
       if (res.status === 404) {
         setData(null);
@@ -184,6 +254,7 @@ export default function CreatorDashboard() {
     activeContext?.kind,
     activeContext?.organizationId,
     activeContext?.role,
+    activeContext?.organizationRole,
   ]);
 
   if (
@@ -257,6 +328,35 @@ export default function CreatorDashboard() {
             Não foi possível localizar os dados do seu perfil Creator.
           </p>
 
+          {podeAtivarCreatorInstitucional && (
+            <div className="mt-5">
+
+              <p className="text-sm text-slate-600">
+                Ative o Creator da organização para criar
+                e comercializar eventos e lives pagos.
+                Conteúdos gratuitos continuam disponíveis.
+              </p>
+
+              <button
+                type="button"
+                disabled={ativandoCreator}
+                onClick={() => void ativarCreatorDaOrganizacao()}
+                className="mt-4 w-full rounded-xl bg-emerald-700 px-5 py-3 font-bold text-white disabled:opacity-50"
+              >
+                {ativandoCreator
+                  ? "Ativando Creator..."
+                  : "Ativar Creator da organização"}
+              </button>
+
+              {erroAtivacao && (
+                <p className="mt-3 text-sm text-red-600">
+                  {erroAtivacao}
+                </p>
+              )}
+
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -288,7 +388,7 @@ export default function CreatorDashboard() {
                 {creator.nomePublico || creator.usuario?.nome || "Creator"}
               </h1>
               <p className="text-white/60 mt-1">
-                Acompanhe vendas, repasses e desempenho dos conteúdos.
+                Acompanhe vendas, receitas e desempenho dos conteúdos.
               </p>
             </div>
 
@@ -325,7 +425,7 @@ export default function CreatorDashboard() {
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         <section className="grid md:grid-cols-4 gap-4">
           <Stat icon={<DollarSign />} title="Receita do mês" value={money(resumo.receitaMes)} />
-          <Stat icon={<Coins />} title="Seu repasse mês" value={money(resumo.valorCreatorMes)} />
+          <Stat icon={<Coins />} title="Sua receita no mês" value={money(resumo.valorCreatorMes)} />
           <Stat icon={<TrendingUp />} title="Vendas mês" value={String(resumo.totalVendasMes)} />
           <Stat icon={<Users />} title="Usuários assinantes" value={String(resumo.totalAlunos)} />
         </section>
@@ -342,6 +442,13 @@ export default function CreatorDashboard() {
               <Line label="Percentual Creator" value={`${Math.round(resumo.percentualCreator * 100)}%`} />
             </div>
           </div>
+
+          <p className="text-xs text-slate-500">
+            Os valores apresentados correspondem às receitas
+            das vendas confirmadas, descontadas as comissões
+            da FootEra. Este painel não realiza transferências
+            automáticas de dinheiro.
+          </p>
 
           <div className="bg-white rounded-2xl border shadow-sm p-5">
             <h2 className="font-bold text-emerald-950 mb-4">Impacto</h2>
@@ -387,7 +494,7 @@ export default function CreatorDashboard() {
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   <th className="text-left p-3">Conteúdo</th>
-                  <th className="text-left p-3">Aluno</th>
+                  <th className="text-left p-3">Comprador</th>
                   <th className="text-left p-3">Valor</th>
                   <th className="text-left p-3">Creator</th>
                   <th className="text-left p-3">FootEra</th>
@@ -405,15 +512,60 @@ export default function CreatorDashboard() {
                 ) : (
                   vendas.map((venda) => {
                     const conteudo =
+                      venda.tituloRecurso ||
+                      venda.evento?.titulo ||
+                      venda.aulaAoVivo?.titulo ||
                       venda.metodologia?.titulo ||
                       venda.metodologiaAvulsa?.titulo ||
                       "Conteúdo Creator";
 
+                    const tipoConteudo =
+                      venda.eventoId || venda.evento
+                        ? "Evento"
+                        : venda.aulaAoVivoId || venda.aulaAoVivo
+                          ? "Live avulsa"
+                          : venda.metodologiaAvulsaId
+                            ? "Metodologia avulsa"
+                            : venda.metodologiaId
+                              ? "Metodologia"
+                              : "Conteúdo Creator";
+
+                    const statusVenda =
+                      String(venda.status || "").toUpperCase();
+
+                    const statusLabel =
+                      statusVenda === "CONFIRMADA"
+                        ? "Confirmada"
+                        : statusVenda === "REEMBOLSADA"
+                          ? "Reembolsada"
+                          : statusVenda === "CANCELADA"
+                            ? "Cancelada"
+                            : statusVenda === "PENDENTE"
+                              ? "Pendente"
+                              : statusVenda;
+
+                    const statusClass =
+                      statusVenda === "CONFIRMADA"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : statusVenda === "REEMBOLSADA"
+                          ? "bg-blue-50 text-blue-700"
+                          : statusVenda === "CANCELADA"
+                            ? "bg-red-50 text-red-700"
+                            : "bg-amber-50 text-amber-700";
+
                     return (
                       <tr key={venda.id} className="border-t">
-                        <td className="p-3 font-semibold text-slate-800">{conteudo}</td>
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-800">
+                            {conteudo}
+                          </div>
+
+                          <div className="mt-1 text-xs text-slate-500">
+                            {tipoConteudo}
+                          </div>
+                        </td>
                         <td className="p-3 text-slate-500">
-                          {venda.comprador?.nome || "Aluno"}
+                          {venda.comprador?.nome || "Comprador"}
                         </td>
                         <td className="p-3">{money(Number(venda.valorBruto))}</td>
                         <td className="p-3 text-emerald-700 font-bold">
@@ -423,8 +575,10 @@ export default function CreatorDashboard() {
                           {money(Number(venda.valorFootera))}
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
-                            {venda.status}
+                          <span
+                            className={`px-2 py-1 rounded-full text-xs font-bold ${statusClass}`}
+                          >
+                            {statusLabel}
                           </span>
                         </td>
                       </tr>

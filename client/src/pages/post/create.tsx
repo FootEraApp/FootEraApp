@@ -1,4 +1,3 @@
-// client/src/pages/post/create
 import {
   useContext,
   useEffect,
@@ -95,27 +94,6 @@ function isDesafioAchievement(e: { titulo?: string; descricao?: string | null })
   return /desaf/i.test(grupo) || /desaf/i.test(t) || /desaf/i.test(d);
 }
 
-function Chip({
-  children,
-  color = "emerald",
-}: {
-  children: React.ReactNode;
-  color?: "emerald" | "amber" | "sky" | "gray";
-}) {
-  const maps = {
-    emerald: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    amber: "bg-amber-50 text-amber-800 border-amber-200",
-    sky: "bg-sky-50 text-sky-800 border-sky-200",
-    gray: "bg-gray-50 text-gray-700 border-gray-200",
-  };
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs px-2 py-1 border rounded-md ${maps[color]}`}
-    >
-      {children}
-    </span>
-  );
-}
 
 export default function PaginaPostagem() {
   const [, navigate] = useLocation();
@@ -270,10 +248,6 @@ export default function PaginaPostagem() {
       return;
     }
 
-    /*
-    * Se a opção atualmente selecionada
-    * ainda existe, não mexemos nela.
-    */
     if (
       authorContextKey &&
       authorOptions.some(

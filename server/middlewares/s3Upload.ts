@@ -1,4 +1,3 @@
-// server/middlewares/s3Upload.ts
 import { Request } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
@@ -21,7 +20,7 @@ const s3 = new S3Client({
 
 export const uploadToS3 = multer({
   limits: {
-    fileSize: 4 * 1024 * 1024 * 1024, // 4GB
+    fileSize: 4 * 1024 * 1024 * 1024, 
   },
   storage: multerS3({
     s3: s3,

@@ -4,7 +4,7 @@ import { API } from "../../config.js";
 import Storage from "../../../../server/utils/storage.js";
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
-  BarChart, Bar, PieChart, Pie, Cell, Legend
+  BarChart, Bar, Legend
 } from "recharts";
 import { ArrowLeft } from "lucide-react";
 

@@ -1,11 +1,8 @@
-// PS C:\Users\carol\OneDrive\Documentos\Estagio Footera\footera_final\FootEraApp/client/src/pages/login
-// branch do site
 import { toast } from "@/lib/toast";
 import { useState, useEffect, useCallback, type ComponentPropsWithoutRef } from "react";
 import { useLocation } from "wouter";
 import axios from "axios";
 import { API } from "../config.js";
-import Storage from "../../../server/utils/storage.js";
 import MaintenanceScreen from "../components/MaintenanceScreen";
 import GoogleButton from "../components/auth/GoogleButton";
 import { applyAuthSession, consumirRetornoAuth } from "../utils/authSession.js";

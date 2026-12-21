@@ -2,7 +2,10 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { AuthenticatedRequest } from "../middlewares/auth.js";
-import { getIO } from "../socket.js";
+import {
+  getIO,
+  emitToGrupoAutorizado,
+} from "../socket.js";
 import {
   CHAT_AUDIO_MAX_MS,
   gravarChatAudio,
@@ -404,8 +407,6 @@ export async function markReadFromUser(req: any, res: Response) {
             agrupamentoKey: `dm:${userId}:${otherId}`,
           },
           {
-            // Compatibilidade com avisos privados
-            // criados antes da migration 120.
             agrupamentoKey: null,
             tipo: NotificacaoTipo.MENSAGEM,
             actorId: otherId,
@@ -660,14 +661,12 @@ export async function enviarMensagem(req: AuthenticatedRequest, res: Response) {
     let duracaoRealAudio: number | null = null;
 
     if (tipo === "AUDIO" && arquivoAudio) {
-      // Confere a duração usando o arquivo real.
       duracaoRealAudio =
         await verificarDuracaoRealChatAudio(
           arquivoAudio.buffer,
           arquivoAudio.mimetype
         );
 
-      // Só grava depois da validação.
       audioSalvo = await gravarChatAudio(
         "privadas",
         arquivoAudio.buffer,
@@ -1110,9 +1109,6 @@ export async function listarContatosRelacionados(
         return;
       }
 
-      /*
-       * Não adiciona a própria conta.
-       */
       if (
         u.id === userId
       ) {
@@ -1342,16 +1338,6 @@ export async function listarContatosRelacionados(
       }
     }
 
-    /*
-     * ===============================
-     * ORGANIZAÇÃO — CLUBE
-     * ===============================
-     *
-     * Inclusive:
-     * Clube X — Proprietário
-     * Clube X — Administrador
-     * Clube X — Professor
-     */
     if (
       contexto.kind ===
         "ORGANIZATION" &&
@@ -1469,11 +1455,6 @@ export async function listarContatosRelacionados(
       }
     }
 
-    /*
-     * ===============================
-     * ORGANIZAÇÃO — ESCOLA
-     * ===============================
-     */
     if (
       contexto.kind ===
         "ORGANIZATION" &&
@@ -1769,16 +1750,6 @@ export async function listUnread(req: any, res: Response) {
   res.json(rows);
 }
 
-export async function markAllRead(req: any, res: Response) {
-  const userId = req.userId;
-  await prisma.mensagem.updateMany({
-    where: { paraId: userId, lida: false },
-    data: { lida: true },
-  });
-
-  await recomputeAndEmitBadge(userId);
-  res.sendStatus(204);
-}
 
 export const enviarMensagemGrupo = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -1913,9 +1884,6 @@ export const enviarMensagemGrupo = async (req: AuthenticatedRequest, res: Respon
         contextoRemetenteSnapshot,
     };
 
-
-
-    // Notifica os outros integrantes sobre uma nova mensagem.
     try {
       const destinatarios = await prisma.membroGrupo.findMany({
         where: {
@@ -1967,9 +1935,17 @@ export const enviarMensagemGrupo = async (req: AuthenticatedRequest, res: Respon
       );
     }
 
-    const io = getIO();
-    if (io) {
-      io.to(`g:${grupoId}`).emit("novaMensagemGrupo", payload);
+    try {
+      await emitToGrupoAutorizado(
+        grupoId,
+        "novaMensagemGrupo",
+        payload,
+      );
+    } catch {
+      console.error(
+        "[mensagens] Falha na entrega realtime do grupo.",
+        { grupoId },
+      );
     }
 
     return res.status(201).json(payload);
@@ -2109,12 +2085,20 @@ export async function deletarMensagem(req: Request, res: Response) {
         }
       }
 
-      if (io) {
-        io.to(
-          `g:${msgGrupo.grupoId}`
-        ).emit(
+      try {
+        await emitToGrupoAutorizado(
+          msgGrupo.grupoId,
           "mensagemDeletada",
-          { id }
+          { id },
+        );
+      } catch (erro) {
+        console.error(
+          "[mensagens] Falha na entrega realtime da exclusão.",
+          {
+            grupoId: msgGrupo.grupoId,
+            mensagemId: id,
+            erro,
+          },
         );
       }
 

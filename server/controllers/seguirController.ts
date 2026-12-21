@@ -482,7 +482,7 @@ export async function minhaRede(
 
 export const aceitarSeguidor: RequestHandler = async (req: any, res) => {
   const seguidoUsuarioId = req.userId!;
-  const { notificacaoId, seguidorUsuarioId } = req.body;
+  const { seguidorUsuarioId } = req.body;
 
   const actorId = String(seguidorUsuarioId || "").trim();
 

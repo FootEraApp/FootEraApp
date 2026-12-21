@@ -1,4 +1,10 @@
-import { useEffect, useState, useMemo, useContext } from "react";
+import {
+  useEffect,
+  useState,
+  useMemo,
+  useContext,
+  useRef,
+} from "react";
 import { toast } from "@/lib/toast";
 import axios from "axios";
 import { Link } from "wouter";
@@ -62,6 +68,7 @@ type ConvidadoAula = {
 
 type AulaAoVivoResumo = {
   id: string;
+  eventoId?: string | null;
   titulo: string;
   descricao?: string | null;
   status: "AGENDADA" | "AO_VIVO" | "FINALIZADA" | "CANCELADA";
@@ -164,7 +171,7 @@ function getEventoPublicoUrl(aula: AulaAoVivoResumo) {
   if (!deveUsarSalaCopa) {
     return `/learning/evento/${aula.id}`;
   }
-  
+
   return `/learning/evento/sala-copa?aulaId=${aula.id}&origem=${origem}&metodologiaId=${metodologiaId}`;
 }
 
@@ -179,7 +186,7 @@ function getMetodologiaUrl(aula: AulaAoVivoResumo) {
     return `/learning/${origemInfo.metodologiaId}?origem=learning`;
   }
 
-  return `/creator/eventos/novo?aulaId=${aula.id}`;
+  return `/eventos/novo?aulaId=${encodeURIComponent(aula.id)}`;
 }
 
 const TIMEZONE_BR = "America/Sao_Paulo";
@@ -433,6 +440,27 @@ export default function CreatorEventosPage() {
     ).toLowerCase() ===
       "creator";
 
+  const chaveContextoCreator =
+    JSON.stringify(
+      authContext?.activeContext ?? null
+    );
+
+  const geracaoListagemRef =
+    useRef(0);
+
+  const identidadeListagem =
+    JSON.stringify([
+      chaveContextoCreator,
+      token ?? "",
+      authContext?.contextsLoading ?? true,
+    ]);
+
+  const identidadeAtualRef =
+    useRef(identidadeListagem);
+
+  identidadeAtualRef.current =
+    identidadeListagem;
+
   const podeCriarEvento =
     contextoCreatorAtivo &&
     (
@@ -440,7 +468,7 @@ export default function CreatorEventosPage() {
         "CRIAR_EVENTO"
       ) ?? false
     );
-    
+
   const podeCriarAulaAoVivo =
     contextoCreatorAtivo &&
     (
@@ -448,7 +476,7 @@ export default function CreatorEventosPage() {
         "CRIAR_AULA_AO_VIVO"
       ) ?? false
     );
-  
+
   const podeCriarAlgo =
     podeCriarEvento ||
     podeCriarAulaAoVivo;
@@ -471,136 +499,322 @@ export default function CreatorEventosPage() {
     );
 
   async function carregarTudo() {
+    const geracao =
+      ++geracaoListagemRef.current;
+
+    const identidade =
+      identidadeListagem;
+
+    function consultaContinuaValida() {
+      return (
+        geracao ===
+          geracaoListagemRef.current &&
+
+        identidade ===
+          identidadeAtualRef.current
+      );
+    }
+
+    if (
+      !contextoCreatorAtivo ||
+      authContext?.contextsLoading ||
+      !token
+    ) {
+      setLista([]);
+      setLives([]);
+      setLoading(false);
+      return;
+    }
+
     try {
-      if (
-        !contextoCreatorAtivo
-      ) {
-        setLista([]);
-        setLives([]);
-        setLoading(false);
+      setLoading(true);
+
+      const [eventosRes, livesRes] =
+        await Promise.allSettled([
+          axios.get(
+            `${API.BASE_URL}/api/eventos/creator/me`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          ),
+
+          axios.get(
+            `${API.BASE_URL}/api/aulas-ao-vivo/minhas`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          ),
+        ]);
+
+      if (!consultaContinuaValida()) {
         return;
       }
 
-      setLoading(true);
-
-      const [eventosRes, livesRes] = await Promise.allSettled([
-        axios.get(`${API.BASE_URL}/api/eventos/creator/me`, { headers }),
-        axios.get(`${API.BASE_URL}/api/aulas-ao-vivo/minhas`, { headers }),
-      ]);
-
       if (eventosRes.status === "fulfilled") {
-        const data = eventosRes.value.data;
-        setLista(Array.isArray(data) ? data : []);
+        const data =
+          eventosRes.value.data;
+
+        setLista(
+          Array.isArray(data)
+            ? data
+            : []
+        );
+
       } else {
         setLista([]);
       }
 
       if (livesRes.status === "fulfilled") {
-        const data = livesRes.value.data;
-        setLives(Array.isArray(data?.items) ? data.items : []);
+        const data =
+          livesRes.value.data;
+
+        setLives(
+          Array.isArray(data?.items)
+            ? data.items
+            : []
+        );
+
       } else {
         setLives([]);
       }
+
     } finally {
-      setLoading(false);
+      if (consultaContinuaValida()) {
+        setLoading(false);
+      }
     }
   }
 
   useEffect(() => {
-    carregarTudo();
+    setLista([]);
+    setLives([]);
+    setShareAlvo(null);
+
+    void carregarTudo();
+
+    return () => {
+      geracaoListagemRef.current++;
+    };
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextoCreatorAtivo]);
+  }, [
+    contextoCreatorAtivo,
+    identidadeListagem,
+  ]);
 
   function editarEventoNormal(id: string) {
-    window.location.href = `/creator/eventos/novo?id=${encodeURIComponent(id)}`;
+    window.location.href =
+      `/eventos/novo?editar=${encodeURIComponent(id)}`;
   }
 
-  async function apagarEventoNormal(id: string) {
-    const ok = window.confirm("Tem certeza que deseja apagar este evento?");
-    if (!ok) return;
+  async function cancelarEventoNormal(id: string) {
+    if (apagandoId) return;
+
+    if (!window.confirm("Cancelar este evento?")) {
+      return;
+    }
 
     try {
       setApagandoId(`evento_${id}`);
 
-      await axios.delete(`${API.BASE_URL}/api/eventos/creator/${id}`, {
-        headers,
-      });
+      await axios.post(
+        `${API.BASE_URL}/api/eventos/contexto/${id}/cancelar`,
+        {},
+        { headers }
+      );
 
+      toast.success("Evento cancelado.");
       await carregarTudo();
-    } catch (e: any) {
+    } catch (error: any) {
       toast.error(
-        e?.response?.data?.error ||
-          e?.response?.data?.message ||
-          "Erro ao apagar evento."
+        error?.response?.data?.message ||
+        "Não foi possível cancelar."
       );
     } finally {
       setApagandoId(null);
     }
   }
 
-  function editarLiveLearning(aula: AulaAoVivoResumo) {
-    window.location.href = `/creator/eventos/novo?aulaId=${encodeURIComponent(aula.id)}`;
+  async function apagarEventoNormal(id: string) {
+    if (apagandoId) return;
+
+    const confirmado = window.confirm(
+      "Deseja realmente apagar este evento?"
+    );
+
+    if (!confirmado) return;
+
+    try {
+      setApagandoId(`evento_${id}`);
+
+      await axios.post(
+        `${API.BASE_URL}/api/eventos/contexto/${id}/arquivar`,
+        {},
+        { headers }
+      );
+
+      toast.success("Evento apagado com sucesso.");
+
+      await carregarTudo();
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        "Não foi possível apagar o evento."
+      );
+    } finally {
+      setApagandoId(null);
+    }
   }
 
-  async function apagarLiveLearning(aula: AulaAoVivoResumo) {
-    const origem = getOrigemAula(aula);
+  function editarLiveLearning(
+    aula: AulaAoVivoResumo
+  ) {
+    if (apagandoId) return;
 
-    if (aula.status === "AO_VIVO") {
-      toast.error("Finalize a transmissão antes de apagar este evento.");
+    if (aula.status !== "AGENDADA") {
+      toast.error(
+        "Somente lives agendadas podem ser editadas."
+      );
+
       return;
     }
 
-    const ok = window.confirm(
-      origem.tipo === "EVENTO_AVULSO"
-        ? "Tem certeza que deseja apagar esta aula ao vivo?"
-        : "Tem certeza que deseja remover esta aula ao vivo da metodologia? O restante da metodologia continuará existindo."
-    );
+    if (aula.eventoId) {
+      window.location.href =
+        `/eventos/novo?editar=${encodeURIComponent(
+          aula.eventoId
+        )}`;
 
-    if (!ok) return;
+      return;
+    }
+
+    if (aula.metodologiaAvulsaId) {
+      window.location.href =
+        `/learning/create?id=${encodeURIComponent(
+          aula.metodologiaAvulsaId
+        )}&origem=avulsa`;
+
+      return;
+    }
+
+    if (aula.metodologiaId) {
+      window.location.href =
+        `/learning/create?id=${encodeURIComponent(
+          aula.metodologiaId
+        )}`;
+
+      return;
+    }
+
+    if (
+      aula.estruturaId ||
+      aula.estruturaAvulsaId ||
+      aula.itemId ||
+      aula.itemAvulsaId
+    ) {
+      toast.error(
+        "Edite esta live pelo editor da metodologia vinculada."
+      );
+
+      return;
+    }
+
+    window.location.href =
+      `/eventos/novo?aulaId=${encodeURIComponent(
+        aula.id
+      )}`;
+  }
+
+  async function cancelarLiveLearning(
+    aula: AulaAoVivoResumo
+  ) {
+    if (apagandoId) return;
+
+    if (aula.status !== "AGENDADA") {
+      toast.error(
+        "Somente lives agendadas podem ser canceladas."
+      );
+      return;
+    }
+
+    if (!window.confirm("Deseja cancelar esta live?")) {
+      return;
+    }
 
     try {
       setApagandoId(`live_${aula.id}`);
 
-      if (origem.tipo === "EVENTO_AVULSO") {
-        await axios.delete(`${API.BASE_URL}/api/aulas-ao-vivo/${aula.id}`, {
-          headers,
-        });
+      const endpoint = aula.eventoId
+        ? `${API.BASE_URL}/api/eventos/contexto/${aula.eventoId}/cancelar`
+        : `${API.BASE_URL}/api/aulas-ao-vivo/${aula.id}/cancelar`;
 
-        await carregarTudo();
-        return;
-      }
+      await axios.post(
+        endpoint,
+        {},
+        { headers }
+      );
 
-      if (!origem.metodologiaId || !origem.estruturaId || !origem.itemId) {
-        toast.error(
-          "Não foi possível encontrar a estrutura/item desta aula para apagar somente ela."
-        );
-        return;
-      }
+      toast.success("Live cancelada com sucesso.");
 
-      if (origem.tipo === "AVULSA") {
-        await axios.delete(
-          `${API.BASE_URL}/api/metodologias/metodologias-avulsas/${origem.metodologiaId}/estruturas/${origem.estruturaId}/itens`,
-          {
-            headers,
-            data: { itemIds: [origem.itemId] },
-          }
+      await carregarTudo();
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        "Não foi possível cancelar a live."
+      );
+    } finally {
+      setApagandoId(null);
+    }
+  }
+
+  async function apagarLiveLearning(
+    aula: AulaAoVivoResumo
+  ) {
+    if (apagandoId) return;
+
+    if (aula.status === "AO_VIVO") {
+      toast.error(
+        "Finalize a transmissão antes de apagar esta live."
+      );
+      return;
+    }
+
+    const confirmado = window.confirm(
+      "Deseja realmente apagar esta live?"
+    );
+
+    if (!confirmado) return;
+
+    try {
+      setApagandoId(`live_${aula.id}`);
+
+      if (aula.eventoId) {
+        await axios.post(
+          `${API.BASE_URL}/api/eventos/contexto/${aula.eventoId}/arquivar`,
+          {},
+          { headers }
         );
       } else {
         await axios.delete(
-          `${API.BASE_URL}/api/metodologias/${origem.metodologiaId}/estruturas/${origem.estruturaId}/itens`,
-          {
-            headers,
-            data: { itemIds: [origem.itemId] },
-          }
+          `${API.BASE_URL}/api/aulas-ao-vivo/${aula.id}`,
+          { headers }
         );
       }
 
+      toast.success("Live apagada com sucesso.");
+
       await carregarTudo();
-    } catch (e: any) {
+    } catch (error: any) {
       toast.error(
-        e?.response?.data?.error ||
-          e?.response?.data?.message ||
-          "Erro ao apagar aula ao vivo."
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        "Não foi possível apagar a live."
       );
     } finally {
       setApagandoId(null);
@@ -999,12 +1213,31 @@ export default function CreatorEventosPage() {
                     <Pencil className="h-4 w-4" />
                   </button>
 
+                  {aula.status === "AGENDADA" && (
+                    <button
+                      type="button"
+                      disabled={apagandoId !== null}
+                      onClick={() => void cancelarLiveLearning(aula)}
+                      className="
+                        flex h-9 w-9
+                        items-center justify-center
+                        rounded-full
+                        border border-amber-200
+                        bg-white
+                        text-amber-700
+                        hover:bg-amber-50
+                        disabled:opacity-50
+                      "
+                      title="Cancelar live"
+                      aria-label="Cancelar live"
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    disabled={
-                      apagandoId ===
-                      `live_${aula.id}`
-                    }
+                    disabled={apagandoId !== null}
                     onClick={() =>
                       apagarLiveLearning(
                         aula
@@ -1071,10 +1304,7 @@ export default function CreatorEventosPage() {
             "EVENTO_AVULSO" ? (
               <button
                 type="button"
-                onClick={() => {
-                  window.location.href =
-                    `/creator/eventos/novo?aulaId=${aula.id}`;
-                }}
+                onClick={() => editarLiveLearning(aula)}
                 className="
                   h-11 rounded-xl
                   border border-slate-200
@@ -1201,42 +1431,48 @@ export default function CreatorEventosPage() {
 
               {podeCriarEvento ? (
                 <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    editarEventoNormal(
-                      evento.id
-                    )
-                  }
-                  className="
-                    flex
-                    h-9
-                    w-9
-                    items-center
-                    justify-center
-                    rounded-full
-                    border
-                    border-emerald-200
-                    bg-white
-                    text-emerald-800
-                    hover:bg-emerald-50
-                  "
-                  title="Editar evento"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
+                {evento.status === "ABERTO" &&
+                  new Date(evento.dataEvento).getTime() > Date.now() && (
+                    <button
+                      type="button"
+                      onClick={() => editarEventoNormal(evento.id)}
+                      disabled={apagandoId !== null}
+                      className="
+                        flex
+                        h-9
+                        w-9
+                        items-center
+                        justify-center
+                        rounded-full
+                        border
+                        border-emerald-200
+                        bg-white
+                        text-emerald-800
+                        hover:bg-emerald-50
+                        disabled:opacity-50
+                      "
+                      title="Editar evento"
+                      aria-label="Editar evento"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                )}
+
+                {evento.status === "ABERTO" && (
+                  <button
+                    type="button"
+                    onClick={() => void cancelarEventoNormal(evento.id)}
+                    disabled={apagandoId !== null}
+                    className="rounded-lg border border-amber-300 px-3 py-2 text-sm text-amber-800"
+                  >
+                    Cancelar evento
+                  </button>
+                )}
 
                 <button
                   type="button"
-                  disabled={
-                    apagandoId ===
-                    `evento_${evento.id}`
-                  }
-                  onClick={() =>
-                    apagarEventoNormal(
-                      evento.id
-                    )
-                  }
+                  onClick={() => void apagarEventoNormal(evento.id)}
+                  disabled={apagandoId !== null}
                   className="
                     flex
                     h-9
@@ -1252,6 +1488,7 @@ export default function CreatorEventosPage() {
                     disabled:opacity-50
                   "
                   title="Apagar evento"
+                  aria-label="Apagar evento"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

@@ -213,6 +213,28 @@ export function setupSocket(server: http.Server) {
           );
         }
 
+        if (
+          payload?.purpose ===
+            "registration-consent" ||
+
+          !Number.isSafeInteger(
+            payload?.exp
+          ) ||
+
+          payload.exp * 1000 <=
+            Date.now()
+        ) {
+          return next(
+            new Error("INVALID_SOCKET_TOKEN")
+          );
+        }
+
+        socket.data.tokenVersion =
+          tokenVersion;
+
+        socket.data.tokenExpiraEm =
+          payload.exp * 1000;
+
         socket.data.userId =
           userId;
 
@@ -325,6 +347,209 @@ export function setupSocket(server: http.Server) {
           ""
         ).trim();
 
+      async function revisarSalasGruposAtuais() {
+        const salasGrupos =
+          Array.from(socket.rooms)
+            .filter(
+              room => room.startsWith("g:")
+            );
+
+        if (!salasGrupos.length) {
+          return;
+        }
+
+        const gruposIds =
+          salasGrupos.map(
+            room => room.slice(2)
+          );
+
+        const participacoes =
+          await prisma.membroGrupo.findMany({
+            where: {
+              usuarioId: userId,
+
+              grupoId: {
+                in: gruposIds,
+              },
+            },
+
+            select: {
+              grupoId: true,
+            },
+          });
+
+        const permitidos =
+          new Set(
+            participacoes.map(
+              membro => membro.grupoId
+            )
+          );
+
+        for (const sala of salasGrupos) {
+          const grupoId =
+            sala.slice(2);
+
+          if (!permitidos.has(grupoId)) {
+            await socket.leave(sala);
+          }
+        }
+      }
+
+      async function validarConexaoAtual() {
+        if (
+          !socket.connected ||
+
+          !userId ||
+
+          !Number.isFinite(
+            socket.data.tokenExpiraEm
+          ) ||
+
+          Date.now() >=
+            socket.data.tokenExpiraEm
+        ) {
+          return false;
+        }
+
+        const usuario =
+          await prisma.usuario.findUnique({
+            where: {
+              id: userId,
+            },
+
+            select: {
+              tokenVersion: true,
+              verified: true,
+              status: true,
+              blockedAt: true,
+              deletedAt: true,
+            },
+          });
+
+        if (
+          !usuario ||
+
+          !usuario.verified ||
+
+          usuario.deletedAt ||
+
+          usuario.blockedAt ||
+
+          String(
+            usuario.status ?? ""
+          ).toUpperCase() ===
+            "BLOQUEADO" ||
+
+          usuario.tokenVersion !==
+            socket.data.tokenVersion
+        ) {
+          return false;
+        }
+
+        const contexto =
+          await getActiveContext(
+            userId
+          );
+
+        if (
+          !contexto ||
+
+          contexto.key !==
+            socket.data.activeContextKey ||
+
+          (contexto.organizationRole ?? null) !==
+            (socket.data.organizationRole ?? null)
+        ) {
+          return false;
+        }
+
+        return (
+          socket.connected &&
+
+          Date.now() <
+            socket.data.tokenExpiraEm
+        );
+      }
+
+      let validandoConexao = false;
+
+      const verificarConexao =
+        async () => {
+          if (
+            validandoConexao ||
+            !socket.connected
+          ) {
+            return;
+          }
+
+          validandoConexao = true;
+
+          try {
+            const valida =
+              await validarConexaoAtual();
+
+            if (!valida) {
+              socket.disconnect(true);
+              return;
+            }
+
+            await revisarSalasGruposAtuais();
+
+          } catch {
+            socket.disconnect(true);
+
+          } finally {
+            validandoConexao = false;
+          }
+        };
+
+      const intervaloConexao =
+        setInterval(
+          () => {
+            void verificarConexao();
+          },
+          15_000
+        );
+
+      socket.once(
+        "disconnect",
+        () => {
+          clearInterval(
+            intervaloConexao
+          );
+        }
+      );
+
+      socket.use(
+        async (_packet, next) => {
+          try {
+            const valida =
+              await validarConexaoAtual();
+
+            if (!valida) {
+              socket.disconnect(true);
+
+              return next(
+                new Error(
+                  "SOCKET_AUTH_REVOKED"
+                )
+              );
+            }
+
+            return next();
+
+          } catch {
+            socket.disconnect(true);
+
+            return next(
+              new Error(
+                "SOCKET_AUTH_FAILED"
+              )
+            );
+          }
+        }
+      );
+
       if (userId) {
         socket.join(
           `u:${userId}`
@@ -335,6 +560,7 @@ export function setupSocket(server: http.Server) {
         );
       }
 
+      socket.join("public:eventos");
       if (activeContextKey) {
         socket.join(
           `ctx:${activeContextKey}`
@@ -353,225 +579,79 @@ export function setupSocket(server: http.Server) {
 
     socket.on(
       "context:sync",
+
       async (
-        cb?: (
-          resp: any
-        ) => void
+        cb?: (resp: any) => void
       ) => {
         try {
-          const uid =
-            String(
-              socket.data
-                ?.userId ??
-              ""
-            ).trim();
-
-          if (!uid) {
-            return cb?.({
-              ok: false,
-              error:
-                "NO_USER",
-            });
-          }
-
-          /*
-          * Sempre resolve o contexto
-          * atual novamente no servidor.
-          *
-          * Não confiamos em contexto
-          * enviado pelo cliente.
-          */
-          const nextContext =
+          const contexto =
             await getActiveContext(
-              uid
+              userId
             );
 
-          if (!nextContext) {
-            return cb?.({
+          if (!contexto) {
+            cb?.({
               ok: false,
+
               error:
                 "ACTIVE_CONTEXT_REQUIRED",
             });
+
+            socket.disconnect(true);
+            return;
           }
 
-          /*
-          * Busca TODOS os sockets
-          * conectados dessa conta.
-          *
-          * Isso cobre:
-          * - outra aba
-          * - outra janela
-          * - outro dispositivo
-          */
           const socketsDoUsuario =
             await io
-              .in(
-                `u:${uid}`
-              )
+              .in(`u:${userId}`)
               .fetchSockets();
 
           for (
-            const targetSocket of
-              socketsDoUsuario
+            const conexao of
+            socketsDoUsuario
           ) {
-            /*
-            * Remove somente as salas
-            * de contexto antigas.
-            *
-            * NÃO remove:
-            * - u:<usuarioId>
-            * - g:<grupoId>
-            * - sala própria do socket
-            */
-            for (
-              const room of
-                Array.from(
-                  targetSocket.rooms
-                )
-            ) {
-              if (
-                typeof room ===
-                  "string" &&
-                (
-                  room.startsWith(
-                    "ctx:"
-                  ) ||
-                  room.startsWith(
-                    "org:"
-                  )
-                )
-              ) {
-                await targetSocket.leave(
-                  room
-                );
-              }
-            }
+            const contextoDiferente =
+              conexao.data
+                .activeContextKey !==
+                  contexto.key ||
 
-            /*
-            * Atualiza o snapshot
-            * operacional do socket.
-            */
-            targetSocket.data
-              .activeContext =
-              nextContext;
-
-            targetSocket.data
-              .activeContextKey =
-              nextContext.key;
-
-            targetSocket.data
-              .activeContextKind =
-              nextContext.kind;
-
-            targetSocket.data
-              .activeRole =
-              nextContext.role ??
-              nextContext
-                .tipoUsuario ??
-              null;
-
-            targetSocket.data
-              .profileId =
-              nextContext
-                .profileId ??
-              nextContext
-                .tipoUsuarioId ??
-              null;
-
-            targetSocket.data
-              .organizationId =
-              nextContext
-                .organizationId ??
-              null;
-
-            targetSocket.data
-              .organizationType =
-              nextContext
-                .organizationType ??
-              null;
-
-            targetSocket.data
-              .organizationRole =
-              nextContext
-                .organizationRole ??
-              null;
-
-            targetSocket.data
-              .legacyOrganizationId =
-              nextContext
-                .legacyOrganizationId ??
-              null;
-
-            /*
-            * Entra na nova sala
-            * contextual.
-            */
-            await targetSocket.join(
-              `ctx:${nextContext.key}`
-            );
-
-            if (
-              nextContext.kind ===
-                "ORGANIZATION" &&
-              nextContext.organizationId
-            ) {
-              await targetSocket.join(
-                `org:${nextContext.organizationId}`
+              (
+                conexao.data
+                  .organizationRole ?? null
+              ) !==
+              (
+                contexto.organizationRole ??
+                  null
               );
+
+            if (contextoDiferente) {
+              conexao.disconnect(true);
             }
-
-            /*
-            * Opcional, mas útil:
-            * avisa cada aba/socket que
-            * o contexto foi atualizado.
-            */
-            targetSocket.emit(
-              "context:synced",
-              {
-                activeContextKey:
-                  nextContext.key,
-
-                activeContextKind:
-                  nextContext.kind,
-
-                organizationId:
-                  nextContext
-                    .organizationId ??
-                  null,
-              }
-            );
           }
 
-          return cb?.({
+          cb?.({
             ok: true,
 
             activeContextKey:
-              nextContext.key,
+              contexto.key,
 
             activeContextKind:
-              nextContext.kind,
+              contexto.kind,
 
             organizationId:
-              nextContext
-                .organizationId ??
+              contexto.organizationId ??
               null,
-
-            socketsSincronizados:
-              socketsDoUsuario.length,
           });
-        } catch (error) {
-          console.error(
-            "[SOCKET] context:sync:",
-            error
-          );
 
-          return cb?.({
+        } catch {
+          cb?.({
             ok: false,
+
             error:
               "CONTEXT_SYNC_FAILED",
           });
         }
-      }
+      },
     );
 
     socket.on("presence:ping", async () => {
@@ -855,11 +935,116 @@ export function getIO() {
   return io;
 }
 
-export function emitToUser(userId: string, event: string, payload: any) {
-  if (io) io.to(`u:${userId}`).emit(event, payload);
-}
 
-export function emitToUsers(userIds: string[], event: string, payload: any) {
-  if (!io || !userIds?.length) return;
-  io.to(userIds.map((id) => `u:${id}`)).emit(event, payload);
+
+export async function emitToGrupoAutorizado(
+  grupoId: string,
+  event: string,
+  payload: unknown,
+) {
+  if (!io || !grupoId) {
+    return;
+  }
+
+  const sala =
+    `g:${grupoId}`;
+
+  const sockets =
+    await io.in(sala).fetchSockets();
+
+  if (!sockets.length) {
+    return;
+  }
+
+  const usuariosIds =
+    Array.from(
+      new Set(
+        sockets
+          .map(s =>
+            String(
+              s.data?.userId ?? ""
+            ).trim()
+          )
+          .filter(Boolean)
+      )
+    );
+
+  const membros =
+    await prisma.membroGrupo.findMany({
+      where: {
+        grupoId,
+
+        usuarioId: {
+          in: usuariosIds,
+        },
+      },
+
+      select: {
+        usuarioId: true,
+
+        usuario: {
+          select: {
+            tokenVersion: true,
+            verified: true,
+            status: true,
+            deletedAt: true,
+            blockedAt: true,
+          },
+        },
+      },
+    });
+
+  const membrosPorUsuario =
+    new Map(
+      membros.map(membro => [
+        membro.usuarioId,
+        membro.usuario,
+      ])
+    );
+
+  for (const conexao of sockets) {
+    const usuarioId =
+      String(
+        conexao.data?.userId ?? ""
+      );
+
+    const usuario =
+      membrosPorUsuario.get(
+        usuarioId
+      );
+
+    if (!usuario) {
+      await conexao.leave(sala);
+      continue;
+    }
+
+    const contaValida =
+      usuario.verified &&
+
+      !usuario.deletedAt &&
+
+      !usuario.blockedAt &&
+
+      String(
+        usuario.status ?? ""
+      ).toUpperCase() !==
+        "BLOQUEADO" &&
+
+      usuario.tokenVersion ===
+        conexao.data.tokenVersion &&
+
+      Number.isFinite(
+        conexao.data.tokenExpiraEm
+      ) &&
+
+      Date.now() <
+        conexao.data.tokenExpiraEm;
+
+    if (!contaValida) {
+      conexao.disconnect(true);
+      continue;
+    }
+
+    conexao.emit(event, payload);
+  }
 }

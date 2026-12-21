@@ -34,30 +34,70 @@ export async function bloquearUsuario(req: Request, res: Response) {
   return res.json({ ok: true, usuario: pickUserAdminFields(updated) });
 }
 
-export async function reativarUsuario(req: Request, res: Response) {
+export async function reativarUsuario(
+  req: Request,
+  res: Response,
+) {
   const { id } = req.params;
 
-  const u = await prisma.usuario.findUnique({ where: { id } });
-  if (!u) return res.status(404).send("Usuário não encontrado.");
+  const resultado =
+    await prisma.usuario.updateMany({
+      where: {
+        id,
+        deletedAt: null,
+      },
 
-  if (u.deletedAt) {
+      data: {
+        status: "ATIVO",
+        blockedAt: null,
+        blockedReason: null,
+        reactivatedAt: new Date(),
+
+        tokenVersion: {
+          increment: 1,
+        },
+      },
+    });
+
+  if (resultado.count !== 1) {
+    const usuario =
+      await prisma.usuario.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          deletedAt: true,
+        },
+      });
+
+    if (!usuario) {
+      return res.status(404).send(
+        "Usuário não encontrado."
+      );
+    }
+
     return res.status(409).json({
       code: "ACCOUNT_IN_TRASH",
       message:
-        "Esta conta está na lixeira. Utilize a função Restaurar conta, e não Reativar usuário.",
+        "A conta está na lixeira ou foi alterada. Utilize a função Restaurar conta quando necessário.",
     });
   }
 
-  const updated = await prisma.usuario.update({
-    where: { id },
-    data: {
-      status: "ATIVO",
-      blockedAt: null,
-      blockedReason: null,
-      reactivatedAt: new Date(),
-      tokenVersion: { increment: 1 }, 
-    },
-  });
+  const updated =
+    await prisma.usuario.findUnique({
+      where: { id },
+    });
 
-  return res.json({ ok: true, usuario: pickUserAdminFields(updated) });
+  if (!updated || updated.deletedAt) {
+    return res.status(409).json({
+      code: "ACCOUNT_STATE_CHANGED",
+      message:
+        "O estado da conta foi alterado simultaneamente.",
+    });
+  }
+
+  return res.json({
+    ok: true,
+    usuario:
+      pickUserAdminFields(updated),
+  });
 }

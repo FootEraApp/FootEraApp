@@ -18,6 +18,13 @@ import {
   CreatorContextError,
   resolverCreatorAdministravel,
 } from "../services/creatorContextService.js";
+import {
+  listarUsuariosComVagaLive,
+} from "../services/liveInscricoesService.js";
+import {
+  HttpError,
+  sendError,
+} from "../utils/httpError.js";
 
 function getAuthUserId(req: Request): string | null {
   const anyReq = req as any;
@@ -55,56 +62,6 @@ function responderErroContextoCreator(
   });
 }
 
-async function exigirContextoCreator(
-  req: Request,
-  res: Response
-): Promise<string | null> {
-  const usuarioId = getAuthUserId(req);
-
-  if (!usuarioId) {
-    res.status(401).json({
-      code: "UNAUTHENTICATED",
-      message: "Usuário não autenticado.",
-    });
-
-    return null;
-  }
-
-  const activeContext =
-    await getActiveContext(usuarioId);
-
-  const ehCreatorPessoal =
-    activeContext?.kind === "PERSONAL" &&
-    activeContext.tipoUsuario === TipoUsuario.Creator;
-
-  if (!ehCreatorPessoal) {
-    res.status(403).json({
-      code: "CREATOR_CONTEXT_REQUIRED",
-      message:
-        "Selecione seu perfil Creator para acessar esta área.",
-    });
-
-    return null;
-  }
-
-  const possuiCreator =
-    await hasRole(
-      usuarioId,
-      TipoUsuario.Creator
-    );
-
-  if (!possuiCreator) {
-    res.status(403).json({
-      code: "CREATOR_ROLE_REQUIRED",
-      message:
-        "O perfil Creator não está ativo nesta conta.",
-    });
-
-    return null;
-  }
-
-  return usuarioId;
-}
 
 function toNumber(value: any): number {
   if (value === null || value === undefined) return 0;
@@ -122,12 +79,6 @@ function initials(name?: string | null) {
     .toUpperCase();
 }
 
-async function findCreatorByUsuarioId(usuarioId: string) {
-  return prisma.creator.findUnique({
-    where: { usuarioId },
-    include: { usuario: true },
-  });
-}
 
 export const ativarCreator = async (req: Request, res: Response) => {
   const usuarioId = getAuthUserId(req);
@@ -371,6 +322,197 @@ export const ativarCreator = async (req: Request, res: Response) => {
   }
 };
 
+export const ativarCreatorInstitucional = async (
+  req: Request,
+  res: Response
+) => {
+  const usuarioId = getAuthUserId(req);
+
+  if (!usuarioId) {
+    return res.status(401).json({
+      code: "UNAUTHENTICATED",
+      message: "Usuário não autenticado.",
+    });
+  }
+
+  const organizacaoId = String(
+    req.params.organizacaoId ?? ""
+  ).trim();
+
+  if (!organizacaoId) {
+    return res.status(400).json({
+      code: "ORGANIZACAO_ID_REQUIRED",
+      message: "Informe a organização.",
+    });
+  }
+
+  try {
+    const resultado = await prisma.$transaction(
+      async tx => {
+        const usuario = await tx.usuario.findUnique({
+          where: { id: usuarioId },
+
+          select: {
+            id: true,
+            status: true,
+            deletedAt: true,
+            blockedAt: true,
+            contextoOrganizacaoId: true,
+          },
+        });
+
+        if (
+          !usuario ||
+          usuario.status !== "ATIVO" ||
+          usuario.deletedAt ||
+          usuario.blockedAt
+        ) {
+          throw new HttpError(
+            403,
+            "Sua conta não está disponível para esta operação.",
+            "ACCOUNT_NOT_AVAILABLE"
+          );
+        }
+
+        const contexto = await getActiveContext(
+          usuarioId,
+          tx
+        );
+
+        if (
+          contexto?.kind !== "ORGANIZATION" ||
+          contexto.organizationId !== organizacaoId ||
+          usuario.contextoOrganizacaoId !== organizacaoId
+        ) {
+          throw new HttpError(
+            403,
+            "Selecione o perfil da organização que deseja monetizar.",
+            "ORGANIZATION_CONTEXT_REQUIRED"
+          );
+        }
+
+        const membro =
+          await tx.membroOrganizacao.findUnique({
+            where: {
+              organizacaoId_usuarioId: {
+                organizacaoId,
+                usuarioId,
+              },
+            },
+
+            include: {
+              organizacao: true,
+            },
+          });
+
+        if (
+          !membro?.ativo ||
+          !membro.organizacao.ativo ||
+          membro.funcao !== "PROPRIETARIO"
+        ) {
+          throw new HttpError(
+            403,
+            "Somente o proprietário ativo pode ativar o Creator da organização.",
+            "CREATOR_ORGANIZATION_OWNER_REQUIRED"
+          );
+        }
+
+        const existente =
+          await tx.creator.findUnique({
+            where: {
+              organizacaoId,
+            },
+          });
+
+        if (existente) {
+          if (
+            existente.tipo !==
+              CreatorTipo.INSTITUCIONAL ||
+            existente.organizacaoId !== organizacaoId
+          ) {
+            throw new HttpError(
+              409,
+              "O vínculo Creator precisa de revisão.",
+              "CREATOR_ORGANIZATION_CONFLICT"
+            );
+          }
+
+          if (!existente.ativo) {
+            throw new HttpError(
+              409,
+              "O Creator desta organização está inativo e precisa ser reativado pelo fluxo autorizado.",
+              "CREATOR_REACTIVATION_REQUIRED"
+            );
+          }
+
+          return {
+            creator: existente,
+            criadoAgora: false,
+          };
+        }
+
+        const creator = await tx.creator.create({
+          data: {
+            usuarioId: null,
+            organizacaoId,
+            tipo: CreatorTipo.INSTITUCIONAL,
+
+            ativo: true,
+            verificado: false,
+            instituicaoOficial: false,
+
+            nomePublico:
+              membro.organizacao.nome,
+
+            headline:
+              "Creator institucional FootEra",
+          },
+        });
+
+        return {
+          creator,
+          criadoAgora: true,
+        };
+      },
+
+      {
+        isolationLevel:
+          Prisma.TransactionIsolationLevel.Serializable,
+      }
+    );
+
+    return res.status(
+      resultado.criadoAgora ? 201 : 200
+    ).json({
+      ok: true,
+      creator: resultado.creator,
+      criadoAgora: resultado.criadoAgora,
+      message: resultado.criadoAgora
+        ? "Creator da organização ativado com sucesso."
+        : "O Creator desta organização já está ativo.",
+    });
+
+  } catch (error) {
+    if (
+      error instanceof
+        Prisma.PrismaClientKnownRequestError &&
+      ["P2002", "P2034"].includes(error.code)
+    ) {
+      return res.status(409).json({
+        code: "CREATOR_ACTIVATION_CONFLICT",
+        message:
+          "Uma alteração simultânea foi identificada. Atualize o perfil e tente novamente.",
+      });
+    }
+
+    return sendError(
+      res,
+      error,
+      "Erro ao ativar Creator institucional."
+    );
+  }
+};
+
 export const getMeuCreator = async (
   req: Request,
   res: Response
@@ -444,9 +586,6 @@ export const atualizarCreator = async (
 
     const body = req.body ?? {};
 
-    // Não permitir que uma edição comum converta um
-    // Creator institucional em pessoal ou vice-versa.
-    // Essa transição exige um fluxo administrativo próprio.
     if (
       body.tipo !== undefined &&
       body.tipo !== contexto.creator.tipo
@@ -760,6 +899,7 @@ export const getPerfilPublicoCreator = async (
       }),
       prisma.aulaAoVivo.findMany({
         where: {
+          arquivadoEm: null,
           ...(perfilInstitucional
             ? {
                 contextoKind: "ORGANIZATION",
@@ -795,6 +935,11 @@ export const getPerfilPublicoCreator = async (
           gravacaoAtiva: true,
           totalParticipantes: true,
 
+          acessoPago: true,
+          precoAcesso: true,
+          vagas: true,
+          linkInscricao: true,
+
           metodologiaId: true,
           metodologiaAvulsaId: true,
           itemId: true,
@@ -811,7 +956,6 @@ export const getPerfilPublicoCreator = async (
               id: true,
               nome: true,
               nomeDeUsuario: true,
-              email: true,
               foto: true,
               tipo: true,
             },
@@ -827,7 +971,6 @@ export const getPerfilPublicoCreator = async (
                   id: true,
                   nome: true,
                   nomeDeUsuario: true,
-                  email: true,
                   foto: true,
                   tipo: true,
                 },
@@ -958,6 +1101,92 @@ export const getPerfilPublicoCreator = async (
       atleta: sanitizarEntidadePublica(dadosUsuario.atleta),
     };
 
+    const idsAulas = aulasAoVivo.map(
+      aula => aula.id
+    );
+
+    const eventosVinculados =
+      idsAulas.length > 0
+
+        ? await prisma.evento.findMany({
+            where: {
+              aulaAoVivoId: {
+                in: idsAulas,
+              },
+            },
+
+            select: {
+              id: true,
+              aulaAoVivoId: true,
+              arquivadoEm: true,
+              status: true,
+              vagas: true,
+              linkInscricao: true,
+              valorInscricao: true,
+            },
+          })
+
+        : [];
+
+    const eventosPorAula = new Map(
+      eventosVinculados
+        .filter(evento =>
+          Boolean(evento.aulaAoVivoId)
+        )
+        .map(evento => [
+          evento.aulaAoVivoId!,
+          evento,
+        ])
+    );
+
+    const aulasPublicas =
+      await Promise.all(
+        aulasAoVivo
+          .filter(aula => {
+            const evento =
+              eventosPorAula.get(aula.id);
+
+            return (
+              !evento?.arquivadoEm &&
+              evento?.status !== "CANCELADO"
+            );
+          })
+          .map(async aula => {
+            const evento =
+              eventosPorAula.get(aula.id);
+
+            const inscritos =
+              await listarUsuariosComVagaLive(
+                prisma,
+                aula.id,
+                evento?.id
+              );
+
+            return {
+              ...aula,
+
+              eventoId:
+                evento?.id ?? null,
+
+              aulaAoVivoId:
+                aula.id,
+
+              vagas:
+                evento
+                  ? evento.vagas
+                  : aula.vagas,
+
+              linkInscricao:
+                evento
+                  ? evento.linkInscricao
+                  : aula.linkInscricao,
+
+              totalInscritos:
+                inscritos.size,
+            };
+          })
+      );
+
     return res.json({
       ok: true,
       creator: {
@@ -1038,34 +1267,7 @@ export const getPerfilPublicoCreator = async (
           totalAssinantes: m._count?.assinantes ?? 0,
         })),
       ],
-       eventosAoVivo: aulasAoVivo.map((aula) => ({
-        id: aula.id,
-        titulo: aula.titulo,
-        descricao: aula.descricao,
-        dataInicio: aula.dataInicio,
-        dataFim: aula.dataFim,
-        status: aula.status,
-        thumbUrl: aula.thumbUrl,
-        replayDisponivel: aula.replayDisponivel,
-        gravacaoAtiva: aula.gravacaoAtiva,
-        totalParticipantes: aula.totalParticipantes,
-
-        metodologiaId: aula.metodologiaId,
-        metodologiaAvulsaId: aula.metodologiaAvulsaId,
-        itemId: aula.itemId,
-        itemAvulsaId: aula.itemAvulsaId,
-        estruturaId: aula.estruturaId,
-        estruturaAvulsaId: aula.estruturaAvulsaId,
-
-        convidadoUsuarioId: aula.convidadoUsuarioId,
-        convidadoNome: aula.convidadoNome,
-        convidadoDescricao: aula.convidadoDescricao,
-        convidadoUsuario: aula.convidadoUsuario,
-        convidados: aula.convidados,
-
-        metodologia: aula.metodologia,
-        metodologiaAvulsa: aula.metodologiaAvulsa,
-      })),
+       eventosAoVivo: aulasPublicas,
     });
   } catch (error) {
     console.error("[creatorController.getPerfilPublicoCreator]", error);
@@ -1088,8 +1290,6 @@ export const getDashboardCreator = async (
       });
     }
 
-    // Resolve o Creator pessoal ou o institucional
-    // conforme o contexto ativo e suas permissões.
     const contexto = await resolverCreatorAdministravel(
       usuarioId
     );
@@ -1106,8 +1306,6 @@ export const getDashboardCreator = async (
     const ehInstitucional =
       contexto.kind === "ORGANIZATION";
 
-    // A autoria pessoal continua separada da
-    // propriedade administrativa da organização.
     let filtroAutoria:
       | { criadorUsuarioId: string }
       | { escolinhaId: string }
@@ -1235,14 +1433,13 @@ export const getDashboardCreator = async (
     const [
       vendas,
       vendasMes,
+      resumoVendas,
       metodologiasCount,
       avulsasCount,
       alunos,
       metodologias,
       avulsas,
     ] = await Promise.all([
-      // As vendas continuam associadas ao ID
-      // original do Creator, não ao usuário atual.
       prisma.creatorVenda.findMany({
         where: {
           creatorId: creator.id,
@@ -1273,6 +1470,19 @@ export const getDashboardCreator = async (
               capaUrl: true,
             },
           },
+          evento: {
+            select: {
+              id: true,
+              titulo: true,
+            },
+          },
+
+          aulaAoVivo: {
+            select: {
+              id: true,
+              titulo: true,
+            },
+          },
         },
       }),
 
@@ -1283,6 +1493,23 @@ export const getDashboardCreator = async (
           criadoEm: {
             gte: inicioMes,
           },
+        },
+      }),
+
+      prisma.creatorVenda.aggregate({
+        where: {
+          creatorId: creator.id,
+          status: CreatorVendaStatus.CONFIRMADA,
+        },
+
+        _sum: {
+          valorBruto: true,
+          valorCreator: true,
+          valorFootera: true,
+        },
+
+        _count: {
+          _all: true,
         },
       }),
 
@@ -1343,24 +1570,16 @@ export const getDashboardCreator = async (
       }),
     ]);
 
-    const confirmadas = vendas.filter(
-      (v) =>
-        v.status === CreatorVendaStatus.CONFIRMADA
+    const receitaTotal = toNumber(
+      resumoVendas._sum.valorBruto
     );
 
-    const receitaTotal = confirmadas.reduce(
-      (acc, v) => acc + toNumber(v.valorBruto),
-      0
+    const valorCreatorTotal = toNumber(
+      resumoVendas._sum.valorCreator
     );
 
-    const valorCreatorTotal = confirmadas.reduce(
-      (acc, v) => acc + toNumber(v.valorCreator),
-      0
-    );
-
-    const valorFooteraTotal = confirmadas.reduce(
-      (acc, v) => acc + toNumber(v.valorFootera),
-      0
+    const valorFooteraTotal = toNumber(
+      resumoVendas._sum.valorFootera
     );
 
     const receitaMes = vendasMes.reduce(
@@ -1399,7 +1618,7 @@ export const getDashboardCreator = async (
         receitaMes,
         valorCreatorMes,
         valorFooteraMes,
-        totalVendas: confirmadas.length,
+        totalVendas: resumoVendas._count._all,
         totalVendasMes: vendasMes.length,
         totalConteudos:
           metodologiasCount + avulsasCount,
@@ -1427,50 +1646,6 @@ export const getDashboardCreator = async (
       error,
       "getDashboardCreator"
     );
-  }
-};
-
-export const registrarVendaCreator = async (req: Request, res: Response) => {
-  try {
-    const body = req.body ?? {};
-
-    const creator = await prisma.creator.findUnique({
-      where: { id: body.creatorId },
-    });
-
-    if (!creator) return res.status(404).json({ message: "Creator não encontrado." });
-
-    const valorBruto = Number(body.valorBruto);
-    if (!Number.isFinite(valorBruto) || valorBruto <= 0) {
-      return res.status(400).json({ message: "valorBruto inválido." });
-    }
-
-    const percentualFootera = Number(creator.comissaoFootera || 0.15);
-    const valorFootera = Number((valorBruto * percentualFootera).toFixed(2));
-    const valorCreator = Number((valorBruto - valorFootera).toFixed(2));
-
-    const venda = await prisma.creatorVenda.create({
-      data: {
-        creatorId: creator.id,
-        compradorId: body.compradorId ?? null,
-        metodologiaId: body.metodologiaId ?? null,
-        metodologiaAvulsaId: body.metodologiaAvulsaId ?? null,
-        valorBruto,
-        percentualFootera,
-        valorFootera,
-        valorCreator,
-        status: body.status ?? CreatorVendaStatus.CONFIRMADA,
-        pagoEm: body.pagoEm ? new Date(body.pagoEm) : new Date(),
-        provider: body.provider ?? null,
-        providerRef: body.providerRef ?? null,
-        meta: body.meta ?? undefined,
-      },
-    });
-
-    return res.status(201).json({ ok: true, venda });
-  } catch (error) {
-    console.error("[creatorController.registrarVendaCreator]", error);
-    return res.status(500).json({ message: "Erro ao registrar venda Creator." });
   }
 };
 

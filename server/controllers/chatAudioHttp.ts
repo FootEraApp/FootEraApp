@@ -1,4 +1,3 @@
-// server/controllers/chatAudioHttp.ts
 import type { Request, Response } from "express";
 import multer from "multer";
 import { prisma } from "../prisma.js";
@@ -63,13 +62,10 @@ export function receberChatAudio(
 }
 
 export function prepararAudioPrivado(req: Request, _res: Response, next: () => void): void {
-  req.body.tipo = "AUDIO"; // Tipo definido pelo servidor, não pelo cliente.
+  req.body.tipo = "AUDIO"; 
   next();
 }
 
-export function prepararAudioGrupo(_req: Request, _res: Response, next: () => void): void {
-  next();
-}
 
 export async function baixarChatAudioPrivado(req: Request, res: Response): Promise<void> {
   const uid = String(req.userId ?? "");

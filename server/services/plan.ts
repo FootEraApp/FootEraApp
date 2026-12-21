@@ -92,18 +92,3 @@ export function planLimitFor(plan: Plan, key: string): number {
   const p = LIMITS[plan] ?? LIMITS['Free'];
   return p[key] ?? INF;
 }
-
-export function ensureCapability(req: any, res: any, capability: 'agendamento_lote') {
-  const plan: Plan = req.user?.plan || 'Free';
-  const allowed =
-    capability === 'agendamento_lote'
-      ? plan !== 'Free'
-      : true;
-
-  if (!allowed) {
-    return res.status(403).json({
-      code: 'UPGRADE_REQUIRED',
-      message: 'Recurso disponível apenas em planos superiores.',
-    });
-  }
-}

@@ -42,9 +42,6 @@ function ambienteQaSeguro(): boolean {
   }
 }
 
-// Só pode ser usado pelo processo de testes QA.
-// A proteção é verificada tanto na instalação
-// quanto na execução do mock.
 export function configurarConsultorMercadoPagoQa(
   consultor: ConsultorPagamento | null
 ): void {
@@ -74,8 +71,7 @@ export async function obterPagamentoMercadoPago(
 
     return consultorQa(paymentId);
   }
-  // Ambiente QA: nunca fazer fallback para
-  // uma consulta externa quando o mock faltar.
+
   if (
     process.env.BILLING_CUPOM_RESERVA_QA === "true"
   ) {
@@ -98,51 +94,3 @@ export type EvidenciaEstornoQa =
     }
   | { tipo: "NAO_ENCONTRADO" }
   | { tipo: "CONSULTA_FALHOU" };
-
-type ConsultorEstornoQa = (
-  paymentId: string
-) => Promise<EvidenciaEstornoQa>;
-
-let consultorEstornoQa: ConsultorEstornoQa | null = null;
-
-/**
- * Instala um simulador de consulta de estorno.
- * Não habilita nenhum endpoint real.
- */
-export function configurarConsultorEstornoQa(
-  consultor: ConsultorEstornoQa | null
-): void {
-  if (!ambienteQaSeguro()) {
-    throw new Error(
-      "BILLING_ESTORNO_MOCK_QA_DISABLED"
-    );
-  }
-
-  consultorEstornoQa = consultor;
-}
-
-/**
- * Consulta exclusivamente o simulador QA.
- * Nunca executa reembolso.
- */
-export async function obterEvidenciaEstornoQa(
-  paymentId: string
-): Promise<EvidenciaEstornoQa> {
-  if (!ambienteQaSeguro()) {
-    throw new Error(
-      "BILLING_ESTORNO_CONSULTA_QA_DISABLED"
-    );
-  }
-
-  if (!/^\d+$/.test(paymentId)) {
-    throw new Error("MP_PAYMENT_ID_INVALID");
-  }
-
-  if (!consultorEstornoQa) {
-    throw new Error(
-      "BILLING_ESTORNO_CONSULTOR_QA_NOT_CONFIGURED"
-    );
-  }
-
-  return consultorEstornoQa(paymentId);
-}

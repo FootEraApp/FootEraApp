@@ -20,7 +20,14 @@ export default defineConfig({
         skipWaiting: true,
         navigateFallbackDenylist: [
           /^\/api\//,
+
           /^\/\.well-known\//,
+
+          /^\/replay-grupo3-qa\.html$/,
+        ],
+
+        globIgnores: [
+          "**/*replay-grupo3-qa*",
         ],
         importScripts: ["/push-handler.js"],
         runtimeCaching: [
@@ -55,5 +62,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 750,
   },
 
-  server: { host: true },
+  server: {
+    host: true,
+    port: 5173,
+    strictPort: true,
+  },
 });

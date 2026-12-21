@@ -1,9 +1,7 @@
-// server/controllers/feedController
 import { Response, RequestHandler, Request } from "express";
 import { getIO } from "../socket.js";
 import { getDailyUsage } from "../services/usage.js";
 import { prisma } from "../prisma.js";
-import { deleteFromS3 } from "../middlewares/s3Upload.js";
 import {
   Prisma,
   VisibilidadePostagem,
@@ -53,14 +51,6 @@ async function resolverAutorPostagem(
       authorContextKeyRaw ?? ""
     ).trim();
 
-  /*
-   * Compatibilidade enquanto o front
-   * ainda não envia authorContextKey.
-   *
-   * Assim a etapa 115 pode entrar antes
-   * do seletor da etapa 116 sem quebrar
-   * a criação de posts atual.
-   */
   if (!authorContextKey) {
     const contexto =
       await getActiveContext(
@@ -92,14 +82,6 @@ async function resolverAutorPostagem(
     };
   }
 
-  /*
-   * Nunca confiamos diretamente no
-   * organizationId enviado pelo cliente.
-   *
-   * O contextKey precisa existir entre
-   * os contextos que realmente pertencem
-   * ao usuário autenticado.
-   */
   const contextos =
     await listarActiveContexts(
       usuarioId
@@ -377,10 +359,6 @@ async function emitirNovoPost(
 
   if (!io) return;
 
-  /*
-   * Privado:
-   * somente o próprio autor.
-   */
   if (
     visibilidade ===
     VisibilidadePostagem.PRIVADO
@@ -395,15 +373,6 @@ async function emitirNovoPost(
     return;
   }
 
-  /*
-   * Por enquanto mantemos
-   * realtime somente dentro
-   * das rooms autenticadas.
-   *
-   * O Feed público continua
-   * funcionando normalmente
-   * por GET/refresh.
-   */
   const seguidores =
     await prisma.seguidor.findMany({
       where: {
@@ -436,27 +405,26 @@ async function carregarCadeiasDosPosts(posts: any[]) {
   return Promise.all(posts.map((post) => carregarCadeiaRepost(post)));
 }
 
-function getPostDateMs(post: any) {
-  const raw =
-    post?.dataCriacao ??
-    post?.createdAt ??
-    post?.criadoEm ??
-    post?.updatedAt ??
-    null;
-
-  const ms = raw ? new Date(raw).getTime() : 0;
+function getPostDateMs(post: any): number {
+  const ms = new Date(
+    post?.dataCriacao ?? ""
+  ).getTime();
 
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function ordenarPostsDestaquePrimeiro(posts: any[]) {
+function ordenarPostsMaisRecentes(posts: any[]) {
   return [...posts].sort((a, b) => {
-    const ad = a?.usuario?.destaque === true ? 1 : 0;
-    const bd = b?.usuario?.destaque === true ? 1 : 0;
+    const diferenca =
+      getPostDateMs(b) - getPostDateMs(a);
 
-    if (ad !== bd) return bd - ad;
+    if (diferenca !== 0) {
+      return diferenca;
+    }
 
-    return getPostDateMs(b) - getPostDateMs(a);
+    return String(b.id).localeCompare(
+      String(a.id)
+    );
   });
 }
 
@@ -689,8 +657,6 @@ export const getFeedPosts: RequestHandler = async (req, res) => {
     let perfilWhere: Prisma.PostagemWhereInput = {};
 
     if (filtrosDePerfilInformados) {
-      // O cliente escolhe um perfil pessoal OU uma organização.
-      // Não permitimos misturar os dois modos.
       if (
         perfilOrganizacaoId &&
         (perfilUsuarioId || perfilPapel)
@@ -742,7 +708,10 @@ export const getFeedPosts: RequestHandler = async (req, res) => {
 
     const postagensBase = await prisma.postagem.findMany({
       where,
-      orderBy: { dataCriacao: "desc" },
+      orderBy: [
+        { dataCriacao: "desc" },
+        { id: "desc" },
+      ],
       include: {
         ...postagemIncludeBase,
       },
@@ -765,7 +734,7 @@ export const getFeedPosts: RequestHandler = async (req, res) => {
       );
 
     const postagens =
-      ordenarPostsDestaquePrimeiro(
+      ordenarPostsMaisRecentes(
         postagensAutorizadas.map(
           normalizarOrganizacaoPost
         )
@@ -990,11 +959,6 @@ export const curtirPostagem: RequestHandler = async (req, res) => {
               )}`,
           });
         } catch (error) {
-          /*
-          * A curtida já foi registrada.
-          * Uma falha de push/notificação
-          * não deve desfazer a curtida.
-          */
           console.warn(
             "[curtirPostagem] falha ao criar notificação:",
             error
@@ -1281,8 +1245,6 @@ async (req, res) => {
         });
     }
 
-    // Uma postagem pessoal pertence ao autor.
-    // Uma postagem institucional pertence à organização.
     const proprioAutor =
       !post.organizacaoId &&
       post.usuarioId === usuarioId;
@@ -1431,11 +1393,6 @@ async (req, res) => {
         },
       });
 
-    /*
-     * Registramos separadamente
-     * quando a exclusão foi feita
-     * pelo responsável.
-     */
     if (
       vinculoResponsavel
     ) {
@@ -1475,11 +1432,6 @@ async (req, res) => {
       } catch (
         auditError
       ) {
-        /*
-         * O post já foi removido.
-         * Falha na auditoria não deve
-         * transformar a exclusão em 500.
-         */
         console.warn(
           "[deletarPostagem] erro ao registrar auditoria:",
           auditError

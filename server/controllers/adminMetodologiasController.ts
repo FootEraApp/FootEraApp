@@ -1,6 +1,9 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { sendError } from "../utils/httpError.js";
+import {
+  executarTransacaoAutorizacao,
+} from "../services/transacaoAutorizacaoService.js";
 
 function normStr(v: any) {
   return String(v ?? "").trim();
@@ -841,7 +844,6 @@ export async function deleteMinhaMetodologiaAdmin(
       });
     }
 
-    // EXCLUSÃO DE METODOLOGIA AVULSA
     if (origemTipo === "AVULSA") {
       const metodologia =
         await prisma.metodologiaAvulsa.findUnique({
@@ -862,8 +864,6 @@ export async function deleteMinhaMetodologiaAdmin(
         });
       }
 
-      // Não permitir exclusão institucional
-      // pela rota pessoal do administrador.
       const institucional = Boolean(
         metodologia.clubeId ||
         metodologia.escolinhaId ||
@@ -889,14 +889,99 @@ export async function deleteMinhaMetodologiaAdmin(
         });
       }
 
-      await prisma.metodologiaAvulsa.delete({
-        where: { id },
-      });
+      const excluida =
+        await executarTransacaoAutorizacao(
+          async (tx) => {
+            const metodologiaAtual =
+              await tx.metodologiaAvulsa.findUnique({
+                where: { id },
+                select: {
+                  id: true,
+                  criadorUsuarioId: true,
+                  clubeId: true,
+                  escolinhaId: true,
+                  marcaId: true,
+                  federacaoId: true,
+                },
+              });
+
+            if (
+              !metodologiaAtual ||
+              metodologiaAtual.criadorUsuarioId !== userId ||
+              metodologiaAtual.clubeId ||
+              metodologiaAtual.escolinhaId ||
+              metodologiaAtual.marcaId ||
+              metodologiaAtual.federacaoId
+            ) {
+              return {
+                ok: false as const,
+                status: 403,
+                code: "METODOLOGIA_AUTORIZACAO_ALTERADA",
+                message:
+                  "Sua autorização para apagar esta metodologia foi alterada.",
+              };
+            }
+
+            const live =
+              await tx.aulaAoVivo.findFirst({
+                where: {
+                  OR: [
+                    {
+                      metodologiaAvulsaId: id,
+                    },
+                    {
+                      estruturaAvulsa: {
+                        is: {
+                          metodologiaAvulsaId: id,
+                        },
+                      },
+                    },
+                    {
+                      itemAvulsa: {
+                        is: {
+                          estrutura: {
+                            metodologiaAvulsaId: id,
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+                select: {
+                  id: true,
+                },
+              });
+
+            if (live) {
+              return {
+                ok: false as const,
+                status: 409,
+                code: "METODOLOGIA_POSSUI_LIVE",
+                message:
+                  "Esta metodologia possui lives vinculadas. Utilize o gerenciamento de lives.",
+              };
+            }
+
+            await tx.metodologiaAvulsa.delete({
+              where: { id },
+            });
+
+            return {
+              ok: true as const,
+            };
+          },
+        );
+
+      if (!excluida.ok) {
+        return res.status(excluida.status).json({
+          code: excluida.code,
+          message: excluida.message,
+        });
+      }
 
       return res.json({ ok: true });
     }
 
-    // EXCLUSÃO DE METODOLOGIA LEARNING
     const metodologia =
       await prisma.metodologia.findUnique({
         where: { id },
@@ -941,9 +1026,95 @@ export async function deleteMinhaMetodologiaAdmin(
       });
     }
 
-    await prisma.metodologia.delete({
-      where: { id },
-    });
+    const excluida =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          const metodologiaAtual =
+            await tx.metodologia.findUnique({
+              where: { id },
+              select: {
+                id: true,
+                criadorUsuarioId: true,
+                clubeId: true,
+                escolinhaId: true,
+                marcaId: true,
+                federacaoId: true,
+              },
+            });
+
+          if (
+            !metodologiaAtual ||
+            metodologiaAtual.criadorUsuarioId !== userId ||
+            metodologiaAtual.clubeId ||
+            metodologiaAtual.escolinhaId ||
+            metodologiaAtual.marcaId ||
+            metodologiaAtual.federacaoId
+          ) {
+            return {
+              ok: false as const,
+              status: 403,
+              code: "METODOLOGIA_AUTORIZACAO_ALTERADA",
+              message:
+                "Sua autorização para apagar esta metodologia foi alterada.",
+            };
+          }
+
+          const live =
+            await tx.aulaAoVivo.findFirst({
+              where: {
+                OR: [
+                  {
+                    metodologiaId: id,
+                  },
+                  {
+                    estrutura: {
+                      is: {
+                        metodologiaId: id,
+                      },
+                    },
+                  },
+                  {
+                    item: {
+                      is: {
+                        estrutura: {
+                          metodologiaId: id,
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+              select: {
+                id: true,
+              },
+            });
+
+          if (live) {
+            return {
+              ok: false as const,
+              status: 409,
+              code: "METODOLOGIA_POSSUI_LIVE",
+              message:
+                "Esta metodologia possui lives vinculadas. Utilize o gerenciamento de lives.",
+            };
+          }
+
+          await tx.metodologia.delete({
+            where: { id },
+          });
+
+          return {
+            ok: true as const,
+          };
+        },
+      );
+
+    if (!excluida.ok) {
+      return res.status(excluida.status).json({
+        code: excluida.code,
+        message: excluida.message,
+      });
+    }
 
     return res.json({ ok: true });
   } catch (e: any) {

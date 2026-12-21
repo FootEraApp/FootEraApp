@@ -179,7 +179,7 @@ export const criarEvento = async (
           "O contexto ativo não pode criar jogos de elenco.",
       });
     }
-    const { titulo, tipo, participantes } = req.body as { titulo: string; tipo: "MATA_MATA"; participantes: string[] };
+    const { titulo, participantes } = req.body as { titulo: string; tipo: "MATA_MATA"; participantes: string[] };
 
     if (!Array.isArray(participantes) || participantes.length < 2) {
       return res.status(400).json({ message: "Informe pelo menos 2 elencos." });

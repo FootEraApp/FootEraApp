@@ -3,7 +3,6 @@ import type { AuthenticatedRequest } from "./auth.js";
 import { canDetailed } from "../services/entitlements.js";
 import {
   canPermission,
-  type AppPermission,
 } from "../services/permissions.js";
 import {
   TipoUsuario,
@@ -41,46 +40,6 @@ export function requireCapability(
   };
 }
 
-export function requirePermission(
-  permission: AppPermission,
-) {
-  return async (
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    const userId =
-      String(
-        req.userId ??
-          (req as any).user?.id ??
-          (req as any).authUser?.id ??
-          "",
-      ).trim();
-
-    if (!userId) {
-      return res.status(401).json({
-        error: "Não autenticado.",
-        code: "UNAUTHENTICATED",
-      });
-    }
-
-    const permitido =
-      await canPermission(
-        userId,
-        permission,
-      );
-
-    if (!permitido) {
-      return res.status(403).json({
-        error: "Sem permissão.",
-        code: "PERMISSION_DENIED",
-        permission,
-      });
-    }
-
-    return next();
-  };
-}
 
 export function requireOrgSeat(
   getOrgId:
@@ -124,10 +83,6 @@ export function requireOrgSeat(
       });
     }
 
-    /*
-     * Admin global não depende
-     * do contexto selecionado.
-     */
     const isAdmin =
       await canPermission(
         usuarioId,
@@ -172,9 +127,6 @@ export function requireOrgSeat(
     const idsPermitidos =
       new Set<string>();
 
-    /*
-     * Professor pessoal.
-     */
     if (
       contexto.kind ===
         "PERSONAL" &&
@@ -189,13 +141,6 @@ export function requireOrgSeat(
       );
     }
 
-    /*
-     * Organização.
-     *
-     * Aceitamos tanto o ID da nova
-     * Organizacao quanto o ID legado
-     * de Clube/Escolinha.
-     */
     if (
       contexto.kind ===
       "ORGANIZATION"
@@ -221,15 +166,7 @@ export function requireOrgSeat(
           ),
         );
       }
-
-      /*
-       * Enquanto alguns endpoints antigos
-       * ainda mandarem professorId no body,
-       * permite o Professor daquele contexto.
-       *
-       * Na 105.2 os controllers deixarão
-       * de depender desse ID vindo do cliente.
-       */
+      
       if (
         contexto.tipoUsuario ===
           TipoUsuario.Professor &&

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState, useRef, useMemo } from "react";
 import { toast } from "@/lib/toast";
 import { useLocation, Link } from "wouter";
-import { Share2, Mic, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
+import { Share2, User, UserPlus, Search, Users, Trash, ArrowLeft, Send } from "lucide-react";
 import Storage from "../../../server/utils/storage.js";
 import { API, APP } from "../config.js";
 import socket from "../services/socket.js";
@@ -173,8 +173,6 @@ type GrupoDetalhe = {
   membros: GrupoMembro[];
 };
 
-// Datas das conversas: agrupamento por dia no fuso horário do dispositivo.
-// Evita UTC/toISOString(), que poderia deslocar mensagens perto da meia-noite.
 type MensagemComData = { id: string; criadaEm: string };
 
 type GrupoDeDia<T extends MensagemComData> = {
@@ -198,7 +196,6 @@ function chaveDoDia(data: Date): string {
 function tituloDoDia(data: Date, agora: Date): string {
   const inicioDia = new Date(data.getFullYear(), data.getMonth(), data.getDate());
   const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
-  // Diferença entre dias de calendário, sem depender das horas ou do horário de verão.
   const diaUTC = Date.UTC(inicioDia.getFullYear(), inicioDia.getMonth(), inicioDia.getDate());
   const hojeUTC = Date.UTC(inicioHoje.getFullYear(), inicioHoje.getMonth(), inicioHoje.getDate());
   const diasAtras = Math.round((hojeUTC - diaUTC) / 86_400_000);
@@ -584,8 +581,7 @@ export default function PaginaMensagens() {
       }
       lastGroupRef.current = alvo.grupo.id;
       socket.emit("joinGroup", alvo.grupo.id);
-      const key = `conversa_grupo_${alvo.grupo.id}`;
-      setMensagensGrupo(safeLoad<MensagemGrupo>(key));
+      setMensagensGrupo([]);
       setTemMaisGrupo(true);
       void abrirGrupoComNaoLidas(alvo.grupo.id);
     }
@@ -688,11 +684,6 @@ export default function PaginaMensagens() {
   const RECENTS_KEY = "mensagens_recent_usuarios";
 
 
-  function initials(name?: string) {
-    if (!name) return "U";
-    const parts = name.trim().split(/\s+/).slice(0, 2);
-    return parts.map(p => p[0]?.toUpperCase() ?? "").join("") || "U";
-  }
 
   function nomeUsuarioByIdSync(id: string) {
     const cached = usuariosCache[id];
@@ -1206,7 +1197,7 @@ export default function PaginaMensagens() {
       const node = cardRef.current;
       if (!node) { toast.error("Falha ao preparar o card para captura."); return; }
 
-      const dataUrl = await htmlToImage.toPng(node, {
+      await htmlToImage.toPng(node, {
         cacheBust: false,
         pixelRatio: 2,
         imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
@@ -1261,12 +1252,6 @@ export default function PaginaMensagens() {
     const key = `conversa_${usuarioId}_${alvo.usuario.id}`;
     safeSave(key, mensagensPrivadas);
   }, [mensagensPrivadas, alvo, usuarioId]);
-
-  useEffect(() => {
-    if (!alvo || alvo.tipo !== "grupo") return;
-    const key = `conversa_grupo_${alvo.grupo.id}`;
-    safeSave(key, mensagensGrupo);
-  }, [mensagensGrupo, alvo]);
 
   useEffect(() => {
     if (
@@ -1403,7 +1388,24 @@ export default function PaginaMensagens() {
   ]);
 
   useEffect(() => {
-    socket.connect();
+    if (!token || !usuarioId) {
+      return;
+    }
+
+    for (
+      let i = localStorage.length - 1;
+      i >= 0;
+      i--
+    ) {
+      const key =
+        localStorage.key(i);
+
+      if (
+        key?.startsWith("conversa_grupo_")
+      ) {
+        localStorage.removeItem(key);
+      }
+    }
 
     const onConnect = () => {
       if (usuarioId) {
@@ -1416,15 +1418,20 @@ export default function PaginaMensagens() {
       const cur =
         alvoRef.current;
 
-      if (
-        cur?.tipo ===
-        "grupo"
-      ) {
+      if (cur?.tipo === "grupo") {
         socket.emit(
           "joinGroup",
           cur.grupo.id
         );
+
+        void carregarMensagensDoGrupo(
+          cur.grupo.id,
+          false,
+        );
       }
+
+      void fetchUnreadByUser();
+      void fetchUnreadByGroup();
     };
 
     const onNovaMensagem = (
@@ -1811,6 +1818,10 @@ export default function PaginaMensagens() {
       onConnect
     );
 
+    if (socket.connected) {
+      onConnect();
+    }
+
     socket.on(
       "novaMensagem",
       onNovaMensagem
@@ -1969,11 +1980,6 @@ export default function PaginaMensagens() {
             })
           );
 
-        /*
-        * Conversas pertencem à conta inteira.
-        * Contatos sem conversa dependem
-        * do contexto ativo.
-        */
         let base =
           mergeUnique(
             fromConversas,
@@ -1994,11 +2000,19 @@ export default function PaginaMensagens() {
         setGrupos(meusGrupos);
         setLastMsgAtByGroup(() => {
           const entries = (meusGrupos || []).map((g) => {
-            const key = `conversa_grupo_${g.id}`;
-            const cached = safeLoad<MensagemGrupo>(key);
-            const last = cached.length ? cached[cached.length - 1] : null;
-            return [g.id, last ? new Date(last.criadaEm).getTime() : 0] as const;
+            const timestamp =
+              g.ultimaMensagemEm
+                ? Date.parse(g.ultimaMensagemEm)
+                : 0;
+
+            return [
+              g.id,
+              Number.isFinite(timestamp)
+                ? timestamp
+                : 0,
+            ] as const;
           });
+
           return Object.fromEntries(entries);
         });
 
@@ -2155,8 +2169,6 @@ export default function PaginaMensagens() {
         );
 
       if (!grupo) {
-        // Os grupos ainda podem
-        // estar carregando.
         return;
       }
 
@@ -2884,8 +2896,6 @@ export default function PaginaMensagens() {
 
     setPrivadaProntaId(otherId);
 
-    // Sem mensagens pendentes, atualiza possíveis
-    // avisos antigos dessa conversa.
     if (mapa && quantidade === 0) {
       void markReadFromUser(otherId);
     }
@@ -2937,7 +2947,40 @@ export default function PaginaMensagens() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      const json = await res.json();
+      const json =
+        await res.json().catch(() => ({}));
+
+      if (
+        mySeq !== fetchGrupoSeqRef.current ||
+
+        alvoRef.current?.tipo !== "grupo" ||
+
+        alvoRef.current.grupo.id !== grupoId
+      ) {
+        return;
+      }
+
+      if (
+        res.status === 403 ||
+        res.status === 404
+      ) {
+        removerGrupoDaInterface(grupoId);
+
+        toast.error(
+          "Você não possui mais acesso a este grupo."
+        );
+
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(
+          json?.message ||
+          json?.error ||
+          "Erro ao carregar mensagens do grupo."
+        );
+      }
+
       const novas: MensagemGrupo[] = Array.isArray(json)
         ? json
         : Array.isArray(json.items)
@@ -2980,8 +3023,6 @@ export default function PaginaMensagens() {
         const next = Array.from(map.values()).sort(
           (a, b) => new Date(a.criadaEm).getTime() - new Date(b.criadaEm).getTime()
         );
-        const key = `conversa_grupo_${grupoId}`;
-        safeSave(key, next);
         return next;
       });
     } catch (err) {
@@ -2992,7 +3033,6 @@ export default function PaginaMensagens() {
   async function abrirGrupoComNaoLidas(
     grupoId: string
   ) {
-    // Obtém a situação ANTES de marcar como lida.
     const mapa = await fetchUnreadByGroup();
 
     if (
@@ -3235,7 +3275,6 @@ export default function PaginaMensagens() {
       ) as HTMLElement | null;
 
       if (!divisor) {
-        // Ainda pode faltar carregar mensagens antigas.
         return;
       }
 
@@ -3271,8 +3310,6 @@ export default function PaginaMensagens() {
     const ultimaMensagem =
       mensagensGrupo[mensagensGrupo.length - 1];
 
-    // Não é necessário marcar como lida uma
-    // mensagem enviada pelo próprio usuário.
     if (ultimaMensagem.usuarioId === usuarioId) {
       return;
     }

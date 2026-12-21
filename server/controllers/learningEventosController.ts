@@ -1,4 +1,3 @@
-// server/controllers/learningEventosController.ts
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -16,11 +15,50 @@ import {
 } from "../services/planResolver.js";
 import { getActiveContext } from "../services/activeContext.js";
 import { canPermission } from "../services/permissions.js";
+import {
+  listarUsuariosComVagaLive,
+} from "../services/liveInscricoesService.js";
+import {
+  IvsClient,
+  GetChannelCommand,
+} from "@aws-sdk/client-ivs";
+import {
+  criarPlaybackTokenIvs,
+} from "../services/livePlaybackTokenService.js";
+import {
+  exigirOperacaoIvsRealPermitida,
+} from "../services/ivsAmbienteService.js";
+import {
+  registrarSessaoPlayback,
+  renovarSessaoPlayback,
+  solicitarRevogacaoPlayback,
+} from "../services/livePlaybackSessaoService.js";
+import {
+  LiveTransmissaoError,
+} from "../services/liveTransmissaoSessaoService.js";
+import type { Prisma } from "@prisma/client";
+import { Readable } from "node:stream";
+import {
+  pipeline,
+} from "node:stream/promises";
+import {
+  buscarArquivoReplayS3,
+} from "../services/liveReplayStorageService.js";
+import {
+  resolverArquivoReplay,
+  reescreverPlaylistReplay,
+} from "../services/liveReplayHlsService.js";
+import {
+  buscarDuracaoOficialReplay,
+} from "../services/liveReplayPartesService.js";
+import {
+  obterMeuConviteLiveTx,
+} from "../services/liveConvidadosService.js";
 
+type DbPlayback = typeof prisma | Prisma.TransactionClient;
 const JWT_SECRET = process.env.JWT_SECRET || "";
 
 const REPLAY_PUBLICO_DIAS = 7;
-
 const REPLAY_PUBLICO_MS =
   REPLAY_PUBLICO_DIAS *
   24 *
@@ -51,8 +89,8 @@ function calcularValidadeReplay(
   if (!finalizacaoRaw) {
     return {
       replayExpiraEm: null,
-      replayExpirado: false,
-      segundosRestantes: null,
+      replayExpirado: true,
+      segundosRestantes: 0,
     };
   }
 
@@ -60,14 +98,14 @@ function calcularValidadeReplay(
     new Date(finalizacaoRaw);
 
   if (
-    Number.isNaN(
+    !Number.isFinite(
       finalizacao.getTime()
     )
   ) {
     return {
       replayExpiraEm: null,
-      replayExpirado: false,
-      segundosRestantes: null,
+      replayExpirado: true,
+      segundosRestantes: 0,
     };
   }
 
@@ -98,22 +136,24 @@ function calcularValidadeReplay(
   };
 }
 
-function getBearerToken(req: Request) {
-  const raw = req.headers.authorization || "";
-  if (!raw.startsWith("Bearer ")) return "";
-  return raw.replace("Bearer ", "").trim();
-}
 
 function getUserIdFromOptionalToken(req: Request) {
-  try {
-    const token = getBearerToken(req);
-    if (!token || !JWT_SECRET) return "";
+  const autenticada = req as Request & {
+    userId?: string;
+    user?: {
+      id?: string;
+    };
+    authUser?: {
+      id?: string;
+    };
+  };
 
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
-    return String(decoded?.id || decoded?.sub || decoded?.userId || "").trim();
-  } catch {
-    return "";
-  }
+  return String(
+    autenticada.userId ??
+    autenticada.authUser?.id ??
+    autenticada.user?.id ??
+    ""
+  ).trim();
 }
 
 function normalizeEmail(email: any) {
@@ -238,6 +278,31 @@ async function criarOuBuscarUsuarioLearning(params: {
       );
     }
 
+    if (existente.deletedAt) {
+      throw criarErroHttp(
+        "Esta conta está em processo de exclusão.",
+        403
+      );
+    }
+
+    if (
+      existente.blockedAt ||
+      String(existente.status ?? "").toUpperCase() ===
+        "BLOQUEADO"
+    ) {
+      throw criarErroHttp(
+        "Esta conta está bloqueada.",
+        403
+      );
+    }
+
+    if (!existente.verified) {
+      throw criarErroHttp(
+        "Confirme seu e-mail para continuar.",
+        403
+      );
+    }
+
     if (existente.learningProfile?.id) {
       const agora =
         new Date();
@@ -300,16 +365,11 @@ async function criarOuBuscarUsuarioLearning(params: {
         nomeDeUsuario,
         email,
         senhaHash,
-
-        // compatibilidade legado
         tipo: TipoUsuario.Learning,
-
         verified: true,
-
         learningProfile: {
           create: {},
         },
-
         papeis: {
           create: {
             papel:
@@ -349,8 +409,11 @@ async function criarOuBuscarUsuarioLearning(params: {
   };
 }
 
-async function buscarAulaCompleta(aulaId: string) {
-  return prisma.aulaAoVivo.findUnique({
+async function buscarAulaCompleta(
+  aulaId: string,
+  db: DbPlayback = prisma,
+) {
+  return db.aulaAoVivo.findUnique({
     where: { id: aulaId },
 
     include: {
@@ -432,6 +495,81 @@ async function buscarAulaCompleta(aulaId: string) {
       },
     },
   });
+}
+
+async function validarDisponibilidadeNovaAquisicao(
+  aula: {
+    id: string;
+    arquivadoEm: Date | null;
+    status: string;
+    replayDisponivel?: boolean | null;
+    videoGravadoUrl?: string | null;
+    finalizouEm?: Date | null;
+    dataFim?: Date | null;
+  },
+  db: DbPlayback = prisma,
+) {
+  if (aula.arquivadoEm) {
+    throw criarErroHttp(
+      "Esta live foi arquivada e não aceita novas aquisições.",
+      410
+    );
+  }
+
+  if (aula.status === "CANCELADA") {
+    throw criarErroHttp(
+      "Esta live foi cancelada.",
+      409
+    );
+  }
+
+  if (aula.status === "FINALIZADA") {
+    const validade = calcularValidadeReplay(aula);
+
+    if (validade.replayExpirado) {
+      throw criarErroHttp(
+        "O prazo de disponibilidade deste replay terminou.",
+        410
+      );
+    }
+
+    const replayPrivado =
+      process.env.ENABLE_REPLAY_PRIVADO === "true";
+
+    if (
+      !aula.replayDisponivel ||
+      !validade.replayExpiraEm
+    ) {
+      throw criarErroHttp(
+        "O replay desta live não está disponível.",
+        409,
+      );
+    }
+
+    if (replayPrivado) {
+      const duracaoOficial =
+        await buscarDuracaoOficialReplay(
+          db,
+          aula.id,
+        );
+
+      if (
+        duracaoOficial == null ||
+        duracaoOficial <= 0
+      ) {
+        throw criarErroHttp(
+          "As gravações desta live ainda estão sendo preparadas.",
+          409,
+        );
+      }
+
+    } else if (!aula.videoGravadoUrl) {
+      throw criarErroHttp(
+        "O replay desta live não está disponível.",
+        409,
+      );
+    }
+  }
 }
 
 function getWebBaseUrl() {
@@ -517,15 +655,18 @@ async function enviarEmailEventoSeSolicitado(params: {
   }
 }
 
-async function buscarAssinatura(params: {
-  usuarioId: string;
-  metodologiaId?: string | null;
-  metodologiaAvulsaId?: string | null;
-}) {
+async function buscarAssinatura(
+  params: {
+    usuarioId: string;
+    metodologiaId?: string | null;
+    metodologiaAvulsaId?: string | null;
+  },
+  db: DbPlayback = prisma,
+) {
   if (!params.usuarioId) return null;
 
   if (params.metodologiaAvulsaId) {
-    return prisma.metodologiaAssinante.findFirst({
+    return db.metodologiaAssinante.findFirst({
       where: {
         usuarioId: params.usuarioId,
         metodologiaAvulsaId: params.metodologiaAvulsaId,
@@ -544,7 +685,7 @@ async function buscarAssinatura(params: {
   }
 
   if (params.metodologiaId) {
-    return prisma.metodologiaAssinante.findFirst({
+    return db.metodologiaAssinante.findFirst({
       where: {
         usuarioId: params.usuarioId,
         metodologiaId: params.metodologiaId,
@@ -670,135 +811,124 @@ async function criarAcessoMetodologia(params: {
 
 async function podeGerenciarEventoLearning(
   aula: any,
-  userId: string
+  userId: string,
+  db: DbPlayback = prisma,
 ): Promise<boolean> {
-  if (!userId || !aula) {
+  if (!userId || !aula || aula.arquivadoEm) {
     return false;
   }
 
-  const contexto = await getActiveContext(userId);
+  const contexto = await getActiveContext(userId, db);
 
   if (!contexto) {
     return false;
   }
 
-  const contextoSalvo = Boolean(
-    aula.contextoKind ||
-    aula.contextoTipo ||
-    aula.contextoPerfilId ||
-    aula.contextoOrganizacaoId ||
-    aula.contextoLegacyOrganizationId
+  const podeGerenciar = await canPermission(
+    userId,
+    "CRIAR_AULA_AO_VIVO",
+    db,
   );
 
-  // Eventos antigos sem contexto precisam de
-  // revisão de propriedade antes de concedermos
-  // acesso administrativo automaticamente.
-  if (!contextoSalvo) {
+  if (!podeGerenciar) {
     return false;
   }
 
-  // Evento criado em contexto pessoal.
-  if (aula.contextoKind === "PERSONAL") {
-    if (contexto.kind !== "PERSONAL") {
-      return false;
-    }
-
+  if (
+    contexto.kind === "PERSONAL" &&
+    aula.contextoKind === "PERSONAL"
+  ) {
     const perfilId =
       contexto.profileId ??
       contexto.tipoUsuarioId ??
       null;
 
-    const mesmoPerfil =
-      Boolean(
-        perfilId &&
-        aula.contextoPerfilId &&
-        String(aula.contextoPerfilId) ===
-          String(perfilId)
-      );
+    if (!perfilId || !aula.contextoPerfilId) {
+      return false;
+    }
 
     return (
       aula.criadorUsuarioId === userId &&
-      String(aula.contextoTipo ?? "") ===
-        String(contexto.tipoUsuario ?? "") &&
-      mesmoPerfil
+
+      String(aula.contextoTipo ?? "")
+        .toLowerCase() ===
+      String(contexto.tipoUsuario ?? "")
+        .toLowerCase() &&
+
+      String(aula.contextoPerfilId) ===
+        String(perfilId)
     );
   }
 
-  // Evento institucional:
-  // não depende da conta que criou a aula.
   if (
-    aula.contextoKind !== "ORGANIZATION" ||
-    contexto.kind !== "ORGANIZATION"
+    contexto.kind !== "ORGANIZATION" ||
+    aula.contextoKind !== "ORGANIZATION"
   ) {
     return false;
   }
 
-  const mesmoTipo =
-    String(aula.contextoTipo ?? "") ===
-    String(contexto.organizationType ?? "");
-
-  const mesmaOrganizacao =
-    Boolean(
-      aula.contextoOrganizacaoId &&
-      contexto.organizationId &&
-      String(aula.contextoOrganizacaoId) ===
-        String(contexto.organizationId)
-    );
-
-  const mesmaOrganizacaoLegada =
-    Boolean(
-      aula.contextoLegacyOrganizationId &&
-      contexto.legacyOrganizationId &&
-      String(aula.contextoLegacyOrganizationId) ===
-        String(contexto.legacyOrganizationId)
-    );
-
   if (
-    !mesmoTipo ||
-    (!mesmaOrganizacao && !mesmaOrganizacaoLegada)
+    !contexto.organizationId ||
+    !contexto.legacyOrganizationId ||
+    !aula.contextoOrganizacaoId ||
+    !aula.contextoLegacyOrganizationId
   ) {
     return false;
   }
 
-  return canPermission(
-    userId,
-    "GERENCIAR_ORGANIZACAO"
+  return (
+    String(aula.contextoTipo ?? "")
+      .toUpperCase() ===
+    String(contexto.organizationType ?? "")
+      .toUpperCase() &&
+
+    String(aula.contextoOrganizacaoId) ===
+      String(contexto.organizationId) &&
+
+    String(aula.contextoLegacyOrganizationId) ===
+      String(contexto.legacyOrganizationId)
   );
 }
 
-async function montarEventoResponse(params: {
-  aula: any;
-  userId: string;
-}) {
+async function montarEventoResponse(
+  params: {
+    aula: any;
+    userId: string;
+  },
+  db: DbPlayback = prisma,
+) {
   const { aula, userId } = params;
 
   const isOwner =
     await podeGerenciarEventoLearning(
       aula,
-      userId
+      userId,
+      db,
     );
 
-  const isConvidadoFootEra =
-    !!userId &&
-    (
-      String(
-        aula.convidadoUsuarioId ||
-          ""
-      ) === String(userId) ||
-      (
-        Array.isArray(
-          aula.convidados
-        ) &&
-        aula.convidados.some(
-          (convidado: any) =>
-            String(
-              convidado.usuarioId ||
-                ""
-            ) ===
-            String(userId)
+  const meuConvite =
+    userId
+      ? await obterMeuConviteLiveTx(
+          db,
+          aula.id,
+          userId,
         )
-      )
+      : null;
+
+  const isConvidadoFootEra =
+    Boolean(
+      meuConvite &&
+      meuConvite.status !== "RECUSADO"
     );
+
+  const podeResponderConvite =
+    Boolean(meuConvite) &&
+    !isOwner &&
+    !aula.arquivadoEm &&
+    !aula.iniciouEm &&
+    aula.status === "AGENDADA" &&
+    new Date(aula.dataInicio).getTime() >
+      Date.now();
 
   const validadeReplay =
     calcularValidadeReplay(
@@ -808,19 +938,21 @@ async function montarEventoResponse(params: {
   const replayExpirado =
     validadeReplay
       .replayExpirado;
-      
+
   const assinatura = await buscarAssinatura({
     usuarioId: userId,
     metodologiaId: aula.metodologiaId,
     metodologiaAvulsaId: aula.metodologiaAvulsaId,
-  });
+  }, db);
 
   const acessoAulaAvulsa =
-    !aula.metodologiaId && !aula.metodologiaAvulsaId && userId
+    !aula.metodologiaId &&
+    !aula.metodologiaAvulsaId &&
+    userId
       ? await buscarAcessoAulaAvulsa({
           usuarioId: userId,
           aulaAoVivoId: aula.id,
-        })
+        }, db)
       : null;
 
   const produtoTipo = aula.metodologiaId
@@ -834,98 +966,411 @@ async function montarEventoResponse(params: {
       aula.precoAcesso ?? 0
     );
 
-  const aulaAvulsaPaga =
-    produtoTipo ===
-      "AULA_AO_VIVO" &&
-    Number.isFinite(
-      precoAulaAoVivo
-    ) &&
-    precoAulaAoVivo > 0;
 
   const aulaAvulsaGratuita =
-    produtoTipo ===
-      "AULA_AO_VIVO" &&
-    !aulaAvulsaPaga;
+    produtoTipo === "AULA_AO_VIVO" &&
+    aula.acessoPago !== true &&
+    Number.isFinite(precoAulaAoVivo) &&
+    precoAulaAoVivo === 0 &&
+    !aula.metodologiaId &&
+    !aula.metodologiaAvulsaId &&
+    !aula.estruturaId &&
+    !aula.estruturaAvulsaId &&
+    !aula.itemId &&
+    !aula.itemAvulsaId;
 
-  const temAcessoBase =
-    isOwner ||
-    isConvidadoFootEra ||
+  const arquivada = Boolean(aula.arquivadoEm);
+
+  const cancelada =
+    aula.status === "CANCELADA";
+
+  const possuiDireitoAdquirido =
     !!assinatura ||
-    !!acessoAulaAvulsa ||
-    aulaAvulsaGratuita;
+    !!acessoAulaAvulsa;
 
-  const temAcesso =
-    temAcessoBase &&
+  const eventoVinculado =
+    await db.evento.findUnique({
+      where: {
+        aulaAoVivoId: aula.id,
+      },
+      select: {
+        inscricaoInicio: true,
+        inscricaoFim: true,
+        dataEvento: true,
+        id: true,
+        vagas: true,
+        linkInscricao: true,
+        status: true,
+        arquivadoEm: true,
+        valorInscricao: true,
+      },
+    });
+
+  const vagas =
+    eventoVinculado
+      ? eventoVinculado.vagas
+      : aula.vagas ?? null;
+
+  const linkInscricao =
+    eventoVinculado
+      ? eventoVinculado.linkInscricao
+      : aula.linkInscricao ?? null;
+
+  const inscricaoInicio = eventoVinculado
+    ? eventoVinculado.inscricaoInicio
+    : aula.inscricaoInicio;
+
+  const inscricaoFim = eventoVinculado
+    ? eventoVinculado.inscricaoFim
+    : aula.inscricaoFim;
+
+  const exigeInscricao =
+    vagas !== null ||
+    Boolean(linkInscricao) ||
+    Boolean(inscricaoInicio) ||
+    Boolean(inscricaoFim);
+
+  const agoraInscricao = new Date();
+
+  const inscricoesAbertas =
+    aula.status === "AGENDADA" &&
+    !aula.arquivadoEm &&
+    !aula.iniciouEm &&
+    new Date(aula.dataInicio) > agoraInscricao &&
+    (
+      !eventoVinculado ||
+      (
+        eventoVinculado.status === "ABERTO" &&
+        !eventoVinculado.arquivadoEm &&
+        eventoVinculado.dataEvento > agoraInscricao
+      )
+    ) &&
+    (
+      !inscricaoInicio ||
+      new Date(inscricaoInicio) <= agoraInscricao
+    ) &&
+    (
+      !inscricaoFim ||
+      new Date(inscricaoFim) > agoraInscricao
+    );
+
+    const usuariosComVaga =
+      vagas !== null
+
+        ? await listarUsuariosComVagaLive(
+            db,
+            aula.id,
+            eventoVinculado?.id
+          )
+
+        : null;
+
+    const vagasDisponiveis =
+      vagas === null
+
+        ? null
+
+        : Math.max(
+            0,
+            vagas - (usuariosComVaga?.size ?? 0)
+          );
+
+    const acessoGratuitoAberto =
+      aulaAvulsaGratuita &&
+      !exigeInscricao;
+
+    const inscricaoConfirmada =
+      eventoVinculado &&
+      userId &&
+      aulaAvulsaGratuita
+
+        ? await db.inscricaoEvento.findFirst({
+            where: {
+              eventoId: eventoVinculado.id,
+              usuarioId: userId,
+              status: "CONFIRMADA",
+            },
+            select: {
+              id: true,
+              convidadoPorId: true,
+            },
+          })
+
+        : null;
+
+    const possuiInscricaoGratuita =
+      Boolean(
+        acessoAulaAvulsa &&
+        acessoAulaAvulsa.origem === "GRATUITO" &&
+        Number(acessoAulaAvulsa.valorPago ?? 0) === 0
+      );
+
+    const inscritoIndividualmente =
+      Boolean(
+        acessoAulaAvulsa ||
+        inscricaoConfirmada
+      );
+
+    const planosDesinscricao = [
+      `AULA_AO_VIVO:${aula.id}`,
+
+      ...(eventoVinculado?.id
+        ? [`EVENTO:${eventoVinculado.id}`]
+        : []),
+    ];
+
+    const recursosDesinscricao = [
+      aula.id,
+      eventoVinculado?.id,
+    ].filter(
+      (id): id is string =>
+        typeof id === "string" &&
+        id.length > 0
+    );
+
+    const filtrosBundleDesinscricao:
+      Prisma.PagamentoWhereInput[] =
+        planosDesinscricao.flatMap(planoId => [
+          {
+            plano: "BUNDLE",
+
+            meta: {
+              path: ["bundleItems"],
+              array_contains: [{ planoId }],
+            },
+          },
+
+          {
+            plano: "BUNDLE",
+
+            meta: {
+              path: [
+                "financeiroV1",
+                "items",
+              ],
+
+              array_contains: [{ planoId }],
+            },
+          },
+        ]);
+
+    const pagamentoImpedeDesinscricao =
+      userId &&
+      aulaAvulsaGratuita &&
+      inscritoIndividualmente
+
+        ? Boolean(
+            await db.pagamento.findFirst({
+              where: {
+                usuarioId: userId,
+
+                OR: [
+                  {
+                    plano: {
+                      in: planosDesinscricao,
+                    },
+                  },
+
+                  ...filtrosBundleDesinscricao,
+
+                  {
+                    beneficios: {
+                      some: {
+                        recursoId: {
+                          in: recursosDesinscricao,
+                        },
+                      },
+                    },
+                  },
+                ],
+
+                status: {
+                  in: ["APROVADO", "PENDENTE"],
+                },
+
+                reembolsadoEm: null,
+              },
+
+              select: {
+                id: true,
+              },
+            })
+          )
+
+        : false;
+
+    const podeDesinscrever =
+      Boolean(userId) &&
+      !isOwner &&
+      !isConvidadoFootEra &&
+
+      !inscricaoConfirmada?.convidadoPorId &&
+
+      Number(
+        eventoVinculado?.valorInscricao ?? 0
+      ) === 0 &&
+
+      aulaAvulsaGratuita &&
+      !pagamentoImpedeDesinscricao &&
+      (
+        possuiInscricaoGratuita ||
+        Boolean(inscricaoConfirmada)
+      ) &&
+      (
+        !acessoAulaAvulsa ||
+        possuiInscricaoGratuita
+      ) &&
+      !aula.arquivadoEm &&
+      aula.status === "AGENDADA" &&
+      !aula.iniciouEm &&
+      new Date(aula.dataInicio).getTime() >
+        Date.now() &&
+      (
+        !eventoVinculado ||
+        (
+          eventoVinculado.status === "ABERTO" &&
+          !eventoVinculado.arquivadoEm &&
+          new Date(
+            eventoVinculado.dataEvento
+          ).getTime() > Date.now()
+        )
+      );
+
+    const eventoIndisponivel =
+      eventoVinculado?.status === "CANCELADO" ||
+      (
+        Boolean(eventoVinculado?.arquivadoEm) &&
+        !(
+          aula.status === "FINALIZADA" &&
+          possuiDireitoAdquirido
+        )
+      );
+
+    const temAcessoBase =
+      arquivada
+        ? possuiDireitoAdquirido
+        : (
+            isOwner ||
+            isConvidadoFootEra ||
+            possuiDireitoAdquirido ||
+            Boolean(inscricaoConfirmada) ||
+            acessoGratuitoAberto
+          );
+
+    const temAcesso =
+      temAcessoBase &&
+      !eventoIndisponivel &&
+      !cancelada &&
+      !replayExpirado &&
+      (
+        !arquivada ||
+        aula.status === "FINALIZADA"
+      );
+
+    const convidadosLista = Array.isArray(aula.convidados)
+      ? aula.convidados
+          .map((c: any) => ({
+            id: c.id,
+            usuarioId: c.usuarioId || null,
+            usuario: c.usuario || null,
+            nome: c.nome || c.usuario?.nome || null,
+            descricao:
+              c.descricao || (c.usuario ? "Convidado FootEra" : null),
+            ordem: c.ordem,
+          }))
+          .filter((c: any) => c.usuarioId || c.nome)
+      : [];
+
+    const temConvidado =
+      convidadosLista.length > 0 ||
+      !!aula.convidadoUsuario ||
+      !!String(
+        aula.convidadoNome || ""
+      ).trim();
+
+    const primeiroConvidado =
+      convidadosLista[0] ||
+      null;
+
+    const criadorUsuario =
+      aula.criadorUsuario ||
+      aula.metodologiaAvulsa
+        ?.criadorUsuario ||
+      aula.metodologia
+        ?.criadorUsuario ||
+      null;
+
+    const pessoaDestaqueLabel =
+      "Creator";
+
+    const pessoaDestaqueNome =
+      criadorUsuario?.nome ||
+      "Creator do evento";
+
+    const pessoaDestaqueDescricao =
+      temConvidado
+        ? "Creator do evento com convidados"
+        : "Creator do evento";
+
+    const planoId = aula.metodologiaId
+      ? `METODOLOGIA:${aula.metodologiaId}`
+      : aula.metodologiaAvulsaId
+        ? `METODOLOGIA_AVULSA:${aula.metodologiaAvulsaId}`
+        : `AULA_AO_VIVO:${aula.id}`;
+
+    const preco =
+      produtoTipo ===
+      "AULA_AO_VIVO"
+        ? precoAulaAoVivo
+
+        : produtoTipo ===
+          "METODOLOGIA_AVULSA"
+        ? Number(
+            aula
+              .metodologiaAvulsa
+              ?.precoAssinaturaMensal ??
+              0
+          )
+        : 0;
+
+  const replayPrivadoObrigatorio =
+    process.env.ENABLE_REPLAY_PRIVADO ===
+      "true";
+
+  const replayMarcadoDisponivel =
+    aula.status === "FINALIZADA" &&
+
+    aula.replayDisponivel === true &&
+
     !replayExpirado;
 
-  const convidadosLista = Array.isArray(aula.convidados)
-    ? aula.convidados
-        .map((c: any) => ({
-          id: c.id,
-          usuarioId: c.usuarioId || null,
-          usuario: c.usuario || null,
-          nome: c.nome || c.usuario?.nome || null,
-          descricao:
-            c.descricao || (c.usuario ? "Convidado FootEra" : null),
-          ordem: c.ordem,
-        }))
-        .filter((c: any) => c.usuarioId || c.nome)
-    : [];
+  let replayEfetivamenteDisponivel =
+    replayMarcadoDisponivel;
 
-  const temConvidado =
-    convidadosLista.length > 0 ||
-    !!aula.convidadoUsuario ||
-    !!String(
-      aula.convidadoNome || ""
-    ).trim();
+  if (
+    replayMarcadoDisponivel &&
+    replayPrivadoObrigatorio
+  ) {
+    const duracaoOficial =
+      await buscarDuracaoOficialReplay(
+        db,
+        aula.id,
+      );
 
-  const primeiroConvidado =
-    convidadosLista[0] ||
-    null;
-
-  const criadorUsuario =
-    aula.criadorUsuario ||
-    aula.metodologiaAvulsa
-      ?.criadorUsuario ||
-    aula.metodologia
-      ?.criadorUsuario ||
-    null;
-
-  const pessoaDestaqueLabel =
-    "Creator";
-
-  const pessoaDestaqueNome =
-    criadorUsuario?.nome ||
-    "Creator do evento";
-
-  const pessoaDestaqueDescricao =
-    temConvidado
-      ? "Creator do evento com convidados"
-      : "Creator do evento";
-
-  const planoId = aula.metodologiaId
-    ? `METODOLOGIA:${aula.metodologiaId}`
-    : aula.metodologiaAvulsaId
-      ? `METODOLOGIA_AVULSA:${aula.metodologiaAvulsaId}`
-      : `AULA_AO_VIVO:${aula.id}`;
-
-  const preco =
-    produtoTipo ===
-    "AULA_AO_VIVO"
-      ? precoAulaAoVivo
-
-      : produtoTipo ===
-        "METODOLOGIA_AVULSA"
-      ? Number(
-          aula
-            .metodologiaAvulsa
-            ?.precoAssinaturaMensal ??
-            0
-        )
-    : 0;
+    replayEfetivamenteDisponivel =
+      duracaoOficial !== null &&
+      duracaoOficial > 0;
+  }
 
   return {
     ...aula,
+    inscricaoInicio,
+    inscricaoFim,
+    vagas,
+    vagasDisponiveis,
+    linkInscricao,
+    exigeInscricao,
+    inscricoesAbertas,
     streamKey: undefined,
     ivsIngestEndpoint: undefined,
     ivsStreamKeyArn: undefined,
@@ -935,31 +1380,45 @@ async function montarEventoResponse(params: {
     ivsRecordingS3Prefix:
       undefined,
     ivsRecordingId: undefined,
-    urlStream:
+    playbackPrivadoObrigatorio:
+      process.env.ENABLE_IVS_PLAYBACK_PRIVADO === "true",
+
+    playbackCanalId:
       temAcesso &&
       aula.status === "AO_VIVO"
+        ? aula.ivsChannelArn ?? null
+        : null,
+
+    urlStream:
+      temAcesso &&
+      aula.status === "AO_VIVO" &&
+      process.env.ENABLE_IVS_PLAYBACK_PRIVADO !== "true"
         ? aula.urlStream ?? null
         : null,
+
+    replayPrivadoObrigatorio,
+
     videoGravadoUrl:
       temAcesso &&
-      aula.status ===
-        "FINALIZADA" &&
-      aula.replayDisponivel ===
-        true &&
-      !replayExpirado
-        ? aula.videoGravadoUrl ??
-          null
+      aula.status === "FINALIZADA" &&
+      aula.replayDisponivel === true &&
+      !replayExpirado &&
+      process.env.ENABLE_REPLAY_PRIVADO !==
+        "true"
+        ? aula.videoGravadoUrl ?? null
         : null,
+
     replayDisponivel:
-      aula.replayDisponivel ===
-        true &&
-      !replayExpirado,
+      replayEfetivamenteDisponivel,
+
     replayExpiraEm:
       validadeReplay
         .replayExpiraEm
         ?.toISOString() ??
       null,
+
     replayExpirado,
+
     segundosRestantes:
       validadeReplay
         .segundosRestantes,
@@ -982,45 +1441,116 @@ async function montarEventoResponse(params: {
         aula.convidadoDescricao ||
         "Convidado FootEra"
       : null,
+
     acesso: {
+      precisaInscricao:
+        !temAcesso &&
+        !arquivada &&
+        !cancelada &&
+        !eventoIndisponivel &&
+        !replayExpirado &&
+        aulaAvulsaGratuita &&
+        exigeInscricao &&
+        inscricoesAbertas &&
+        (
+          Boolean(linkInscricao) ||
+          vagasDisponiveis === null ||
+          vagasDisponiveis > 0 ||
+          Boolean(
+            userId &&
+            usuariosComVaga?.has(userId)
+          )
+        ),
       temAcesso,
+      inscritoIndividualmente,
+      podeDesinscrever,
       isOwner,
       isConvidadoFootEra,
+      conviteStatus:
+        meuConvite?.status ?? null,
+      podeResponderConvite,
       precisaLogin:
+        !cancelada &&
         !replayExpirado &&
         !userId &&
         !temAcessoBase,
+
       precisaPagamento:
+        !arquivada &&
+        !eventoIndisponivel &&
+        !aulaAvulsaGratuita &&
+        !cancelada &&
         !replayExpirado &&
         !!userId &&
         !temAcessoBase,
+
       produtoTipo,
       planoId,
       preco,
+
       replayExpiraEm:
         validadeReplay
           .replayExpiraEm
           ?.toISOString() ??
         null,
+
       replayExpirado,
+
       segundosRestantes:
         validadeReplay
           .segundosRestantes,
+
       motivo:
-        replayExpirado
-          ? "REPLAY_EXPIRADO"
-          : temAcessoBase
-            ? null
-            : !userId
-              ? "PRECISA_LOGIN"
-              : "PRECISA_PAGAMENTO",
+        cancelada
+          ? "LIVE_CANCELADA"
+
+          : replayExpirado
+            ? "REPLAY_EXPIRADO"
+
+            : temAcesso
+              ? null
+
+              : arquivada
+                ? "LIVE_ARQUIVADA"
+
+                : eventoIndisponivel
+                  ? "EVENTO_INDISPONIVEL"
+
+                  : aulaAvulsaGratuita && exigeInscricao
+
+                    ? !inscricoesAbertas
+
+                      ? "INSCRICOES_FECHADAS"
+
+                      : (
+                          !linkInscricao &&
+                          vagasDisponiveis === 0 &&
+                          !(
+                            userId &&
+                            usuariosComVaga?.has(userId)
+                          )
+                        )
+
+                        ? "EVENT_FULL"
+
+                        : !userId && !linkInscricao
+
+                          ? "PRECISA_LOGIN"
+
+                          : "PRECISA_INSCRICAO"
+
+                    : !userId
+                      ? "PRECISA_LOGIN"
+                      : "PRECISA_PAGAMENTO",
     },
+
     metodologia: aula.metodologia
       ? {
           ...aula.metodologia,
           origem: "LEARNING",
         }
       : null,
+
     metodologiaAvulsa: aula.metodologiaAvulsa
       ? {
           ...aula.metodologiaAvulsa,
@@ -1030,7 +1560,1116 @@ async function montarEventoResponse(params: {
   };
 }
 
+export async function verificarAcessoPresencaLive(
+  aulaId: string,
+  usuarioId: string,
+  db: DbPlayback = prisma,
+): Promise<boolean> {
+  if (!aulaId || !usuarioId) {
+    return false;
+  }
+
+  const aula =
+    await buscarAulaCompleta(
+      aulaId,
+      db,
+    );
+
+  if (
+    !aula ||
+    aula.arquivadoEm ||
+    aula.status !== "AO_VIVO"
+  ) {
+    return false;
+  }
+
+  const evento =
+    await montarEventoResponse({
+      aula,
+      userId: usuarioId,
+    }, db);
+
+  return evento.acesso?.temAcesso === true;
+}
+
+async function verificarAcessoProgressoReplay(
+  aulaId: string,
+  usuarioId: string
+) {
+  const aula = await buscarAulaCompleta(aulaId);
+
+  if (!aula) {
+    return {
+      autorizado: false as const,
+      status: 404,
+      message: "Aula não encontrada.",
+    };
+  }
+
+  const evento = await montarEventoResponse({
+    aula,
+    userId: usuarioId,
+  });
+
+  if (
+    !evento.acesso?.temAcesso ||
+    evento.replayExpirado ||
+    evento.status !== "FINALIZADA" ||
+    !evento.replayDisponivel
+  ) {
+    return {
+      autorizado: false as const,
+      status: 403,
+      message:
+        "Você não possui acesso ao replay desta aula.",
+    };
+  }
+
+  return {
+    autorizado: true as const,
+    aula,
+  };
+}
+
+export async function obterArquivoReplayPrivado(
+  req: Request,
+  res: Response,
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store",
+  );
+
+  res.setHeader(
+    "X-Content-Type-Options",
+    "nosniff",
+  );
+
+  res.vary("Authorization");
+
+  try {
+    if (
+      process.env.ENABLE_REPLAY_PRIVADO !==
+        "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "REPLAY_PRIVADO_DESABILITADO",
+      });
+    }
+
+    const usuarioId =
+      getUserIdFromOptionalToken(req);
+
+    const aulaId =
+      String(req.params.aulaId ?? "")
+        .trim();
+
+    const parteId =
+      String(req.params.parteId ?? "")
+        .trim();
+
+    const arquivo =
+      req.query.arquivo;
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        code: "AUTH_REQUIRED",
+      });
+    }
+
+    if (
+      !aulaId ||
+
+      !parteId ||
+
+      typeof arquivo !== "string" ||
+
+      !arquivo ||
+
+      arquivo.length > 2048
+    ) {
+      return res.status(400).json({
+        code:
+          "REPLAY_PARAMETROS_INVALIDOS",
+      });
+    }
+
+    const acesso =
+      await verificarAcessoProgressoReplay(
+        aulaId,
+        usuarioId,
+      );
+
+    if (!acesso.autorizado) {
+      return res.status(
+        acesso.status
+      ).json({
+        message:
+          acesso.message,
+      });
+    }
+
+    const parte =
+      await prisma.aulaAoVivoReplayParte.findFirst({
+        where: {
+          id: parteId,
+
+          aulaAoVivoId: aulaId,
+        },
+
+        select: {
+          id: true,
+          bucket: true,
+          masterKey: true,
+        },
+      });
+
+    if (!parte) {
+      return res.status(404).json({
+        code:
+          "REPLAY_PARTE_NAO_ENCONTRADA",
+      });
+    }
+
+    try {
+      resolverArquivoReplay(
+        parte.masterKey,
+        arquivo,
+      );
+
+    } catch {
+      return res.status(400).json({
+        code:
+          "REPLAY_ARQUIVO_INVALIDO",
+      });
+    }
+
+    const resultado =
+      await buscarArquivoReplayS3({
+        bucket:
+          parte.bucket,
+
+        masterKey:
+          parte.masterKey,
+
+        arquivo,
+
+        range:
+          req.headers.range,
+      });
+
+    if (
+      resultado.tipo === "playlist"
+    ) {
+      const conteudo =
+        reescreverPlaylistReplay({
+          masterKey:
+            parte.masterKey,
+
+          arquivoPlaylist:
+            arquivo,
+
+          conteudo:
+            resultado.conteudo,
+
+          gerarUrl:
+            arquivoInterno =>
+              `/api/learning/eventos/aulas/${encodeURIComponent(
+                aulaId
+              )}/replay/partes/${encodeURIComponent(
+                parte.id
+              )}/arquivo?arquivo=${encodeURIComponent(
+                arquivoInterno
+              )}`,
+        });
+
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.apple.mpegurl",
+      );
+
+      return res.send(conteudo);
+    }
+
+    const extensao =
+      arquivo.split(".")
+        .at(-1)
+        ?.toLowerCase();
+
+    const tiposMidia: Record<string, string> = {
+      ts: "video/mp2t",
+      m4s: "video/mp4",
+      mp4: "video/mp4",
+      aac: "audio/aac",
+      vtt: "text/vtt",
+    };
+
+    res.setHeader(
+      "Content-Type",
+      tiposMidia[extensao ?? ""] ??
+        "application/octet-stream",
+    );
+
+    res.setHeader(
+      "Accept-Ranges",
+      "bytes",
+    );
+
+    if (
+      resultado.contentLength != null
+    ) {
+      res.setHeader(
+        "Content-Length",
+        resultado.contentLength,
+      );
+    }
+
+    if (resultado.contentRange) {
+      res.status(206);
+
+      res.setHeader(
+        "Content-Range",
+        resultado.contentRange,
+      );
+    }
+
+    if (
+      !(resultado.body instanceof Readable)
+    ) {
+      throw new Error(
+        "REPLAY_STREAM_INVALIDO"
+      );
+    }
+
+    await pipeline(
+      resultado.body,
+      res,
+    );
+
+  } catch (erro: any) {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+
+    if (
+      erro?.message ===
+        "REPLAY_RANGE_INVALIDO"
+    ) {
+      return res.status(400).json({
+        code:
+          "REPLAY_RANGE_INVALIDO",
+      });
+    }
+
+    if (
+      erro?.name === "NoSuchKey" ||
+
+      erro?.$metadata?.httpStatusCode === 404
+    ) {
+      return res.status(404).json({
+        code:
+          "REPLAY_ARQUIVO_NAO_ENCONTRADO",
+      });
+    }
+
+    if (
+      erro?.$metadata?.httpStatusCode === 416
+    ) {
+      return res.status(416).end();
+    }
+
+    console.error(
+      "[REPLAY] Falha na entrega de arquivo."
+    );
+
+    return res.status(503).json({
+      code:
+        "REPLAY_ARQUIVO_INDISPONIVEL",
+    });
+  }
+}
+
+export async function listarPartesReplayPrivado(
+  req: Request,
+  res: Response,
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store",
+  );
+
+  res.vary("Authorization");
+
+  try {
+    if (
+      process.env.ENABLE_REPLAY_PRIVADO !==
+        "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "REPLAY_PRIVADO_DESABILITADO",
+      });
+    }
+
+    const usuarioId =
+      getUserIdFromOptionalToken(req);
+
+    const aulaId =
+      String(
+        req.params.aulaId ?? ""
+      ).trim();
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        code:
+          "AUTH_REQUIRED",
+      });
+    }
+
+    const acesso =
+      await verificarAcessoProgressoReplay(
+        aulaId,
+        usuarioId,
+      );
+
+    if (!acesso.autorizado) {
+      return res.status(
+        acesso.status
+      ).json({
+        message:
+          acesso.message,
+      });
+    }
+
+    const partes =
+      await prisma.aulaAoVivoReplayParte.findMany({
+        where: {
+          aulaAoVivoId: aulaId,
+        },
+
+        orderBy: {
+          ordem: "asc",
+        },
+
+        select: {
+          id: true,
+          ordem: true,
+          inicioSegundos: true,
+          duracaoSegundos: true,
+        },
+      });
+
+    if (!partes.length) {
+      return res.status(409).json({
+        code:
+          "REPLAY_PARTES_INDISPONIVEIS",
+
+        message:
+          "A gravação ainda está sendo preparada.",
+      });
+    }
+
+    let duracaoTotal = 0;
+
+    for (
+      let i = 0;
+      i < partes.length;
+      i++
+    ) {
+      const parte =
+        partes[i];
+
+      if (
+        parte.ordem !== i + 1 ||
+
+        !Number.isFinite(
+          parte.duracaoSegundos
+        ) ||
+        parte.duracaoSegundos <= 0 ||
+        !Number.isFinite(
+          parte.inicioSegundos
+        ) ||
+        Math.abs(
+          parte.inicioSegundos - duracaoTotal
+        ) > 0.01
+      ) {
+        throw new Error(
+          "REPLAY_PARTES_INCONSISTENTES"
+        );
+      }
+
+      duracaoTotal +=
+        parte.duracaoSegundos;
+    }
+
+    return res.json({
+      ok: true,
+
+      aulaId,
+
+      duracaoTotalSegundos:
+        duracaoTotal,
+
+      partes:
+        partes.map(parte => ({
+          ...parte,
+
+          url:
+            `/api/learning/eventos/aulas/${encodeURIComponent(
+              aulaId
+            )}/replay/partes/${encodeURIComponent(
+              parte.id
+            )}/arquivo?arquivo=master.m3u8`,
+        })),
+    });
+
+  } catch {
+    return res.status(503).json({
+      code:
+        "REPLAY_PARTES_INDISPONIVEIS",
+    });
+  }
+}
+
+export async function listarReplaysEmAndamento(
+  req: Request,
+  res: Response
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
+  try {
+    const usuarioId = String(
+      (req as any).userId ||
+      (req as any).user?.id ||
+      ""
+    ).trim();
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    const registros =
+      await prisma.aulaAoVivoProgressoVideo.findMany({
+        where: {
+          usuarioId,
+          concluido: false,
+          posicaoSegundos: {
+            gt: 0,
+          },
+        },
+        orderBy: {
+          atualizadoEm: "desc",
+        },
+        take: 50,
+      });
+
+    const autorizados = await Promise.all(
+      registros.map(async (registro) => {
+        try {
+          const acesso =
+            await verificarAcessoProgressoReplay(
+              registro.aulaAoVivoId,
+              usuarioId
+            );
+
+          if (!acesso.autorizado) {
+            return null;
+          }
+
+          return {
+            aulaAoVivoId: registro.aulaAoVivoId,
+            titulo: acesso.aula.titulo,
+            posicaoSegundos: registro.posicaoSegundos,
+            duracaoSegundos: registro.duracaoSegundos,
+            atualizadoEm: registro.atualizadoEm,
+          };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    return res.json({
+      items: autorizados.filter(
+        (item) => item !== null
+      ),
+    });
+  } catch (error) {
+    console.error(
+      "listarReplaysEmAndamento:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível listar os replays em andamento.",
+    });
+  }
+}
+
+type ReplayIntervalo = [number, number];
+
+function normalizarTrechosReplay(valor: unknown, duracao: number): ReplayIntervalo[] {
+  if (!Array.isArray(valor) || !Number.isFinite(duracao) || duracao <= 0) return [];
+  const ordenados: ReplayIntervalo[] = [];
+  for (const trecho of valor.slice(0, 10000)) {
+    if (!Array.isArray(trecho) || trecho.length !== 2) continue;
+    const a = Number(trecho[0]);
+    const b = Number(trecho[1]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a) continue;
+    const inicio = Math.min(duracao, a);
+    const fim = Math.min(duracao, b);
+    if (fim > inicio) ordenados.push([inicio, fim]);
+  }
+  ordenados.sort((a, b) => a[0] - b[0]);
+  const unidos: ReplayIntervalo[] = [];
+  for (const [a, b] of ordenados) {
+    const ultimo = unidos[unidos.length - 1];
+    if (ultimo && a <= ultimo[1] + 0.03) ultimo[1] = Math.max(ultimo[1], b);
+    else unidos.push([a, b]);
+  }
+  return unidos;
+}
+
+function calcularPercentualReplay(
+  trechos: unknown,
+  duracao: number | null
+): number {
+  if (
+    duracao === null ||
+    !Number.isFinite(duracao) ||
+    duracao <= 0
+  ) {
+    return 0;
+  }
+
+  const intervalos = normalizarTrechosReplay(
+    trechos,
+    duracao
+  );
+
+  if (intervalos.length === 0) {
+    return 0;
+  }
+
+  const totalAssistido = intervalos.reduce(
+    (soma, [inicio, fim]) => soma + (fim - inicio),
+    0
+  );
+
+  const percentualReal = Math.min(
+    100,
+    Math.max(0, (totalAssistido / duracao) * 100)
+  );
+
+  const TOLERANCIA_BORDA_SEGUNDOS = 0.5;
+
+  const primeiro = intervalos[0];
+  const ultimo = intervalos[intervalos.length - 1];
+
+  const faltaNoInicio = primeiro[0];
+  const faltaNoFinal = Math.max(
+    0,
+    duracao - ultimo[1]
+  );
+
+  const reproducaoPraticamenteCompleta =
+    intervalos.length === 1 &&
+    percentualReal >= 97 &&
+    faltaNoInicio <= TOLERANCIA_BORDA_SEGUNDOS &&
+    faltaNoFinal <= TOLERANCIA_BORDA_SEGUNDOS;
+
+  if (reproducaoPraticamenteCompleta) {
+    return 100;
+  }
+
+  return Math.round(percentualReal * 100) / 100;
+}
+
+async function obterDuracaoReplayParaProgresso(
+  aulaId: string,
+  duracaoInformada: number | null,
+) {
+  if (
+    process.env.ENABLE_REPLAY_PRIVADO !==
+      "true"
+  ) {
+    return duracaoInformada;
+  }
+
+  const duracaoOficial =
+    await buscarDuracaoOficialReplay(
+      prisma,
+      aulaId,
+    );
+
+  if (
+    duracaoOficial == null ||
+
+    !Number.isFinite(
+      duracaoOficial
+    ) ||
+
+    duracaoOficial <= 0
+  ) {
+    throw criarErroHttp(
+      "A duração oficial do replay ainda não está disponível.",
+      409,
+    );
+  }
+
+  if (
+    duracaoInformada != null &&
+
+    Math.abs(
+      duracaoInformada -
+      duracaoOficial
+    ) > 0.5
+  ) {
+    throw criarErroHttp(
+      "A duração do replay foi alterada. Atualize o player.",
+      409,
+    );
+  }
+
+  return duracaoOficial;
+}
+
+export async function registrarReproducaoReplay(req: Request, res: Response) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
+  try {
+    const usuarioId = String((req as any).userId || (req as any).user?.id || "").trim();
+    const aulaId = String(req.params.aulaId || "").trim();
+    const sessaoId = String(req.body?.sessaoId || "").trim();
+    const posicao = Number(req.body?.posicaoSegundos);
+    let duracao = Number(req.body?.duracaoSegundos);
+    const reproduzindo = req.body?.reproduzindo;
+    if (!usuarioId) return res.status(401).json({ message: "Não autenticado." });
+    if (!aulaId || !/^[0-9a-f-]{36}$/i.test(sessaoId) ||
+      !Number.isFinite(posicao) || posicao < 0 ||
+      !Number.isFinite(duracao) || duracao <= 0 || duracao > 86400 ||
+      posicao > duracao + 0.5 || typeof reproduzindo !== "boolean") {
+      return res.status(400).json({ message: "Amostra de replay inválida." });
+    }
+    const acesso = await verificarAcessoProgressoReplay(aulaId, usuarioId);
+    if (!acesso.autorizado) return res.status(acesso.status).json({ message: acesso.message });
+
+    const duracaoOficial =
+      await obterDuracaoReplayParaProgresso(
+        aulaId,
+        duracao,
+      );
+
+    if (
+      duracaoOficial == null ||
+      posicao > duracaoOficial + 0.5
+    ) {
+      return res.status(400).json({
+        code: "REPLAY_POSICAO_INVALIDA",
+        message: "Posição de reprodução inválida.",
+      });
+    }
+
+    duracao = duracaoOficial;
+
+    const chave = { aulaAoVivoId: aulaId, usuarioId };
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      let atual = await prisma.aulaAoVivoProgressoVideo.findUnique({
+        where: { aulaAoVivoId_usuarioId: chave },
+      });
+      if (!atual) {
+        try {
+          atual = await prisma.aulaAoVivoProgressoVideo.create({
+            data: { ...chave, duracaoSegundos: duracao, trechosAssistidos: [], versao: 0 },
+          });
+        } catch (e: any) {
+          if (e?.code === "P2002") continue;
+          throw e;
+        }
+      }
+      const agora = new Date();
+      const tempo = atual.ultimaAmostraEm
+        ? (agora.getTime() - atual.ultimaAmostraEm.getTime()) / 1000 : 0;
+      const deslocamento = atual.ultimaAmostraPosicao === null
+        ? 0 : posicao - atual.ultimaAmostraPosicao;
+      const temTrechos = Array.isArray(atual.trechosAssistidos) && atual.trechosAssistidos.length > 0;
+      const duracaoRegistrada = atual.duracaoSegundos ?? duracao;
+      const duracaoValida = Math.abs(duracaoRegistrada - duracao) <= Math.max(2, duracao * 0.03);
+      const duracaoFinal =
+        process.env.ENABLE_REPLAY_PRIVADO === "true"
+          ? duracao
+          : (
+              duracaoValida || !temTrechos
+                ? duracao
+                : duracaoRegistrada
+            );
+      if (Math.abs(duracaoFinal - duracao) > Math.max(2, duracaoFinal * 0.03)) {
+        return res.status(409).json({ code: "REPLAY_DURACAO_DIVERGENTE", message: "Atualize o replay." });
+      }
+      const continuidade = reproduzindo && atual.ultimaAmostraReproduzindo &&
+        atual.ultimaSessaoId === sessaoId && tempo >= 0.25 && tempo <= 4 &&
+        deslocamento > 0 && deslocamento <= 6 && deslocamento <= tempo * 2.1 + 0.35;
+      const trechos = normalizarTrechosReplay(atual.trechosAssistidos, duracaoFinal);
+      if (continuidade && atual.ultimaAmostraPosicao !== null) {
+        trechos.push([atual.ultimaAmostraPosicao, posicao]);
+      }
+      const unidos = normalizarTrechosReplay(trechos, duracaoFinal);
+      const gravado = await prisma.aulaAoVivoProgressoVideo.updateMany({
+        where: { id: atual.id, versao: atual.versao },
+        data: {
+          duracaoSegundos: duracaoFinal,
+          trechosAssistidos: unidos as any,
+          ultimaSessaoId: sessaoId,
+          ultimaAmostraPosicao: posicao,
+          ultimaAmostraEm: agora,
+          ultimaAmostraReproduzindo: reproduzindo,
+          versao: { increment: 1 },
+        },
+      });
+      if (gravado.count === 1) return res.json({
+        ok: true,
+        percentualAssistido: calcularPercentualReplay(unidos, duracaoFinal),
+        percentualNecessario: 90,
+      });
+    }
+    return res.status(409).json({ code: "REPLAY_AMOSTRAS_CONCORRENTES", message: "Tente novamente." });
+  } catch (error) {
+    const status =
+      Number(
+        (error as { statusCode?: number })
+          ?.statusCode
+      );
+
+    if (
+      Number.isInteger(status) &&
+      status >= 400 &&
+      status < 500
+    ) {
+      return res.status(status).json({
+        message:
+          error instanceof Error
+            ? error.message
+            : "Não foi possível registrar o progresso.",
+      });
+    }
+
+    console.error("registrarReproducaoReplay:", error);
+    return res.status(500).json({ message: "Não foi possível registrar reprodução." });
+  }
+}
+
+export async function consultarProgressoVideoAula(
+  req: Request,
+  res: Response
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
+  try {
+    const usuarioId = String(
+      (req as any).userId ||
+      (req as any).user?.id ||
+      ""
+    ).trim();
+
+    const aulaId = String(
+      req.params.aulaId || ""
+    ).trim();
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        message: "Usuário não autenticado.",
+      });
+    }
+
+    if (!aulaId) {
+      return res.status(400).json({
+        message: "ID da aula obrigatório.",
+      });
+    }
+
+    const acesso =
+      await verificarAcessoProgressoReplay(
+        aulaId,
+        usuarioId
+      );
+
+    if (!acesso.autorizado) {
+      return res.status(acesso.status).json({
+        message: acesso.message,
+      });
+    }
+
+    const progresso =
+      await prisma.aulaAoVivoProgressoVideo.findUnique({
+        where: {
+          aulaAoVivoId_usuarioId: {
+            aulaAoVivoId: aulaId,
+            usuarioId,
+          },
+        },
+      });
+
+    const duracaoOficial =
+      await obterDuracaoReplayParaProgresso(
+        aulaId,
+        null,
+      );
+
+    const duracaoResposta =
+      duracaoOficial ??
+      progresso?.duracaoSegundos ??
+      null;
+
+    return res.json({
+      aulaAoVivoId: aulaId,
+      posicaoSegundos: progresso?.posicaoSegundos ?? 0,
+      duracaoSegundos: duracaoResposta,
+      concluido: progresso?.concluido ?? false,
+      concluidoEm: progresso?.concluidoEm ?? null,
+      percentualAssistido: calcularPercentualReplay(
+        progresso?.trechosAssistidos,
+        duracaoResposta
+      ),
+    });
+  } catch (error) {
+    const status =
+      Number(
+        (error as { statusCode?: number })
+          ?.statusCode
+      );
+
+    if (
+      Number.isInteger(status) &&
+      status >= 400 &&
+      status < 500
+    ) {
+      return res.status(status).json({
+        message:
+          error instanceof Error
+            ? error.message
+            : "Não foi possível registrar o progresso.",
+      });
+    }
+
+    console.error(
+      "consultarProgressoVideoAula:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Não foi possível consultar o progresso do vídeo.",
+    });
+  }
+}
+
+export async function salvarProgressoVideoAula(req: Request, res: Response) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
+  try {
+    const usuarioId = String((req as any).userId || (req as any).user?.id || "").trim();
+    const aulaId = String(req.params.aulaId || "").trim();
+    if (!usuarioId) return res.status(401).json({ message: "Usuário não autenticado." });
+    if (!aulaId) return res.status(400).json({ message: "ID da aula obrigatório." });
+
+    const acesso = await verificarAcessoProgressoReplay(aulaId, usuarioId);
+    if (!acesso.autorizado) return res.status(acesso.status).json({ message: acesso.message });
+
+    const posicao = Number(req.body?.posicaoSegundos);
+    let duracao =
+      req.body?.duracaoSegundos == null
+        ? null
+        : Number(req.body.duracaoSegundos);
+
+    const reiniciar = req.body?.reiniciar === true;
+    const solicitouConclusao = req.body?.concluido === true;
+    const capturadoEm = new Date(req.body?.capturadoEm);
+    if (!Number.isFinite(posicao) || posicao < 0 || posicao > 86400 ||
+      (duracao !== null && (!Number.isFinite(duracao) || duracao <= 0 ||
+      duracao > 86400 || posicao > duracao + 2)) ||
+      !Number.isFinite(capturadoEm.getTime()) ||
+      Math.abs(Date.now() - capturadoEm.getTime()) > 5 * 60 * 1000 ||
+      (reiniciar && posicao !== 0)) {
+      return res.status(400).json({ message: "Posição, duração ou captura inválida." });
+    }
+
+    duracao =
+      await obterDuracaoReplayParaProgresso(
+        aulaId,
+        duracao,
+      );
+
+    if (
+      duracao !== null &&
+      posicao > duracao + 0.5
+    ) {
+      return res.status(400).json({
+        code: "REPLAY_POSICAO_INVALIDA",
+        message: "A posição ultrapassa a duração do replay.",
+      });
+    }
+
+    const chave = { aulaAoVivoId: aulaId, usuarioId };
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      const progressoAnterior = await prisma.aulaAoVivoProgressoVideo.findUnique({
+        where: { aulaAoVivoId_usuarioId: chave },
+      });
+      const duracaoRegistrada =
+        process.env.ENABLE_REPLAY_PRIVADO === "true"
+          ? duracao
+          : progressoAnterior?.duracaoSegundos ?? duracao;
+
+    const percentualAssistido = calcularPercentualReplay(
+        progressoAnterior?.trechosAssistidos,
+        duracaoRegistrada
+      );
+      if (solicitouConclusao && percentualAssistido < 90) {
+        return res.status(409).json({
+          code: "VIDEO_PERCENTUAL_INSUFICIENTE",
+          message: "Assista pelo menos 90% do replay para concluir.",
+          percentualAssistido,
+          percentualNecessario: 90,
+        });
+      }
+      const concluido =
+        solicitouConclusao &&
+        !reiniciar &&
+        percentualAssistido >= 90;
+
+      const agora = new Date();
+
+      const posicaoFinal =
+        reiniciar
+          ? 0
+          : (
+              duracaoRegistrada !== null
+                ? Math.min(
+                    posicao,
+                    duracaoRegistrada,
+                  )
+                : posicao
+            );
+
+      if (!progressoAnterior) {
+        try {
+          const progresso = await prisma.aulaAoVivoProgressoVideo.create({
+            data: {
+              ...chave,
+              posicaoSegundos: posicaoFinal,
+              duracaoSegundos: duracao,
+              capturadoEm,
+              concluido,
+              concluidoEm: concluido ? agora : null,
+              trechosAssistidos: [],
+            },
+          });
+          return res.json({ ok: true, progresso, percentualAssistido });
+        } catch (error: any) {
+          if (error?.code === "P2002") continue;
+          throw error;
+        }
+      }
+
+      if (capturadoEm.getTime() <= progressoAnterior.capturadoEm.getTime()) {
+        return res.json({ ok: true, progresso: progressoAnterior, percentualAssistido, ignorado: true });
+      }
+
+      const update = await prisma.aulaAoVivoProgressoVideo.updateMany({
+        where: {
+          id: progressoAnterior.id,
+          versao: progressoAnterior.versao,
+          capturadoEm: { lt: capturadoEm },
+        },
+        data: {
+          posicaoSegundos: posicaoFinal,
+          capturadoEm,
+          ...(
+            duracao !== null &&
+            (
+              process.env.ENABLE_REPLAY_PRIVADO === "true" ||
+              duracaoRegistrada === null
+            )
+              ? {
+                  duracaoSegundos: duracao,
+                }
+              : {}
+          ),
+
+          ...(concluido
+            ? {
+                concluido: true,
+                concluidoEm:
+                  progressoAnterior.concluidoEm ?? agora,
+              }
+            : {}),
+          versao: { increment: 1 },
+        },
+      });
+      if (update.count !== 1) continue;
+      const progresso = await prisma.aulaAoVivoProgressoVideo.findUnique({
+        where: { aulaAoVivoId_usuarioId: chave },
+      });
+      return res.json({ ok: true, progresso, percentualAssistido });
+    }
+    return res.status(409).json({ code: "REPLAY_GRAVACOES_CONCORRENTES", message: "Tente novamente." });
+  } catch (error) {
+    const status =
+      Number(
+        (error as { statusCode?: number })
+          ?.statusCode
+      );
+
+    if (
+      Number.isInteger(status) &&
+      status >= 400 &&
+      status < 500
+    ) {
+      return res.status(status).json({
+        message:
+          error instanceof Error
+            ? error.message
+            : "Não foi possível registrar o progresso.",
+      });
+    }
+
+    console.error("salvarProgressoVideoAula:", error);
+    return res.status(500).json({ message: "Não foi possível salvar o progresso do vídeo." });
+  }
+}
+
 export async function getAulaEventoPublica(req: Request, res: Response) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
   try {
     const aulaId = String(req.params.aulaId || "").trim();
     const userId = getUserIdFromOptionalToken(req);
@@ -1045,6 +2684,19 @@ export async function getAulaEventoPublica(req: Request, res: Response) {
 
     const item = await montarEventoResponse({ aula, userId });
 
+    if (
+      aula.arquivadoEm &&
+      (
+        aula.status !== "FINALIZADA" ||
+        !item.acesso.temAcesso
+      )
+    ) {
+      return res.status(404).json({
+        code: "LIVE_ARQUIVADA",
+        message: "Este evento não está mais disponível.",
+      });
+    }
+
     return res.json({
       item,
       acesso: item.acesso,
@@ -1054,10 +2706,453 @@ export async function getAulaEventoPublica(req: Request, res: Response) {
   }
 }
 
+export async function obterPlaybackLivePrivado(
+  req: Request,
+  res: Response,
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store",
+  );
+
+  res.vary("Authorization");
+
+  try {
+    const aulaId =
+      String(
+        req.params.aulaId ?? ""
+      ).trim();
+
+    const usuarioId =
+      getUserIdFromOptionalToken(req);
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        code: "AUTH_REQUIRED",
+
+        message:
+          "Faça login para assistir à transmissão.",
+      });
+    }
+
+    if (
+      process.env.ENABLE_IVS_PLAYBACK_PRIVADO
+        !== "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "IVS_PLAYBACK_PRIVADO_DESABILITADO",
+
+        message:
+          "O novo serviço de reprodução ainda não está habilitado.",
+      });
+    }
+
+    if (
+      process.env.ENABLE_LIVE_PLAYBACK_SCHEDULER !==
+        "true" ||
+
+      process.env.ENABLE_IVS_PLAYBACK_REVOGACAO_REAL !==
+        "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "LIVE_PLAYBACK_PROTECAO_INCOMPLETA",
+
+        message:
+          "A proteção da reprodução ainda não está configurada.",
+      });
+    }
+
+    const aula =
+      await buscarAulaCompleta(aulaId);
+
+    if (!aula) {
+      return res.status(404).json({
+        code:
+          "AULA_NAO_ENCONTRADA",
+
+        message:
+          "Aula ao vivo não encontrada.",
+      });
+    }
+
+    if (
+      aula.arquivadoEm ||
+      aula.status !== "AO_VIVO"
+    ) {
+      return res.status(409).json({
+        code:
+          "LIVE_INDISPONIVEL",
+
+        message:
+          "A transmissão não está disponível.",
+      });
+    }
+
+    const autorizado =
+      await verificarAcessoPresencaLive(
+        aula.id,
+        usuarioId,
+      );
+
+    if (!autorizado) {
+      return res.status(403).json({
+        code:
+          "LIVE_ACESSO_NEGADO",
+
+        message:
+          "Você não possui acesso a esta transmissão.",
+      });
+    }
+
+    if (
+      !aula.ivsChannelArn ||
+      !aula.urlStream
+    ) {
+      return res.status(409).json({
+        code:
+          "LIVE_PLAYBACK_INDISPONIVEL",
+
+        message:
+          "A transmissão ainda não está configurada.",
+      });
+    }
+
+    const privateKeyPem =
+      String(
+        process.env.IVS_PLAYBACK_PRIVATE_KEY_PEM ??
+        ""
+      );
+
+    const viewerIdSecret =
+      String(
+        process.env.IVS_PLAYBACK_VIEWER_SECRET ??
+        ""
+      );
+
+    if (
+      !privateKeyPem.trim() ||
+      viewerIdSecret.length < 32
+    ) {
+      return res.status(503).json({
+        code:
+          "IVS_PLAYBACK_NAO_CONFIGURADO",
+
+        message:
+          "O serviço de reprodução protegida não está configurado.",
+      });
+    }
+
+    await exigirOperacaoIvsRealPermitida();
+
+    const ivs =
+      new IvsClient({
+        region:
+          process.env.AWS_REGION ||
+          process.env.AWS_DEFAULT_REGION ||
+          "us-east-1",
+
+        maxAttempts: 3,
+      });
+
+    const resposta =
+      await ivs.send(
+        new GetChannelCommand({
+          arn: aula.ivsChannelArn,
+        }),
+      );
+
+    const canal =
+      resposta.channel;
+
+    if (
+      !canal ||
+
+      canal.arn !==
+        aula.ivsChannelArn ||
+
+      canal.playbackUrl !==
+        aula.urlStream ||
+
+      canal.authorized !== true
+    ) {
+      return res.status(409).json({
+        code:
+          "IVS_CANAL_PRIVADO_NAO_CONFIRMADO",
+
+        message:
+          "A reprodução protegida ainda não está disponível para esta transmissão.",
+      });
+    }
+
+    const aulaAtual =
+      await prisma.aulaAoVivo.findUnique({
+        where: {
+          id: aula.id,
+        },
+
+        select: {
+          status: true,
+          arquivadoEm: true,
+          ivsChannelArn: true,
+          urlStream: true,
+        },
+      });
+
+    if (
+      !aulaAtual ||
+
+      aulaAtual.arquivadoEm ||
+
+      aulaAtual.status !== "AO_VIVO" ||
+
+      aulaAtual.ivsChannelArn !==
+        aula.ivsChannelArn ||
+
+      aulaAtual.urlStream !==
+        aula.urlStream ||
+
+      !(await verificarAcessoPresencaLive(
+        aula.id,
+        usuarioId,
+      ))
+    ) {
+      return res.status(403).json({
+        code:
+          "LIVE_AUTORIZACAO_ALTERADA",
+
+        message:
+          "A autorização da transmissão foi alterada.",
+      });
+    }
+
+    const tokenVersionAutenticada =
+      res.locals.tokenVersionAutenticada;
+
+    if (
+      !Number.isSafeInteger(
+        tokenVersionAutenticada
+      )
+    ) {
+      return res.status(401).json({
+        code:
+          "LIVE_PLAYBACK_AUTH_INVALIDA",
+        message:
+          "Sua autenticação não está disponível.",
+      });
+    }
+
+    const sessaoPlayback =
+      await registrarSessaoPlayback({
+        aulaId:
+          aula.id,
+        usuarioId,
+        channelArn: aula.ivsChannelArn,
+        tokenVersionAutenticada,
+        viewerIdSecret,
+      }, verificarAcessoPresencaLive);
+
+    const playback =
+      criarPlaybackTokenIvs({
+        channelArn:
+          aula.ivsChannelArn,
+
+        versaoSessao:
+          sessaoPlayback.versaoSessao,
+
+        playbackUrl:
+          aula.urlStream,
+
+        usuarioId,
+
+        privateKeyPem,
+
+        viewerIdSecret,
+      });
+
+    return res.json({
+      ok: true,
+      aulaId:
+        aula.id,
+      canalId:
+        aula.ivsChannelArn,
+      sessaoPlaybackId:
+        sessaoPlayback.sessaoId,
+      sessaoExpiraEm:
+        sessaoPlayback.expiraEm.toISOString(),
+      playbackUrl:
+        playback.url,
+      expiraEm:
+        playback.expiraEm,
+    });
+  } catch (erro) {
+    if (
+      erro instanceof LiveTransmissaoError
+    ) {
+      return res.status(
+        erro.statusCode
+      ).json({
+        code: erro.code,
+        message: erro.message,
+      });
+    }
+
+    console.error(
+      "[LIVE-PLAYBACK] Falha ao gerar autorização."
+    );
+
+    return res.status(503).json({
+      code:
+        "LIVE_PLAYBACK_INDISPONIVEL",
+
+      message:
+        "Não foi possível autorizar a reprodução.",
+    });
+  }
+}
+
+export async function renovarPlaybackLivePrivado(
+  req: Request,
+  res: Response,
+) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store",
+  );
+
+  res.vary("Authorization");
+
+  try {
+    if (
+      process.env.ENABLE_IVS_PLAYBACK_PRIVADO
+        !== "true"
+    ) {
+      return res.status(503).json({
+        code:
+          "IVS_PLAYBACK_PRIVADO_DESABILITADO",
+      });
+    }
+
+    const aulaId =
+      String(
+        req.params.aulaId ?? ""
+      ).trim();
+
+    const sessaoId =
+      String(
+        req.body?.sessaoId ?? ""
+      ).trim();
+
+    const usuarioId =
+      getUserIdFromOptionalToken(req);
+
+    const tokenVersionAutenticada =
+      res.locals.tokenVersionAutenticada;
+
+    const uuidValido =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (
+      !uuidValido.test(aulaId) ||
+
+      !uuidValido.test(sessaoId)
+    ) {
+      return res.status(400).json({
+        code:
+          "LIVE_PLAYBACK_PARAMETROS_INVALIDOS",
+      });
+    }
+
+    if (
+      !usuarioId ||
+
+      !Number.isSafeInteger(
+        tokenVersionAutenticada
+      )
+    ) {
+      return res.status(401).json({
+        code:
+          "LIVE_PLAYBACK_AUTH_INVALIDA",
+      });
+    }
+
+    const autorizado =
+      await verificarAcessoPresencaLive(
+        aulaId,
+        usuarioId,
+      );
+
+    if (!autorizado) {
+      await solicitarRevogacaoPlayback({
+        aulaId,
+        usuarioId,
+        sessaoId,
+
+        motivo:
+          "ESPECTADOR_PERDEU_ACESSO",
+      });
+
+      return res.status(403).json({
+        code:
+          "LIVE_ACESSO_NEGADO",
+
+        message:
+          "Você não possui mais acesso à transmissão.",
+      });
+    }
+
+    const sessao =
+      await renovarSessaoPlayback({
+        aulaId,
+        sessaoId,
+        usuarioId,
+        tokenVersionAutenticada,
+      }, verificarAcessoPresencaLive);
+
+    return res.json({
+      ok: true,
+
+      sessaoPlaybackId:
+        sessao.sessaoId,
+
+      sessaoExpiraEm:
+        sessao.expiraEm.toISOString(),
+    });
+
+  } catch (erro) {
+    if (
+      erro instanceof LiveTransmissaoError
+    ) {
+      return res.status(
+        erro.statusCode
+      ).json({
+        code: erro.code,
+        message: erro.message,
+      });
+    }
+
+    return res.status(503).json({
+      code:
+        "LIVE_PLAYBACK_RENOVACAO_INDISPONIVEL",
+
+      message:
+        "Não foi possível confirmar sua autorização.",
+    });
+  }
+}
+
 export async function listarMinhasAulasLearning(
   req: Request,
   res: Response
 ) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
   try {
     const usuarioId =
       String(
@@ -1237,21 +3332,11 @@ export async function listarMinhasAulasLearning(
       const assinatura of
       assinaturas
     ) {
-      const status =
-        String(
-          assinatura.status ||
-            ""
-        ).toUpperCase();
-
       const expirada =
         assinatura.expiraEm &&
-        assinatura.expiraEm <=
-          agora;
+        assinatura.expiraEm <= agora;
 
-      if (
-        status === "ATIVA" &&
-        expirada
-      ) {
+      if (expirada) {
         continue;
       }
 
@@ -1348,7 +3433,7 @@ export async function listarMinhasAulasLearning(
           select: {
             id:
               true,
-
+            arquivadoEm: true,
             titulo:
               true,
 
@@ -1476,6 +3561,33 @@ export async function listarMinhasAulasLearning(
             aula.id
           );
 
+        const possuiAcessoAdquirido =
+          acessos.some(
+            acesso =>
+              acesso.aulaAoVivoId === aula.id
+          ) ||
+
+          Boolean(
+            aula.metodologiaId &&
+            metodologiaIds.has(aula.metodologiaId)
+          ) ||
+
+          Boolean(
+            aula.metodologiaAvulsaId &&
+            metodologiaAvulsaIds.has(
+              aula.metodologiaAvulsaId
+            )
+          );
+
+        const replayAutorizado =
+          aula.status === "FINALIZADA" &&
+          aula.replayDisponivel === true &&
+          !replayExpirado &&
+          (
+            !aula.arquivadoEm ||
+            possuiAcessoAdquirido
+          );
+
         let origemAcesso =
           origemPorAula.get(
             aula.id
@@ -1546,11 +3658,9 @@ export async function listarMinhasAulasLearning(
               ?.capaUrl ||
             null,
 
-          replayDisponivel:
-            aula
-              .replayDisponivel ===
-              true &&
-            !replayExpirado,
+          replayDisponivel: replayAutorizado,
+
+          arquivada: Boolean(aula.arquivadoEm),
 
           replayExpiraEm:
             replayExpiraEm
@@ -1638,6 +3748,8 @@ export async function inscreverAulaEvento(req: Request, res: Response) {
       });
     }
 
+    await validarDisponibilidadeNovaAquisicao(aula);
+
     const validadeReplay =
       calcularValidadeReplay(
         aula
@@ -1710,6 +3822,21 @@ export async function inscreverAulaEvento(req: Request, res: Response) {
         usuario.id
       );
 
+    const aulaAtual =
+      await prisma.aulaAoVivo.findUnique({
+        where: {
+          id: aula.id,
+        },
+      });
+
+    if (!aulaAtual) {
+      return res.status(404).json({
+        message: "Live não encontrada.",
+      });
+    }
+
+    await validarDisponibilidadeNovaAquisicao(aulaAtual);
+
     await enviarEmailEventoSeSolicitado({
         receberEmail: req.body?.receberEmail,
         usuario,
@@ -1774,6 +3901,7 @@ export async function comprarAulaEvento(req: Request, res: Response) {
       });
     }
 
+    await validarDisponibilidadeNovaAquisicao(aula);
     const validadeReplay =
       calcularValidadeReplay(
         aula
@@ -1837,30 +3965,274 @@ export async function comprarAulaEvento(req: Request, res: Response) {
       });
     }
 
-    const acessoLiberado = await prisma.aulaAoVivoAcesso.upsert({
-      where: {
-        aulaAoVivoId_usuarioId: {
-          aulaAoVivoId: aula.id,
-          usuarioId: userId,
-        },
-      },
-      update: {
-        status: "ATIVO",
-        origem: "GRATUITO",
-        valorPago: 0,
-        pagoEm: new Date(),
-        expiraEm: null,
-      },
-      create: {
-        aulaAoVivoId: aula.id,
-        usuarioId: userId,
-        status: "ATIVO",
-        origem: "GRATUITO",
-        valorPago: 0,
-        pagoEm: new Date(),
-        expiraEm: null,
-      },
-    });
+    const acessoLiberado =
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "Evento"
+          WHERE "aulaAoVivoId" = ${aula.id}
+          FOR UPDATE
+        `;
+
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "AulaAoVivo"
+          WHERE "id" = ${aula.id}
+          FOR UPDATE
+        `;
+
+        const aulaAtual =
+          await tx.aulaAoVivo.findUnique({
+            where: {
+              id: aula.id,
+            },
+          });
+
+        if (!aulaAtual) {
+          throw criarErroHttp(
+            "Live não encontrada.",
+            404
+          );
+        }
+
+        await validarDisponibilidadeNovaAquisicao(
+          aulaAtual, tx
+        );
+
+        const precoAtual =
+          Number(aulaAtual.precoAcesso ?? 0);
+
+        if (
+          aulaAtual.metodologiaId ||
+          aulaAtual.metodologiaAvulsaId ||
+          aulaAtual.estruturaId ||
+          aulaAtual.estruturaAvulsaId ||
+          aulaAtual.itemId ||
+          aulaAtual.itemAvulsaId ||
+          aulaAtual.acessoPago ||
+          !Number.isFinite(precoAtual) ||
+          precoAtual !== 0
+        ) {
+          throw criarErroHttp(
+            "Esta live não permite aquisição gratuita direta.",
+            409
+          );
+        }
+
+        const acessoExistente =
+          await tx.aulaAoVivoAcesso.findUnique({
+            where: {
+              aulaAoVivoId_usuarioId: {
+                aulaAoVivoId: aulaAtual.id,
+                usuarioId: userId,
+              },
+            },
+          });
+
+        if (acessoExistente) {
+          if (
+            acessoExistente.status === "ATIVO" &&
+            (
+              !acessoExistente.expiraEm ||
+              acessoExistente.expiraEm > new Date()
+            )
+          ) {
+            return acessoExistente;
+          }
+
+          const podeReativarInscricaoGratuita =
+            acessoExistente.status ===
+              "CANCELADO_INSCRICAO" &&
+
+            acessoExistente.origem ===
+              "GRATUITO" &&
+
+            Number(
+              acessoExistente.valorPago ?? 0
+            ) === 0;
+
+          if (!podeReativarInscricaoGratuita) {
+            throw criarErroHttp(
+              "Já existe um acesso anterior que precisa ser regularizado.",
+              409
+            );
+          }
+        }
+
+        const eventoVinculado =
+          await tx.evento.findUnique({
+            where: {
+              aulaAoVivoId: aulaAtual.id,
+            },
+            select: {
+              id: true,
+              status: true,
+              arquivadoEm: true,
+              vagas: true,
+              linkInscricao: true,
+              dataEvento: true,
+              inscricaoInicio: true,
+              inscricaoFim: true,
+              valorInscricao: true,
+            },
+          });
+
+        const vagas = eventoVinculado
+          ? eventoVinculado.vagas
+          : aulaAtual.vagas;
+
+        const linkInscricao = eventoVinculado
+          ? eventoVinculado.linkInscricao
+          : aulaAtual.linkInscricao;
+
+        const agora = new Date();
+
+        if (
+          eventoVinculado &&
+          (
+            eventoVinculado.arquivadoEm ||
+            eventoVinculado.status !== "ABERTO" ||
+            eventoVinculado.dataEvento <= agora ||
+            Number(eventoVinculado.valorInscricao ?? 0) !== 0
+          )
+        ) {
+          throw criarErroHttp(
+            "Este evento não permite novas inscrições gratuitas.",
+            409
+          );
+        }
+
+        if (linkInscricao) {
+          throw criarErroHttp(
+            "A inscrição desta live deve ser realizada pelo site externo informado pelo organizador.",
+            409
+          );
+        }
+
+        const inscricaoInicio = eventoVinculado
+          ? eventoVinculado.inscricaoInicio
+          : aulaAtual.inscricaoInicio;
+
+        const inscricaoFim = eventoVinculado
+          ? eventoVinculado.inscricaoFim
+          : aulaAtual.inscricaoFim;
+
+        const exigeInscricao =
+          vagas !== null ||
+          Boolean(inscricaoInicio) ||
+          Boolean(inscricaoFim);
+
+        if (exigeInscricao) {
+          if (
+            aulaAtual.status !== "AGENDADA" ||
+            aulaAtual.dataInicio <= agora ||
+            (
+              eventoVinculado &&
+              eventoVinculado.status !== "ABERTO"
+            )
+          ) {
+            throw criarErroHttp(
+              "As inscrições desta live foram encerradas.",
+              409
+            );
+          }
+
+          if (
+            inscricaoInicio &&
+            inscricaoInicio > agora
+          ) {
+            throw criarErroHttp(
+              "As inscrições ainda não começaram.",
+              409
+            );
+          }
+
+          if (
+            inscricaoFim &&
+            inscricaoFim <= agora
+          ) {
+            throw criarErroHttp(
+              "As inscrições já foram encerradas.",
+              409
+            );
+          }
+        }
+
+        const usuariosInscritos =
+          await listarUsuariosComVagaLive(
+            tx,
+            aulaAtual.id,
+            eventoVinculado?.id
+          );
+
+        if (
+          vagas !== null &&
+          usuariosInscritos.size >= vagas &&
+          !usuariosInscritos.has(userId)
+        ) {
+          throw Object.assign(
+            criarErroHttp(
+              "As vagas desta live estão esgotadas.",
+              409
+            ),
+            {
+              code: "EVENT_FULL",
+            }
+          );
+        }
+
+        if (acessoExistente) {
+          const reativado =
+            await tx.aulaAoVivoAcesso.updateMany({
+              where: {
+                id: acessoExistente.id,
+
+                usuarioId: userId,
+
+                aulaAoVivoId: aulaAtual.id,
+
+                status: "CANCELADO_INSCRICAO",
+
+                origem: "GRATUITO",
+
+                valorPago: 0,
+              },
+
+              data: {
+                status: "ATIVO",
+
+                pagoEm: new Date(),
+
+                expiraEm: null,
+              },
+            });
+
+          if (reativado.count !== 1) {
+            throw criarErroHttp(
+              "O estado da inscrição foi alterado. Atualize a página.",
+              409
+            );
+          }
+
+          return tx.aulaAoVivoAcesso.findUniqueOrThrow({
+            where: {
+              id: acessoExistente.id,
+            },
+          });
+        }
+
+        return tx.aulaAoVivoAcesso.create({
+          data: {
+            aulaAoVivoId: aulaAtual.id,
+            usuarioId: userId,
+            status: "ATIVO",
+            origem: "GRATUITO",
+            valorPago: 0,
+            pagoEm: new Date(),
+            expiraEm: null,
+          },
+        });
+      });
 
     return res.json({
       ok: true,
@@ -1869,6 +4241,8 @@ export async function comprarAulaEvento(req: Request, res: Response) {
       acesso: {
         ...evento.acesso,
         temAcesso: true,
+        precisaInscricao: false,
+        precisaLogin: false,
         precisaPagamento: false,
       },
     });
@@ -1878,6 +4252,13 @@ export async function comprarAulaEvento(req: Request, res: Response) {
 }
 
 export async function getSalaCopaPublica(req: Request, res: Response) {
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store"
+  );
+
+  res.vary("Authorization");
+
   try {
     const aulaId = String(req.query.aulaId || "").trim();
     const userId = getUserIdFromOptionalToken(req);
@@ -1917,6 +4298,19 @@ export async function getSalaCopaPublica(req: Request, res: Response) {
     }
 
     const evento = await montarEventoResponse({ aula, userId });
+    if (
+      aula.arquivadoEm &&
+      (
+        aula.status !== "FINALIZADA" ||
+        !evento.acesso.temAcesso
+      )
+    ) {
+      return res.status(404).json({
+        code: "LIVE_ARQUIVADA",
+        message: "Este evento não está mais disponível.",
+      });
+    }
+
     const metodologia = aula.metodologiaAvulsa || aula.metodologia || null;
 
     return res.json({
@@ -1932,21 +4326,18 @@ export async function getSalaCopaPublica(req: Request, res: Response) {
             "Encontros ao vivo para quem quer aprender, debater e evoluir no esporte.",
             dataInicio: aula.dataInicio || null,
             dataFim: aula.dataFim || null,
-            inscricaoInicio: aula.inscricaoInicio || null,
-            inscricaoFim: aula.inscricaoFim || null,
+            inscricaoInicio: evento.inscricaoInicio ?? null,
+            inscricaoFim: evento.inscricaoFim ?? null,
+            vagas: evento.vagas,
+            linkInscricao: evento.linkInscricao,
+            exigeInscricao: evento.exigeInscricao,
+            vagasDisponiveis: evento.vagasDisponiveis,
+            inscricoesAbertas: evento.inscricoesAbertas,
             status: aula.status || "AGENDADA",
             thumbUrl: aula.thumbUrl || metodologia?.capaUrl || null,
-            urlStream:
-              evento.acesso?.temAcesso
-                ? evento.urlStream ?? null
-                : null,
-
-            videoGravadoUrl:
-              evento.acesso?.temAcesso
-                ? evento.videoGravadoUrl ??
-                  null
-                : null,
-            replayDisponivel: aula.replayDisponivel ?? false,
+            urlStream: null,
+            videoGravadoUrl: null,
+            replayDisponivel: evento.replayDisponivel === true,
             chatAtivo: aula.chatAtivo ?? true,
             gravacaoAtiva: aula.gravacaoAtiva ?? true,
             metodologiaId: aula.metodologiaId || null,
@@ -2196,17 +4587,33 @@ export async function comprarSalaCopa(req: Request, res: Response) {
   }
 }
 
-async function buscarAcessoAulaAvulsa(params: {
-  usuarioId: string;
-  aulaAoVivoId: string;
-}) {
-  if (!params.usuarioId || !params.aulaAoVivoId) return null;
+async function buscarAcessoAulaAvulsa(
+  params: {
+    usuarioId: string;
+    aulaAoVivoId: string;
+  },
+  db: DbPlayback = prisma,
+) {
+  if (!params.usuarioId || !params.aulaAoVivoId) {
+    return null;
+  }
 
-  return prisma.aulaAoVivoAcesso.findFirst({
+  return db.aulaAoVivoAcesso.findFirst({
     where: {
       usuarioId: params.usuarioId,
       aulaAoVivoId: params.aulaAoVivoId,
       status: "ATIVO",
+
+      OR: [
+        {
+          expiraEm: null,
+        },
+        {
+          expiraEm: {
+            gt: new Date(),
+          },
+        },
+      ],
     },
   });
 }

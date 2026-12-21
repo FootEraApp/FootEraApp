@@ -1,18 +1,21 @@
-// server/middlewares/auth.ts
 import { RequestHandler, Request } from "express";
 import jwt from "jsonwebtoken";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { resolveUserContext } from "../services/planResolver.js";
-import type { PlanoName, UserPayload } from "../services/planResolver.js"
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../prisma.js";
+import {
+  resolveUserContext,
+} from "../services/planResolver.js";
+import type {
+  PlanoName,
+  UserPayload,
+} from "../services/planResolver.js";
 
-const prisma = new PrismaClient();
 const SECRET = process.env.JWT_SECRET;
 
 if (!SECRET) {
   throw new Error("JWT_SECRET não configurado no ambiente.");
 }
 
-export type AuthUser = UserPayload;
 export type AuthenticatedRequest = Request & {
   userId?: string;
   authUser?: UserPayload;
@@ -60,14 +63,10 @@ export const authenticateToken: RequestHandler = async (req, res, next) => {
   } catch (err: any) {
     console.error(
       "[AUTH] JWT verify fail em",
-      req.originalUrl,
+      req.originalUrl.split("?")[0],
       "->",
       err.name,
-      err.message,
-      "| tokenPrefix =",
-      token ? token.slice(0, 20) : "sem-token",
-      "| secretLoaded =",
-      !!SECRET
+      err.message
     );
     return res.status(401).json({ message: "Invalid/expired token" });
   }
@@ -78,9 +77,7 @@ export const authenticateToken: RequestHandler = async (req, res, next) => {
   if (!userId) {
     console.error(
       "[AUTH] payload sem id/sub/userId em",
-      req.originalUrl,
-      "payload =",
-      payload
+      req.originalUrl.split("?")[0]
     );
     return res.status(401).json({ message: "Invalid token payload" });
   }
@@ -173,6 +170,8 @@ export const authenticateToken: RequestHandler = async (req, res, next) => {
         code: "TOKEN_VERSION_MISMATCH",
       });
     }
+
+    res.locals.tokenVersionAutenticada = tokenV;
   } catch (e) {
     console.error("[AUTH] tokenVersion check failed:", e);
     return res.status(401).json({ message: "Sessão inválida." });

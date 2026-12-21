@@ -1,8 +1,4 @@
-
 import { Prisma } from "@prisma/client";
-
-// Consulta e classificação financeira.
-// Este serviço NÃO altera o banco e NÃO concede benefícios.
 
 export type PagamentoLocalConciliacao = {
   id: string;
@@ -60,7 +56,14 @@ export function classificarConciliacaoMercadoPago(
   ).trim().toLowerCase();
 
   const providerRef =
-    mp.id == null ? null : String(mp.id);
+    typeof mp.id === "string" &&
+    /^\d+$/.test(mp.id)
+      ? mp.id
+      : typeof mp.id === "number" &&
+          Number.isSafeInteger(mp.id) &&
+          mp.id > 0
+        ? String(mp.id)
+        : null;
 
   const resultado = (
     acao: AcaoConciliacao,
@@ -84,13 +87,10 @@ export function classificarConciliacaoMercadoPago(
     );
   }
 
-  const metadataId =
-    mp.metadata?.pagamentoId ??
-    mp.metadata?.pagamento_id;
-
   const identidades = [
     mp.external_reference,
-    metadataId,
+    mp.metadata?.pagamentoId,
+    mp.metadata?.pagamento_id,
   ].filter(
     (v) => v != null && String(v).trim() !== ""
   );
@@ -107,9 +107,6 @@ export function classificarConciliacaoMercadoPago(
     );
   }
 
-  // A referência inicial pode ser o ID de
-  // uma preferência, antes de chegar o
-  // ID numérico do pagamento efetivo.
   if (
     local.providerRef &&
     /^\d+$/.test(local.providerRef) &&
@@ -399,7 +396,6 @@ export async function diagnosticarBuscaCheckoutSemReferencia(
   ) => Promise<PagamentoMercadoPago | null> =
     buscarPagamentoPorReferenciaExternaMercadoPago
 ): Promise<DiagnosticoBuscaCheckout> {
-  // Nenhuma busca externa para pagamentos incompatíveis.
   if (
     local.provider !== "MERCADOPAGO" ||
     local.status !== "PENDENTE" ||
@@ -458,17 +454,6 @@ export type EstornoMercadoPago = {
   date_created?: string;
 };
 
-/**
- * Consulta a lista de reembolsos de um pagamento.
- *
- * SOMENTE LEITURA:
- * - Não envia POST.
- * - Não solicita estorno.
- * - Não altera o banco.
- * - Não aprova pagamentos.
- *
- * O fetchImpl permite testar sem acesso externo.
- */
 export async function consultarEstornosPagamentoMercadoPago(
   paymentId: string,
   options: {
@@ -534,10 +519,29 @@ export async function consultarEstornosPagamentoMercadoPago(
     >;
 
     if (
-      registro.id == null ||
-      !["string", "number"].includes(
-        typeof registro.id
+      !(
+        (
+          typeof registro.id === "string" &&
+          /^\d+$/.test(registro.id)
+        ) ||
+        (
+          typeof registro.id === "number" &&
+          Number.isSafeInteger(registro.id) &&
+          registro.id > 0
+        )
       ) ||
+      !(
+        (
+          typeof registro.payment_id === "string" &&
+          /^\d+$/.test(registro.payment_id)
+        ) ||
+        (
+          typeof registro.payment_id === "number" &&
+          Number.isSafeInteger(registro.payment_id) &&
+          registro.payment_id > 0
+        )
+      ) ||
+      String(registro.payment_id) !== paymentId ||
       typeof registro.status !== "string" ||
       typeof registro.amount !== "number" ||
       !Number.isFinite(registro.amount) ||
@@ -633,8 +637,6 @@ export function validarPixRecuperavelMercadoPago(args: {
     return false;
   }
 
-  // Não devolve QR diferente daquele
-  // confirmado pelo provedor.
   const qrExterno =
     mp.point_of_interaction
       ?.transaction_data?.qr_code;

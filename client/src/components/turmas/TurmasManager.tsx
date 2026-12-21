@@ -162,8 +162,6 @@ export default function TurmasManager({
       ? activeTipoUsuarioId
       : "";
 
-  const tipoUsuarioLogado =
-    activeTipoUsuario;
 
   const activeLegacyOrganizationId =
     String(
@@ -2603,9 +2601,9 @@ const carregarAtletasVinculados =
                                   return `${dayISO}T${hhmm}:00-03:00`;
                                 };
 
-                                await Promise.all(
-                                  selectedDays.map((day) =>
-                                    axios.post(
+                                for (const day of selectedDays) {
+                                  try {
+                                    await axios.post(
                                       `${API.BASE_URL}/api/sessoes-turma`,
                                       {
                                         turmaId: selecionada,
@@ -2613,9 +2611,36 @@ const carregarAtletasVinculados =
                                         dataHoraISO: buildDataHoraISO(day, selectedTime),
                                       },
                                       { headers }
-                                    )
-                                  )
-                                );
+                                    );
+                                  } catch (error: any) {
+                                    const dados = error?.response?.data;
+                                    const codigo = String(dados?.code ?? "");
+                                    const status = error?.response?.status;
+
+                                    if (
+                                      codigo === "SESSAO_DUPLICADA" ||
+                                      (
+                                        status === 409 &&
+                                        codigo === "TREINO_AGENDADO_EXISTENTE"
+                                      )
+                                    ) {
+                                      throw new Error(
+                                        `Dia ${day}: este treino já está agendado ` +
+                                        "para esta turma na mesma data e horário. " +
+                                        "Escolha outro horário ou outro treino."
+                                      );
+                                    }
+
+                                    const mensagem =
+                                      dados?.message ||
+                                      dados?.error ||
+                                      error?.message ||
+                                      "Não foi possível agendar o treino.";
+
+                                    throw new Error(`Dia ${day}: ${mensagem}`);
+                                  }
+
+                                }
 
                                 setAbaDireita("agenda");
                                 toast.success("Sessão agendada e treinos criados para os atletas da turma!");

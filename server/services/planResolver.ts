@@ -1,14 +1,14 @@
-// server/services/planResolve
-import { PrismaClient, TipoUsuario } from "@prisma/client";
 import {
-  getProfileIdForRole,
-} from "./roles.js";
+  type Prisma,
+  TipoUsuario,
+} from "@prisma/client";
+import { prisma } from "../prisma.js";
 import {
   getActiveContext,
   type ActiveContext,
 } from "./activeContext.js";
 
-const prisma = new PrismaClient();
+type DbClient = typeof prisma | Prisma.TransactionClient;
 
 export type PlanoName = string;
 
@@ -98,179 +98,13 @@ function getContextoKey(
   )}`;
 }
 
-export async function getPlano(
-  usuarioId: string
-): Promise<PlanoName> {
-  const activeContext =
-    await getActiveContext(
-      usuarioId
-    );
-
-  const contextoKey =
-    getContextoKey(
-      activeContext
-    );
-
-  if (!contextoKey) {
-    return "FREE";
-  }
-
-  const assinatura =
-    await prisma.assinatura
-      .findFirst({
-        where: {
-          usuarioId,
-
-          contextoKey,
-
-          ativo:
-            true,
-
-          canceledAt:
-            null,
-
-          renovaEm: {
-            gt: new Date(),
-          },
-        },
-
-        select: {
-          plano:
-            true,
-        },
-
-        orderBy: {
-          startsAt:
-            "desc",
-        },
-      });
-
-  if (assinatura) {
-    return asPlano(
-      assinatura.plano
-    );
-  }
-
-  const pg =
-    await prisma.pagamento
-      .findFirst({
-        where: {
-          usuarioId,
-
-          status:
-            "APROVADO",
-
-          ...(activeContext?.kind ===
-          "ORGANIZATION"
-            ? {
-                contextoKind:
-                  "ORGANIZATION",
-
-                contextoTipo:
-                  activeContext
-                    .organizationType
-                    ? String(
-                        activeContext
-                          .organizationType
-                      )
-                    : null,
-
-                ...(activeContext
-                  .organizationId
-                  ? {
-                      contextoOrganizacaoId:
-                        activeContext
-                          .organizationId,
-                    }
-                  : activeContext
-                      .legacyOrganizationId
-                    ? {
-                        contextoLegacyOrganizationId:
-                          activeContext
-                            .legacyOrganizationId,
-                      }
-                    : {}),
-              }
-            : {
-                contextoKind:
-                  "PERSONAL",
-
-                contextoTipo:
-                  activeContext?.role
-                    ? String(
-                        activeContext.role
-                      )
-                    : activeContext
-                        ?.tipoUsuario
-                      ? String(
-                          activeContext
-                            .tipoUsuario
-                        )
-                      : null,
-
-                contextoPerfilId:
-                  activeContext
-                    ?.profileId ??
-                  activeContext
-                    ?.tipoUsuarioId ??
-                  null,
-              }),
-        },
-
-        orderBy: {
-          pagoEm:
-            "desc",
-        },
-
-        select: {
-          plano:
-            true,
-
-          periodicidade:
-            true,
-
-          pagoEm:
-            true,
-        },
-      });
-
-  if (
-    pg?.pagoEm
-  ) {
-    const pago =
-      pg.pagoEm.getTime();
-
-    const agora =
-      Date.now();
-
-    const janela =
-      pg.periodicidade ===
-      "Anual"
-        ? 365
-        : 31;
-
-    if (
-      agora - pago <=
-      janela *
-        24 *
-        60 *
-        60 *
-        1000
-    ) {
-      return asPlano(
-        pg.plano
-      );
-    }
-  }
-
-  return "FREE";
-}
 
 export async function resolveUserContext(
-  userId: string
+  userId: string,
+  db: DbClient = prisma
 ): Promise<UserPayload> {
   const usuario =
-    await prisma.usuario
+    await db.usuario
       .findUnique({
         where: {
           id:
@@ -291,7 +125,7 @@ export async function resolveUserContext(
 
   const activeContext =
     await getActiveContext(
-      usuario.id
+      usuario.id, db,
     );
 
   if (!activeContext) {
@@ -305,7 +139,7 @@ export async function resolveUserContext(
 
   const assinaturaAtual =
     contextoKey
-      ? await prisma.assinatura
+      ? await db.assinatura
           .findFirst({
             where: {
               usuarioId:

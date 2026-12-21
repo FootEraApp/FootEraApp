@@ -61,6 +61,7 @@ interface ProfileHeaderProps {
   isPro?: boolean;
   hasCreator?: boolean;
   creatorUsuarioId?: string | null;
+  creatorOrganizacaoId?: string | null;
 }
 
 function pickAtletaId(payload: any, perfilId: string): string | null {
@@ -148,17 +149,18 @@ export default function ProfileHeader({
   isVerified = false,
   hasCreator = false,
   creatorUsuarioId = null,
+  creatorOrganizacaoId = null,
 }: ProfileHeaderProps) {
   const [modalAberto, setModalAberto] = useState(false);
   const [pontosTotal, setPontosTotal] = useState<number>(pontuacao ?? 0);
   const [ehFavorito, setEhFavorito] = useState(false);
   const [seguindo, setSeguindo] = useState<boolean | null>(null);
-  const [followPendente, setFollowPendente] = useState(false);
-  const [treinoJunto, setTreinoJunto] = useState<boolean>(false);
-  const [souSolicitanteTreino, setSouSolicitanteTreino] = useState<boolean | null>(null);
+  const [, setFollowPendente] = useState(false);
+  const [, setTreinoJunto] = useState<boolean>(false);
+  const [, setSouSolicitanteTreino] = useState<boolean | null>(null);
   const [temVinculoTreino, setTemVinculoTreino] = useState(false);
   const [
-    solicitacaoTreinoRecebidaId,
+,
     setSolicitacaoTreinoRecebidaId,
   ] = useState<string | null>(
     null
@@ -170,7 +172,7 @@ export default function ProfileHeader({
   const [carregandoObs, setCarregandoObs] = useState(false);
   const [podeObservar, setPodeObservar] = useState(false);
   const [perfilTipo, setPerfilTipo] = useState<string | null>(perfilTipoProp ?? null);
-  const [perfilTipoId, setPerfilTipoId] = useState<string | null>(perfilTipoIdProp ?? null);
+  const [, setPerfilTipoId] = useState<string | null>(perfilTipoIdProp ?? null);
   const [checouVinculo, setChecouVinculo] = useState(false);
   const [
     vinculoRefreshKey,
@@ -222,16 +224,98 @@ export default function ProfileHeader({
     "";
 
   const viewerTipoNorm = normalizeTipo(viewerTipo);
-  const tiposComCreator = new Set([
-    "marca",
-    "federacao",
-    "olheiro",
-    "professor",
+  const contextoCreator =
+    userContext?.activeContext ?? null;
+
+  const viewerTemAcessoCreator =
+    (
+      contextoCreator?.kind === "PERSONAL" &&
+      String(
+        contextoCreator.role ??
+          activeTipoUsuario ??
+          ""
+      ).toLowerCase() === "creator"
+    ) ||
+    (
+      contextoCreator?.kind === "ORGANIZATION" &&
+      Boolean(contextoCreator.organizationId) &&
+      contextoCreator.organizationId === creatorOrganizacaoId &&
+      ["PROPRIETARIO", "ADMINISTRADOR"].includes(
+        String(
+          contextoCreator.organizationRole ?? ""
+        ).toUpperCase()
+      )
+    );
+
+  const viewerPodeGerenciarCreatorPessoal =
+    contextoCreator?.kind === "PERSONAL" &&
+    ["professor", "olheiro"].includes(viewerTipoNorm);
+
+  const tiposInstitucionaisCreator = new Set([
     "clube",
     "escolinha",
+    "marca",
+    "federacao",
   ]);
 
-  const viewerTemAcessoCreator = tiposComCreator.has(viewerTipoNorm);
+  const perfilInstitucionalCreator =
+    tiposInstitucionaisCreator.has(
+      normalizeTipo(perfilTipo || perfilTipoProp)
+    );
+
+  const [creatorOrganizacaoConfirmado, setCreatorOrganizacaoConfirmado] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    setCreatorOrganizacaoConfirmado(null);
+
+    if (!perfilInstitucionalCreator || !creatorOrganizacaoId) {
+      return;
+    }
+
+    const id = creatorOrganizacaoId;
+
+    void fetch(
+      `${API.BASE_URL}/api/creator/organization/${encodeURIComponent(id)}`
+    )
+      .then(resposta => {
+        if (!cancelado && resposta.ok) {
+          setCreatorOrganizacaoConfirmado(id);
+        }
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setCreatorOrganizacaoConfirmado(null);
+        }
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [
+    creatorOrganizacaoId,
+    perfilInstitucionalCreator,
+  ]);
+
+  const creatorPublicoDestino =
+    perfilInstitucionalCreator
+      ? (
+          creatorOrganizacaoId &&
+          creatorOrganizacaoConfirmado === creatorOrganizacaoId
+            ? `/creator/profile?organizacaoId=${encodeURIComponent(
+                creatorOrganizacaoId
+              )}`
+            : null
+        )
+      : (
+          hasCreator && creatorUsuarioId
+            ? `/creator/profile?id=${encodeURIComponent(
+                creatorUsuarioId
+              )}`
+            : null
+        );
   const alvoTipoNormGlobal = normalizeTipo(perfilTipo || perfilTipoProp);
   const tiposComVinculo = new Set(["atleta", "professor", "clube", "escolinha"]);
   const viewerPodeVinculo = tiposComVinculo.has(viewerTipoNorm);
@@ -1069,97 +1153,6 @@ export default function ProfileHeader({
     return r.ok;
   }
 
-  async function cancelarSolicitacaoTreino(usuarioAlvoId: string) {
-    const token = Storage.token;
-    if (!token) return false;
-
-    let solicitacaoId: string | null = null;
-    try {
-      const r = await fetch(
-        `${API.BASE_URL}/api/solicitacoes-treino/minhas`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (r.status === 401) {
-        handleAuthError(
-          { status: 401 },
-          {
-            message:
-              "Sua sessão expirou. Entre novamente para continuar.",
-          }
-        );
-
-        return false;
-      }
-
-      if (r.ok) {
-        const arr = await r.json();
-        const pend = (arr || []).find((x: any) => {
-          const envolve = [
-            x.destinatarioId,
-            x.solicitanteId,
-            x.usuarioId,
-            x.userId,
-          ].includes(usuarioAlvoId);
-          const s = String(x.status || "");
-          return /pend|solic|aguard|ativ|aprov|aceit/i.test(s);
-        });
-        solicitacaoId = pend?.id ?? null;
-      }
-    } catch {}
-
-    if (solicitacaoId) {
-      const del = await fetch(
-        `${API.BASE_URL}/api/solicitacoes-treino/${encodeURIComponent(
-          solicitacaoId
-        )}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (del.status === 401) {
-        handleAuthError(
-          { status: 401 },
-          {
-            message:
-              "Sua sessão expirou. Entre novamente para continuar.",
-          }
-        );
-
-        return false;
-      }
-
-      return del.ok || del.status === 204;
-    }
-
-    const delBody = await fetch(`${API.BASE_URL}/api/solicitacoes-treino`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ destinatarioId: usuarioAlvoId }),
-    });
-    if (delBody.status === 401) {
-      handleAuthError(
-        { status: 401 },
-        {
-          message:
-            "Sua sessão expirou. Entre novamente para continuar.",
-        }
-      );
-
-      return false;
-    }
-
-    return (
-      delBody.ok ||
-      delBody.status === 204 ||
-      delBody.status === 404
-    );
-  }
 
   const abrirModalCompartilhar =
     () => {
@@ -1933,7 +1926,6 @@ export default function ProfileHeader({
 
   const treinoLoading = !checouVinculo && !isOwnProfile && !isMe;
   const treinoDisabled = treinoLoading;
-  const alvoTipoNorm = String(perfilTipo || perfilTipoProp || "").toLowerCase();
 
   const mostrarTreinarJuntos =
     !isOwnProfile &&
@@ -2180,42 +2172,25 @@ export default function ProfileHeader({
               <span className="truncate">Enviar mensagem</span>
             </button>
 
-            {hasCreator && creatorUsuarioId && (
+            {creatorPublicoDestino && (
               <button
                 type="button"
                 onClick={() => {
-                  const creatorId = String(
-                    creatorUsuarioId ?? ""
-                  ).trim();
-
-                  const ehInstitucional = creatorId.startsWith(
-                    "organization:"
-                  );
-
-                  const destino = ehInstitucional
-                    ? `/creator/profile?organizacaoId=${encodeURIComponent(
-                        creatorId.slice("organization:".length)
-                      )}`
-                    : `/creator/profile?id=${encodeURIComponent(
-                        creatorId
-                      )}`;
-
                   if (
                     requireAuth({
                       message:
                         "Entre na FootEra para acessar a página Creator.",
-                      returnTo:
-                        destino,
+                      returnTo: creatorPublicoDestino,
                     })
                   ) {
-                    window.location.href =
-                      destino;
+                    window.location.href = creatorPublicoDestino;
                   }
                 }}
                 className={`${btnBase} bg-white/10 text-white border border-white/40 px-3 py-1.5 text-xs md:px-4 md:py-2 md:text-sm`}
                 title="Ver página Creator"
               >
                 <Crown size={16} />
+
                 <span className="truncate">
                   Creator
                 </span>
@@ -2312,6 +2287,18 @@ export default function ProfileHeader({
                 >
                   <Crown size={18} className="mr-2" />
                   Creator
+                </Button>
+              </Link>
+            )}
+
+            {viewerPodeGerenciarCreatorPessoal && (
+              <Link href="/perfil/editar?returnTo=/perfil">
+                <Button
+                  className="h-12 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/30 px-4"
+                  title="Gerenciar perfil Creator pessoal"
+                >
+                  <Crown size={18} className="mr-2" />
+                  Gerenciar Creator
                 </Button>
               </Link>
             )}

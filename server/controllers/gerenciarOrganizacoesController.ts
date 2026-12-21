@@ -1,4 +1,3 @@
-// server/controllers/gerenciarOrganizacoesController.ts
 import type { Response } from "express";
 import { Prisma, TipoUsuario, FuncaoMembroOrganizacao } from "@prisma/client";
 import { prisma } from "../prisma.js";
@@ -23,6 +22,12 @@ import {
   ErroTransferencia,
   responderTransferenciaPropriedade,
 } from "../services/transferenciaOrganizacaoService.js";
+import {
+  executarTransacaoAutorizacao,
+} from "../services/transacaoAutorizacaoService.js";
+import {
+  solicitarRevogacaoSessoesTx,
+} from "../services/liveTransmissaoSessaoService.js";
 
 export async function listarMinhasOrganizacoesGerenciaveis(
   req: AuthenticatedRequest,
@@ -324,119 +329,216 @@ export async function criarVinculoGestor(
     if (!ownerId) return res.status(400).json({ error: "ownerId obrigatório." });
     if (!professorId) return res.status(400).json({ error: "professorId obrigatório." });
 
-    if (tipo === "CLUBE") {
-      const clube = await prisma.clube.findUnique({ where: { id: ownerId }, select: { id: true } });
-      if (!clube) return res.status(404).json({ error: "Clube não encontrado." });
-    } else {
-      const esc = await prisma.escolinha.findUnique({ where: { id: ownerId }, select: { id: true } });
-      if (!esc) return res.status(404).json({ error: "Escolinha não encontrada." });
-    }
+    const created =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          if (
+            !(await canPermission(
+              String(req.user?.id ?? ""),
+              "VER_ADMIN",
+              tx,
+            ))
+          ) {
+            throw new Error(
+              "GESTOR_AUTORIZACAO_ALTERADA"
+            );
+          }
 
-    const prof =
-      await prisma.professor.findUnique({
-        where: {
-          id:
-            professorId,
+          const entidade =
+            tipo === "CLUBE"
+              ? await tx.clube.findUnique({
+                  where: { id: ownerId },
+                  select: { id: true },
+                })
+              : await tx.escolinha.findUnique({
+                  where: { id: ownerId },
+                  select: { id: true },
+                });
+
+          if (!entidade) {
+            throw new Error(
+              "ORGANIZACAO_NOT_FOUND"
+            );
+          }
+
+          const prof =
+            await tx.professor.findUnique({
+              where: {
+                id: professorId,
+              },
+
+              select: {
+                id: true,
+                usuarioId: true,
+              },
+            });
+
+          if (!prof?.usuarioId) {
+            throw new Error(
+              "GESTOR_PROFESSOR_INVALIDO"
+            );
+          }
+
+          const tipoGestor =
+            tipo === "CLUBE"
+              ? "CLUBE"
+              : "ESCOLINHA";
+
+          const permissoesJson =
+            permissoes == null
+              ? Prisma.DbNull
+              : permissoes;
+
+          const gestor =
+            await tx.organizacaoGestor.upsert({
+              where: {
+                tipo_ownerId_professorId: {
+                  tipo: tipoGestor,
+                  ownerId,
+                  professorId,
+                },
+              },
+
+              update: {
+                ativo: true,
+                papel,
+                permissoes: permissoesJson,
+              },
+
+              create: {
+                tipo: tipoGestor,
+                ownerId,
+                professorId,
+                papel,
+                permissoes: permissoesJson,
+                ativo: true,
+              },
+            });
+
+          if (tipo === "CLUBE") {
+            await tx.professorClube.upsert({
+              where: {
+                professorId_clubeId: {
+                  professorId,
+                  clubeId: ownerId,
+                },
+              },
+
+              update: {
+                papel: papel ?? "Professor",
+              },
+
+              create: {
+                professorId,
+                clubeId: ownerId,
+                papel: papel ?? "Professor",
+              },
+            });
+          } else {
+            await tx.professorEscolinha.upsert({
+              where: {
+                professorId_escolinhaId: {
+                  professorId,
+                  escolinhaId: ownerId,
+                },
+              },
+
+              update: {
+                papel: papel ?? "Professor",
+              },
+
+              create: {
+                professorId,
+                escolinhaId: ownerId,
+                papel: papel ?? "Professor",
+              },
+            });
+          }
+
+          await tx.professor.update({
+            where: {
+              id: professorId,
+            },
+
+            data:
+              tipo === "CLUBE"
+                ? { clubeId: ownerId }
+                : { escolinhaId: ownerId },
+          });
+
+          await sincronizarMembroOrganizacaoLegada({
+            tx,
+
+            tipo: tipoGestor,
+            ownerId,
+
+            usuarioId:
+              prof.usuarioId,
+
+            funcao:
+              FuncaoMembroOrganizacao.ADMINISTRADOR,
+
+            permissoes,
+            ativo: true,
+          });
+
+          return gestor;
         },
-
-        select: {
-          id: true,
-          usuarioId: true,
-        },
-      });
-    if (!prof) return res.status(404).json({ error: "Professor não encontrado." });
-
-    const created = await prisma.organizacaoGestor.upsert({
-      where: {
-        tipo_ownerId_professorId: {
-          tipo: tipo as any,
-          ownerId,
-          professorId,
-        },
-      },
-      update: {
-        ativo: true,
-        papel,
-        permissoes,
-      },
-      create: {
-        tipo: tipo as any,
-        ownerId,
-        professorId,
-        papel,
-        permissoes,
-        ativo: true,
-      },
-    });
-
-    if (tipo === "CLUBE") {
-      await prisma.professorClube.upsert({
-        where: {
-          professorId_clubeId: {
-            professorId,
-            clubeId: ownerId,
-          },
-        },
-        update: {
-          papel: papel ?? "Professor",
-        },
-        create: {
-          professorId,
-          clubeId: ownerId,
-          papel: papel ?? "Professor",
-        },
-      });
-    } else {
-      await prisma.professorEscolinha.upsert({
-        where: {
-          professorId_escolinhaId: {
-            professorId,
-            escolinhaId: ownerId,
-          },
-        },
-        update: {
-          papel: papel ?? "Professor",
-        },
-        create: {
-          professorId,
-          escolinhaId: ownerId,
-          papel: papel ?? "Professor",
-        },
-      });
-    }
-
-    await prisma.professor.update({
-      where: { id: professorId },
-      data:
-        tipo === "CLUBE"
-          ? { clubeId: ownerId }
-          : { escolinhaId: ownerId },
-    });
-
-    if (
-      prof.usuarioId
-    ) {
-      await sincronizarMembroOrganizacaoLegada({
-        tipo:
-          tipo === "CLUBE"
-            ? "CLUBE"
-            : "ESCOLINHA",
-
-        ownerId,
-
-        usuarioId:
-          prof.usuarioId,
-
-        funcao:
-          FuncaoMembroOrganizacao.ADMINISTRADOR,
-
-        permissoes,
-      });
-    }
+      );
 
     return res.status(201).json({ item: created });
   } catch (e: any) {
-    return res.status(500).json({ error: e?.message || "Erro ao criar vínculo." });
+    if (
+      e?.message ===
+      "GESTOR_AUTORIZACAO_ALTERADA"
+    ) {
+      return res.status(403).json({
+        code: e.message,
+        error: "Sem permissão.",
+      });
+    }
+
+    if (
+      e?.message ===
+      "ORGANIZACAO_NOT_FOUND"
+    ) {
+      return res.status(404).json({
+        error:
+          "Organização não encontrada.",
+      });
+    }
+
+    if (
+      e?.message ===
+        "GESTOR_PROFESSOR_INVALIDO" ||
+      e?.message ===
+        "MEMBERSHIP_REACTIVATION_REQUIRED" ||
+      e?.message ===
+        "ORGANIZATION_INACTIVE"
+    ) {
+      return res.status(409).json({
+        code: e.message,
+        error:
+          "Não foi possível estabelecer um vínculo administrativo válido.",
+      });
+    }
+
+    if (e?.code === "P2034") {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        error:
+          "O vínculo foi alterado simultaneamente.",
+      });
+    }
+
+    console.error(
+      "[criarVinculoGestor]",
+      e,
+    );
+
+    return res.status(500).json({
+      error: "Erro ao criar vínculo.",
+    });
   }
 }
 
@@ -478,63 +580,118 @@ export async function desativarVinculoGestor(
     }
 
     const updated =
-      await prisma.organizacaoGestor.update({
-        where: {
-          id,
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          const autorizado =
+            await canPermission(
+              String(req.user?.id ?? ""),
+              "VER_ADMIN",
+              tx,
+            );
+
+          if (!autorizado) {
+            throw new Error(
+              "GESTOR_AUTORIZACAO_ALTERADA"
+            );
+          }
+
+          const gestor =
+            await tx.organizacaoGestor.findUnique({
+              where: { id },
+            });
+
+          if (!gestor) {
+            throw new Error(
+              "GESTOR_NOT_FOUND"
+            );
+          }
+
+          const professor =
+            await tx.professor.findUnique({
+              where: {
+                id: gestor.professorId,
+              },
+
+              select: {
+                usuarioId: true,
+              },
+            });
+
+          if (!professor?.usuarioId) {
+            throw new Error(
+              "GESTOR_PROFESSOR_INVALIDO"
+            );
+          }
+
+          const item =
+            await tx.organizacaoGestor.update({
+              where: { id },
+
+              data: {
+                ativo: false,
+              },
+            });
+
+          await revogarFuncaoAdministrativaGestor(
+            tx,
+            {
+              tipo:
+                String(gestor.tipo) === "CLUBE"
+                  ? "CLUBE"
+                  : "ESCOLINHA",
+
+              ownerId: gestor.ownerId,
+
+              professorId: gestor.professorId,
+
+              usuarioId: professor.usuarioId,
+            },
+          );
+
+          return item;
         },
-
-        data: {
-          ativo: false,
-        },
-      });
-
-    const professor =
-      await prisma.professor.findUnique({
-        where: {
-          id:
-            updated.professorId,
-        },
-
-        select: {
-          usuarioId: true,
-        },
-      });
-
-    if (
-      professor?.usuarioId
-    ) {
-      await sincronizarMembroOrganizacaoLegada({
-        tipo:
-          String(
-            updated.tipo
-          ) === "CLUBE"
-            ? "CLUBE"
-            : "ESCOLINHA",
-
-        ownerId:
-          updated.ownerId,
-
-        usuarioId:
-          professor.usuarioId,
-
-        funcao:
-          FuncaoMembroOrganizacao.PROFESSOR,
-
-        permissoes:
-          null,
-
-        ativo:
-          true,
-
-        preservarMaiorFuncao:
-          false,
-      });
-    }
+      );
 
     return res.json({
       item: updated,
     });
   } catch (e: any) {
+    if (
+      e?.message ===
+      "GESTOR_AUTORIZACAO_ALTERADA"
+    ) {
+      return res.status(403).json({
+        code: "GESTOR_AUTORIZACAO_ALTERADA",
+        error: "Sem permissão.",
+      });
+    }
+
+    if (
+      e?.message === "GESTOR_NOT_FOUND"
+    ) {
+      return res.status(404).json({
+        error: "Gestor não encontrado.",
+      });
+    }
+
+    if (
+      e?.message ===
+      "GESTOR_PROFESSOR_INVALIDO"
+    ) {
+      return res.status(409).json({
+        error:
+          "O gestor não possui um professor válido.",
+      });
+    }
+
+    if (e?.code === "P2034") {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        error:
+          "O vínculo foi alterado simultaneamente.",
+      });
+    }
+
     return res.status(500).json({
       error:
         e?.message ||
@@ -547,6 +704,7 @@ async function canManageOwnerOrAdmin(
   req: AuthenticatedRequest,
   tipo: string,
   ownerId: string,
+  db: typeof prisma | Prisma.TransactionClient = prisma,
 ): Promise<boolean> {
   const userId = String(
     req.user?.id ?? req.userId ?? "",
@@ -563,21 +721,21 @@ async function canManageOwnerOrAdmin(
     return false;
   }
 
-  // Admin global do FootEra.
   if (
     await canPermission(
       userId,
       "VER_ADMIN",
+      db,
     )
   ) {
     return true;
   }
 
-  // Permissão do contexto atualmente selecionado.
   const podeGerenciar =
     await canPermission(
       userId,
       "GERENCIAR_ORGANIZACAO",
+      db,
     );
 
   if (!podeGerenciar) {
@@ -585,7 +743,7 @@ async function canManageOwnerOrAdmin(
   }
 
   const contexto =
-    await getActiveContext(userId);
+    await getActiveContext(userId, db);
 
   if (
     contexto?.kind !== "ORGANIZATION" ||
@@ -594,16 +752,24 @@ async function canManageOwnerOrAdmin(
     return false;
   }
 
-  // Resolver a organização associada ao ID legado.
+  if (
+    contexto.organizationRole !==
+      FuncaoMembroOrganizacao.PROPRIETARIO &&
+    contexto.organizationRole !==
+      FuncaoMembroOrganizacao.ADMINISTRADOR
+  ) {
+    return false;
+  }
+
   const entidade =
     tipo === "CLUBE"
-      ? await prisma.clube.findUnique({
+      ? await db.clube.findUnique({
           where: { id: ownerId },
           select: {
             organizacaoId: true,
           },
         })
-      : await prisma.escolinha.findUnique({
+      : await db.escolinha.findUnique({
           where: { id: ownerId },
           select: {
             organizacaoId: true,
@@ -614,7 +780,6 @@ async function canManageOwnerOrAdmin(
     return false;
   }
 
-  // A autorização vale somente para a organização ativa.
   return (
     contexto.organizationId ===
     entidade.organizacaoId
@@ -625,11 +790,12 @@ type OrgTipo = "CLUBE" | "ESCOLINHA";
 
 async function buscarProfessorIdsVinculados(
   tipo: OrgTipo,
-  ownerId: string
+  ownerId: string,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<Set<string>> {
   const [relacoesAtivas, vinculosDiretos] =
     await Promise.all([
-      prisma.relacaoTreinamento.findMany({
+      db.relacaoTreinamento.findMany({
         where: {
           professorId: {
             not: null,
@@ -652,7 +818,7 @@ async function buscarProfessorIdsVinculados(
       }),
 
       tipo === "CLUBE"
-        ? prisma.professorClube.findMany({
+        ? db.professorClube.findMany({
             where: {
               clubeId: ownerId,
             },
@@ -660,7 +826,7 @@ async function buscarProfessorIdsVinculados(
               professorId: true,
             },
           })
-        : prisma.professorEscolinha.findMany({
+        : db.professorEscolinha.findMany({
             where: {
               escolinhaId: ownerId,
             },
@@ -686,181 +852,126 @@ async function buscarProfessorIdsVinculados(
   );
 }
 
-async function garantirOrganizacaoGestor(params: {
-  professorId: string;
-  tipo: OrgTipo;
-  ownerId: string;
-  papel?: string | null;
-  permissoes?: any;
-}) {
-  const { professorId, tipo, ownerId, papel = null, permissoes = null } = params;
+async function revogarFuncaoAdministrativaGestor(
+  tx: Prisma.TransactionClient,
+  params: {
+    tipo: OrgTipo;
+    ownerId: string;
+    professorId: string;
+    usuarioId: string;
+  },
+): Promise<void> {
+  const {
+    tipo,
+    ownerId,
+    professorId,
+    usuarioId,
+  } = params;
 
-  const existente = await prisma.organizacaoGestor.findFirst({
-    where: { professorId, tipo: tipo as any, ownerId },
-    select: { id: true, ativo: true },
-  });
+  const entidade =
+    tipo === "CLUBE"
+      ? await tx.clube.findUnique({
+          where: { id: ownerId },
+          select: {
+            organizacaoId: true,
+          },
+        })
+      : await tx.escolinha.findUnique({
+          where: { id: ownerId },
+          select: {
+            organizacaoId: true,
+          },
+        });
 
-  if (existente) {
-    await prisma.organizacaoGestor.update({
-      where: { id: existente.id },
-      data: {
-        ativo: true,
-        ...(papel !== undefined ? { papel } : {}),
-        ...(permissoes !== undefined ? { permissoes } : {}),
-      },
-    });
+  if (!entidade?.organizacaoId) {
     return;
   }
 
-  await prisma.organizacaoGestor.create({
-    data: {
-      professorId,
-      tipo: tipo as any,
+  const membership =
+    await tx.membroOrganizacao.findUnique({
+      where: {
+        organizacaoId_usuarioId: {
+          organizacaoId:
+            entidade.organizacaoId,
+
+          usuarioId,
+        },
+      },
+
+      select: {
+        id: true,
+        funcao: true,
+        ativo: true,
+      },
+    });
+
+  if (!membership?.ativo) {
+    return;
+  }
+
+  if (
+    membership.funcao ===
+    FuncaoMembroOrganizacao.PROPRIETARIO
+  ) {
+    return;
+  }
+
+  const vinculados =
+    await buscarProfessorIdsVinculados(
+      tipo,
       ownerId,
+      tx,
+    );
+
+  const professorAtivo =
+    await hasActiveRole(
+      usuarioId,
+      TipoUsuario.Professor,
+      tx,
+    );
+
+  const permaneceProfessor =
+    vinculados.has(professorId) &&
+    professorAtivo;
+
+  await tx.membroOrganizacao.updateMany({
+    where: {
+      id: membership.id,
       ativo: true,
-      papel,
-      permissoes,
+      funcao: {
+        in: [
+          FuncaoMembroOrganizacao.ADMINISTRADOR,
+          FuncaoMembroOrganizacao.PROFESSOR,
+        ],
+      },
+    },
+
+    data: {
+      ...(permaneceProfessor
+        ? {
+            funcao:
+              FuncaoMembroOrganizacao.PROFESSOR,
+
+            ativo: true,
+          }
+        : {
+            ativo: false,
+          }),
+
+      permissoes: Prisma.DbNull,
     },
   });
-}
 
-async function sincronizarVinculosProfessorOrganizacao(professorId: string) {
-  const professor = await prisma.professor.findUnique({
-    where: { id: professorId },
-    select: {
-      id: true,
-      clubeId: true,
-      escolinhaId: true,
+  await solicitarRevogacaoSessoesTx(
+    tx,
+    {
+      usuarioId,
+      organizacaoId:
+        entidade.organizacaoId,
+      motivo:
+        "PERMISSAO_ADMINISTRATIVA_REVOGADA",
     },
-  });
-
-  if (!professor) return;
-
-  if (professor.clubeId) {
-    await prisma.professorClube.upsert({
-      where: {
-        professorId_clubeId: {
-          professorId,
-          clubeId: professor.clubeId,
-        },
-      },
-      update: {},
-      create: {
-        professorId,
-        clubeId: professor.clubeId,
-        papel: "Professor",
-      },
-    });
-
-    await garantirOrganizacaoGestor({
-      professorId,
-      tipo: "CLUBE",
-      ownerId: professor.clubeId,
-    });
-  }
-
-  if (professor.escolinhaId) {
-    await prisma.professorEscolinha.upsert({
-      where: {
-        professorId_escolinhaId: {
-          professorId,
-          escolinhaId: professor.escolinhaId,
-        },
-      },
-      update: {},
-      create: {
-        professorId,
-        escolinhaId: professor.escolinhaId,
-        papel: "Professor",
-      },
-    });
-
-    await garantirOrganizacaoGestor({
-      professorId,
-      tipo: "ESCOLINHA",
-      ownerId: professor.escolinhaId,
-    });
-  }
-
-  const gestores = await prisma.organizacaoGestor.findMany({
-    where: { professorId, ativo: true },
-    select: { tipo: true, ownerId: true },
-  });
-
-  for (const g of gestores) {
-    const tipo = String(g.tipo).toUpperCase() as OrgTipo;
-
-    if (tipo === "CLUBE") {
-      await prisma.professorClube.upsert({
-        where: {
-          professorId_clubeId: {
-            professorId,
-            clubeId: g.ownerId,
-          },
-        },
-        update: {},
-        create: {
-          professorId,
-          clubeId: g.ownerId,
-          papel: "Professor",
-        },
-      });
-
-      await prisma.professor.update({
-        where: { id: professorId },
-        data: { clubeId: g.ownerId },
-      });
-    }
-
-    if (tipo === "ESCOLINHA") {
-      await prisma.professorEscolinha.upsert({
-        where: {
-          professorId_escolinhaId: {
-            professorId,
-            escolinhaId: g.ownerId,
-          },
-        },
-        update: {},
-        create: {
-          professorId,
-          escolinhaId: g.ownerId,
-          papel: "Professor",
-        },
-      });
-
-      await prisma.professor.update({
-        where: { id: professorId },
-        data: { escolinhaId: g.ownerId },
-      });
-    }
-  }
-
-  const [clubesPivot, escolinhasPivot] = await Promise.all([
-    prisma.professorClube.findMany({
-      where: { professorId },
-      select: { clubeId: true },
-    }),
-    prisma.professorEscolinha.findMany({
-      where: { professorId },
-      select: { escolinhaId: true },
-    }),
-  ]);
-
-  for (const pc of clubesPivot) {
-    await garantirOrganizacaoGestor({
-      professorId,
-      tipo: "CLUBE",
-      ownerId: pc.clubeId,
-    });
-  }
-
-  for (const pe of escolinhasPivot) {
-    await garantirOrganizacaoGestor({
-      professorId,
-      tipo: "ESCOLINHA",
-      ownerId: pe.escolinhaId,
-    });
-  }
+  );
 }
 
 export async function listarGestores(
@@ -889,110 +1000,98 @@ export async function listarGestores(
       });
     }
 
-    if (
-      !(
-        await canManageOwnerOrAdmin(
-          req,
-          tipo,
-          ownerId,
-        )
-      )
-    ) {
-      return res.status(403).json({
-        error: "Sem permissão.",
+    const podeGerenciarGestores =
+      await canManageOwnerOrAdmin(
+        req,
+        tipo,
+        ownerId,
+      );
+
+    const usuarioId = String(
+      req.user?.id ??
+      req.userId ??
+      ""
+    ).trim();
+
+    if (!usuarioId) {
+      return res.status(401).json({
+        error: "Não autenticado.",
       });
     }
 
+    if (!podeGerenciarGestores) {
+      const contexto =
+        await getActiveContext(usuarioId);
+
+      const entidade =
+        tipo === "CLUBE"
+          ? await prisma.clube.findUnique({
+              where: { id: ownerId },
+              select: {
+                organizacaoId: true,
+              },
+            })
+          : await prisma.escolinha.findUnique({
+              where: { id: ownerId },
+              select: {
+                organizacaoId: true,
+              },
+            });
+
+      const professorAtivo =
+        await hasActiveRole(
+          usuarioId,
+          TipoUsuario.Professor,
+        );
+
+      const podeVisualizar =
+        professorAtivo &&
+        contexto?.kind === "ORGANIZATION" &&
+        contexto.organizationRole ===
+          FuncaoMembroOrganizacao.PROFESSOR &&
+        Boolean(entidade?.organizacaoId) &&
+        contexto.organizationId ===
+          entidade?.organizacaoId &&
+        contexto.legacyOrganizationId ===
+          ownerId;
+
+      if (!podeVisualizar) {
+        return res.status(403).json({
+          error: "Sem permissão.",
+        });
+      }
+    }
+
     const professorIdsVinculados =
-      await buscarProfessorIdsVinculados(
-        tipo,
-        ownerId
-      );
+        await buscarProfessorIdsVinculados(
+          tipo,
+          ownerId
+        );
 
     const professorIds = Array.from(
       professorIdsVinculados
     );
 
     if (professorIds.length === 0) {
-      await prisma.organizacaoGestor.updateMany({
-        where: {
-          tipo: tipo as any,
-          ownerId,
-          ativo: true,
-        },
-        data: {
-          ativo: false,
-        },
-      });
-
       return res.json({
         items: [],
+        podeGerenciarGestores,
       });
     }
-
-    const gestoresExistentes =
-      await prisma.organizacaoGestor.findMany({
-        where: {
-          tipo: tipo as any,
-          ownerId,
-          professorId: {
-            in: professorIds,
-          },
-        },
-        select: {
-          professorId: true,
-        },
-      });
-
-    const professorIdsComGestor = new Set(
-      gestoresExistentes.map(
-        (gestor) => gestor.professorId
-      )
-    );
-
-    const professorIdsSemGestor =
-      professorIds.filter(
-        (professorId) =>
-          !professorIdsComGestor.has(professorId)
-      );
-
-    if (professorIdsSemGestor.length > 0) {
-      await prisma.organizacaoGestor.createMany({
-        data: professorIdsSemGestor.map(
-          (professorId) => ({
-            tipo: tipo as any,
-            ownerId,
-            professorId,
-            papel: "Professor",
-            ativo: true,
-          })
-        ),
-        skipDuplicates: true,
-      });
-    }
-
-    await prisma.organizacaoGestor.updateMany({
-      where: {
-        tipo: tipo as any,
-        ownerId,
-        professorId: {
-          notIn: professorIds,
-        },
-        ativo: true,
-      },
-      data: {
-        ativo: false,
-      },
-    });
 
     const gestoresValidos =
       await prisma.organizacaoGestor.findMany({
         where: {
           tipo: tipo as any,
           ownerId,
+
           professorId: {
             in: professorIds,
           },
+
+          ...(!podeGerenciarGestores
+            ? { ativo: true }
+            : {}),
         },
         include: {
           professor: {
@@ -1017,16 +1116,22 @@ export async function listarGestores(
       });
 
     return res.json({
+      podeGerenciarGestores,
+
       items: gestoresValidos.map(
         (gestor) => ({
           id: gestor.id,
           professorId:
             gestor.professorId,
+          professorUsuarioId:
+            gestor.professor?.usuarioId ?? null,
           ativo: gestor.ativo,
           papel:
             gestor.papel ?? "Professor",
           permissoes:
-            gestor.permissoes ?? null,
+            podeGerenciarGestores
+              ? gestor.permissoes ?? null
+              : null,
 
           professorNome:
             gestor.professor?.nome ||
@@ -1053,224 +1158,447 @@ export async function listarGestores(
   }
 }
 
-export async function criarGestor(req: AuthenticatedRequest, res: Response) {
+export async function criarGestor(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
   try {
-    const tipo = String(req.body?.tipo || "").toUpperCase();
-    const ownerId = String(req.body?.ownerId || "").trim();
-    const professorId = String(req.body?.professorId || "").trim();
-    const papel = req.body?.papel ? String(req.body.papel) : null;
-    const permissoes = req.body?.permissoes ?? null;
+    const tipo = String(
+      req.body?.tipo || ""
+    ).toUpperCase();
 
-    if (!["CLUBE", "ESCOLINHA"].includes(tipo)) {
-      return res.status(400).json({ error: "tipo deve ser CLUBE ou ESCOLINHA." });
-    }
-    if (!ownerId) return res.status(400).json({ error: "ownerId obrigatório." });
-    if (!professorId) return res.status(400).json({ error: "professorId obrigatório." });
+    const ownerId = String(
+      req.body?.ownerId || ""
+    ).trim();
+
+    const professorId = String(
+      req.body?.professorId || ""
+    ).trim();
+
+    const papel =
+      req.body?.papel
+        ? String(req.body.papel)
+        : null;
+
+    const permissoes =
+      req.body?.permissoes ?? null;
 
     if (
-      !(
-        await canManageOwnerOrAdmin(
-          req,
-          tipo,
-          ownerId,
-        )
-      )
+      tipo !== "CLUBE" &&
+      tipo !== "ESCOLINHA"
     ) {
-      return res.status(403).json({
+      return res.status(400).json({
         error:
-          "Sem permissão.",
+          "tipo deve ser CLUBE ou ESCOLINHA.",
       });
     }
 
-    if (tipo === "CLUBE") {
-      const clube = await prisma.clube.findUnique({ where: { id: ownerId }, select: { id: true } });
-      if (!clube) return res.status(404).json({ error: "Clube não encontrado." });
-    } else {
-      const esc = await prisma.escolinha.findUnique({ where: { id: ownerId }, select: { id: true } });
-      if (!esc) return res.status(404).json({ error: "Escolinha não encontrada." });
+    if (!ownerId || !professorId) {
+      return res.status(400).json({
+        error:
+          "ownerId e professorId são obrigatórios.",
+      });
     }
 
-    const prof =
-      await prisma.professor.findUnique({
-        where: {
-          id:
-            professorId,
-        },
+    const item =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          if (
+            !(await canManageOwnerOrAdmin(
+              req,
+              tipo,
+              ownerId,
+              tx,
+            ))
+          ) {
+            throw new Error(
+              "GESTOR_AUTORIZACAO_ALTERADA"
+            );
+          }
 
-        select: {
-          id: true,
-          usuarioId: true,
-        },
-      });
-  if (!prof) return res.status(404).json({ error: "Professor não encontrado." });
+          const entidade =
+            tipo === "CLUBE"
+              ? await tx.clube.findUnique({
+                  where: { id: ownerId },
+                  select: { id: true },
+                })
+              : await tx.escolinha.findUnique({
+                  where: { id: ownerId },
+                  select: { id: true },
+                });
 
-    const professorIdsVinculados =
-      await buscarProfessorIdsVinculados(
-        tipo as OrgTipo,
-        ownerId
+          if (!entidade) {
+            throw new Error(
+              "ORGANIZACAO_NOT_FOUND"
+            );
+          }
+
+          const professor =
+            await tx.professor.findUnique({
+              where: { id: professorId },
+
+              select: {
+                id: true,
+                usuarioId: true,
+              },
+            });
+
+          if (!professor?.usuarioId) {
+            throw new Error(
+              "GESTOR_PROFESSOR_INVALIDO"
+            );
+          }
+
+          const vinculados =
+            await buscarProfessorIdsVinculados(
+              tipo,
+              ownerId,
+              tx,
+            );
+
+          if (!vinculados.has(professorId)) {
+            throw new Error(
+              "PROFESSOR_NAO_VINCULADO"
+            );
+          }
+
+          const permissoesJson =
+            permissoes == null
+              ? Prisma.DbNull
+              : permissoes;
+
+          const gestor =
+            await tx.organizacaoGestor.upsert({
+              where: {
+                tipo_ownerId_professorId: {
+                  tipo,
+                  ownerId,
+                  professorId,
+                },
+              },
+
+              create: {
+                tipo,
+                ownerId,
+                professorId,
+                papel,
+                permissoes: permissoesJson,
+                ativo: true,
+              },
+
+              update: {
+                papel,
+                permissoes: permissoesJson,
+                ativo: true,
+              },
+            });
+
+          await sincronizarMembroOrganizacaoLegada({
+            tx,
+            tipo,
+            ownerId,
+
+            usuarioId:
+              professor.usuarioId,
+
+            funcao:
+              FuncaoMembroOrganizacao.ADMINISTRADOR,
+
+            permissoes,
+            ativo: true,
+          });
+
+          return gestor;
+        },
       );
 
+    return res.status(201).json({
+      item,
+    });
+  } catch (e: any) {
     if (
-      !professorIdsVinculados.has(professorId)
+      e?.message ===
+      "GESTOR_AUTORIZACAO_ALTERADA"
+    ) {
+      return res.status(403).json({
+        error: "Sem permissão.",
+        code: e.message,
+      });
+    }
+
+    if (
+      e?.message ===
+      "ORGANIZACAO_NOT_FOUND"
+    ) {
+      return res.status(404).json({
+        error:
+          "Organização não encontrada.",
+      });
+    }
+
+    if (
+      e?.message ===
+        "PROFESSOR_NAO_VINCULADO" ||
+      e?.message ===
+        "GESTOR_PROFESSOR_INVALIDO" ||
+      e?.message ===
+        "MEMBERSHIP_REACTIVATION_REQUIRED" ||
+      e?.message ===
+        "ORGANIZATION_INACTIVE"
     ) {
       return res.status(409).json({
+        code: e.message,
         error:
-          "Este professor não está vinculado ao clube/escolinha.",
+          "O professor precisa possuir um vínculo válido e ativo com a organização.",
       });
     }
 
-    const existente = await prisma.organizacaoGestor.findFirst({
-      where: { tipo: tipo as any, ownerId, professorId },
-      select: { id: true },
+    if (e?.code === "P2034") {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        error:
+          "O vínculo foi alterado simultaneamente. Tente novamente.",
+      });
+    }
+
+    console.error("[criarGestor]", e);
+
+    return res.status(500).json({
+      error:
+        "Erro ao adicionar responsável.",
     });
-
-    const item = existente
-      ? await prisma.organizacaoGestor.update({
-          where: {
-            id: existente.id,
-          },
-
-          data: {
-            ativo: true,
-            papel,
-            permissoes,
-          },
-        })
-      : await prisma.organizacaoGestor.create({
-          data: {
-            tipo:
-              tipo as any,
-
-            ownerId,
-            professorId,
-            papel,
-            permissoes,
-            ativo: true,
-          },
-        });
-
-    if (
-      prof.usuarioId
-    ) {
-      await sincronizarMembroOrganizacaoLegada({
-        tipo:
-          tipo === "CLUBE"
-            ? "CLUBE"
-            : "ESCOLINHA",
-
-        ownerId,
-
-        usuarioId:
-          prof.usuarioId,
-
-        funcao:
-          FuncaoMembroOrganizacao.ADMINISTRADOR,
-
-        permissoes,
-
-        ativo: true,
-      });
-    }
-
-    return res
-      .status(201)
-      .json({
-        item,
-      });
-  } catch (e: any) {
-    return res.status(500).json({ error: e?.message || "Erro ao adicionar responsável." });
   }
 }
 
-export async function atualizarGestor(req: AuthenticatedRequest, res: Response) {
+export async function atualizarGestor(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
   try {
-    const id = String(req.params?.id || "");
-    if (!id) return res.status(400).json({ error: "id obrigatório." });
+    const id = String(
+      req.params?.id || ""
+    ).trim();
 
-    const found = await prisma.organizacaoGestor.findUnique({
-      where: { id },
-      select: { id: true, tipo: true, ownerId: true, professorId: true },
-    });
-    if (!found) return res.status(404).json({ error: "Vínculo não encontrado." });
+    if (!id) {
+      return res.status(400).json({
+        error: "id obrigatório.",
+      });
+    }
+
+    const papel =
+      req.body?.papel !== undefined
+        ? req.body.papel
+          ? String(req.body.papel)
+          : null
+        : undefined;
+
+    const permissoes =
+      req.body?.permissoes !== undefined
+        ? req.body.permissoes
+        : undefined;
 
     if (
-      !(
-        await canManageOwnerOrAdmin(
-          req,
-          String(found.tipo),
-          found.ownerId,
-        )
-      )
+      req.body?.ativo !== undefined &&
+      typeof req.body.ativo !== "boolean"
+    ) {
+      return res.status(400).json({
+        error: "ativo deve ser booleano.",
+      });
+    }
+
+    const ativo = req.body?.ativo;
+
+    const resultado =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          const found =
+            await tx.organizacaoGestor.findUnique({
+              where: { id },
+
+              select: {
+                id: true,
+                tipo: true,
+                ownerId: true,
+                professorId: true,
+              },
+            });
+
+          if (!found) {
+            return {
+              tipo: "NAO_ENCONTRADO" as const,
+            };
+          }
+
+          const autorizado =
+            await canManageOwnerOrAdmin(
+              req,
+              String(found.tipo),
+              found.ownerId,
+              tx,
+            );
+
+          if (!autorizado) {
+            return {
+              tipo: "SEM_PERMISSAO" as const,
+            };
+          }
+
+          const professor =
+            await tx.professor.findUnique({
+              where: {
+                id: found.professorId,
+              },
+
+              select: {
+                usuarioId: true,
+              },
+            });
+
+          if (!professor?.usuarioId) {
+            return {
+              tipo: "PROFESSOR_INVALIDO" as const,
+            };
+          }
+
+          const vinculados =
+            await buscarProfessorIdsVinculados(
+              String(found.tipo) as OrgTipo,
+              found.ownerId,
+              tx,
+            );
+
+          if (
+            ativo !== false &&
+            !vinculados.has(found.professorId)
+          ) {
+            throw new Error(
+              "PROFESSOR_NAO_VINCULADO"
+            );
+          }
+
+          const item =
+            await tx.organizacaoGestor.update({
+              where: { id },
+              data: {
+                ...(papel !== undefined
+                  ? { papel }
+                  : {}),
+                ...(permissoes !== undefined
+                  ? {
+                      permissoes:
+                        permissoes === null
+                          ? Prisma.DbNull
+                          : permissoes,
+                    }
+                  : {}),
+                ...(ativo !== undefined
+                  ? { ativo }
+                  : {}),
+              },
+            });
+
+          if (item.ativo) {
+            await sincronizarMembroOrganizacaoLegada({
+              tx,
+              tipo:
+                String(found.tipo) === "CLUBE"
+                  ? "CLUBE"
+                  : "ESCOLINHA",
+              ownerId: found.ownerId,
+              usuarioId: professor.usuarioId,
+              funcao:
+                FuncaoMembroOrganizacao.ADMINISTRADOR,
+              permissoes: item.permissoes,
+              ativo: true,
+              preservarMaiorFuncao: true,
+            });
+          } else {
+            await revogarFuncaoAdministrativaGestor(
+              tx,
+              {
+                tipo:
+                  String(found.tipo) === "CLUBE"
+                    ? "CLUBE"
+                    : "ESCOLINHA",
+
+                ownerId: found.ownerId,
+
+                professorId: found.professorId,
+
+                usuarioId: professor.usuarioId,
+              },
+            );
+          }
+
+          return {
+            tipo: "OK" as const,
+            item,
+          };
+        },
+      );
+
+    if (
+      resultado.tipo === "NAO_ENCONTRADO"
+    ) {
+      return res.status(404).json({
+        error: "Vínculo não encontrado.",
+      });
+    }
+
+    if (
+      resultado.tipo === "SEM_PERMISSAO"
     ) {
       return res.status(403).json({
-        error:
-          "Sem permissão.",
+        error: "Sem permissão.",
       });
     }
-
-    const papel = req.body?.papel !== undefined ? (req.body.papel ? String(req.body.papel) : null) : undefined;
-    const permissoes = req.body?.permissoes !== undefined ? req.body.permissoes : undefined;
-    const ativo = req.body?.ativo !== undefined ? !!req.body.ativo : undefined;
-
-    const item = await prisma.organizacaoGestor.update({
-      where: { id },
-      data: {
-        ...(papel !== undefined ? { papel } : {}),
-        ...(permissoes !== undefined ? { permissoes } : {}),
-        ...(ativo !== undefined ? { ativo } : {}),
-      },
-    });
-
-    const professor =
-      await prisma.professor.findUnique({
-        where: {
-          id:
-            found.professorId,
-        },
-
-        select: {
-          usuarioId: true,
-        },
-      });
 
     if (
-      professor?.usuarioId
+      resultado.tipo === "PROFESSOR_INVALIDO"
     ) {
-      await sincronizarMembroOrganizacaoLegada({
-        tipo:
-          String(
-            found.tipo
-          ) === "CLUBE"
-            ? "CLUBE"
-            : "ESCOLINHA",
-
-        ownerId:
-          found.ownerId,
-
-        usuarioId:
-          professor.usuarioId,
-
-        funcao:
-          item.ativo
-            ? FuncaoMembroOrganizacao.ADMINISTRADOR
-            : FuncaoMembroOrganizacao.PROFESSOR,
-
-        permissoes:
-          item.ativo
-            ? item.permissoes
-            : null,
-
-        ativo:
-          true,
-
-        preservarMaiorFuncao:
-          item.ativo,
+      return res.status(409).json({
+        error:
+          "O vínculo não possui um professor válido.",
       });
     }
 
-    return res.json({ item });
+    return res.json({
+      item: resultado.item,
+    });
   } catch (e: any) {
-    return res.status(500).json({ error: e?.message || "Erro ao salvar responsável." });
+    if (
+      e?.message ===
+        "PROFESSOR_NAO_VINCULADO" ||
+      e?.message ===
+        "MEMBERSHIP_REACTIVATION_REQUIRED" ||
+      e?.message ===
+        "ORGANIZATION_INACTIVE"
+    ) {
+      return res.status(409).json({
+        code: e.message,
+        error:
+          "O vínculo do professor não permite esta alteração.",
+      });
+    }
+
+    console.error(
+      "[atualizarGestor]",
+      e,
+    );
+
+    if (e?.code === "P2034") {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        error:
+          "O vínculo foi alterado simultaneamente. Tente novamente.",
+      });
+    }
+
+    return res.status(500).json({
+      error:
+        e?.message ||
+        "Erro ao salvar responsável.",
+    });
   }
 }
 
@@ -1279,106 +1607,120 @@ export async function removerGestor(
   res: Response,
 ) {
   try {
-    const id =
-      String(
-        req.params?.id || "",
-      );
+    const id = String(
+      req.params?.id || ""
+    ).trim();
 
     if (!id) {
       return res.status(400).json({
-        error:
-          "id obrigatório.",
+        error: "id obrigatório.",
       });
     }
 
-    const found =
-      await prisma.organizacaoGestor.findUnique({
-        where: {
-          id,
-        },
+    const resultado =
+      await executarTransacaoAutorizacao(
+        async (tx) => {
+          const found =
+            await tx.organizacaoGestor.findUnique({
+              where: { id },
 
-        select: {
-          id: true,
-          tipo: true,
-          ownerId: true,
-          professorId: true,
-        },
-      });
+              select: {
+                id: true,
+                tipo: true,
+                ownerId: true,
+                professorId: true,
+              },
+            });
 
-    if (!found) {
+          if (!found) {
+            return {
+              tipo: "NAO_ENCONTRADO" as const,
+            };
+          }
+
+          const autorizado =
+            await canManageOwnerOrAdmin(
+              req,
+              String(found.tipo),
+              found.ownerId,
+              tx,
+            );
+
+          if (!autorizado) {
+            return {
+              tipo: "SEM_PERMISSAO" as const,
+            };
+          }
+
+          const professor =
+            await tx.professor.findUnique({
+              where: {
+                id: found.professorId,
+              },
+
+              select: {
+                usuarioId: true,
+              },
+            });
+
+          if (!professor?.usuarioId) {
+            return {
+              tipo: "PROFESSOR_INVALIDO" as const,
+            };
+          }
+
+          await tx.organizacaoGestor.update({
+            where: { id },
+
+            data: {
+              ativo: false,
+            },
+          });
+
+          await revogarFuncaoAdministrativaGestor(
+            tx,
+            {
+              tipo:
+                String(found.tipo) === "CLUBE"
+                  ? "CLUBE"
+                  : "ESCOLINHA",
+
+              ownerId: found.ownerId,
+
+              professorId: found.professorId,
+
+              usuarioId: professor.usuarioId,
+            },
+          );
+
+          return {
+            tipo: "OK" as const,
+          };
+        },
+      );
+
+    if (
+      resultado.tipo === "NAO_ENCONTRADO"
+    ) {
       return res.status(404).json({
-        error:
-          "Vínculo não encontrado.",
+        error: "Vínculo não encontrado.",
       });
     }
 
     if (
-      !(
-        await canManageOwnerOrAdmin(
-          req,
-          String(
-            found.tipo
-          ),
-          found.ownerId,
-        )
-      )
+      resultado.tipo === "SEM_PERMISSAO"
     ) {
       return res.status(403).json({
-        error:
-          "Sem permissão.",
+        error: "Sem permissão.",
       });
     }
 
-    const professor =
-      await prisma.professor.findUnique({
-        where: {
-          id:
-            found.professorId,
-        },
-
-        select: {
-          usuarioId: true,
-        },
-      });
-
-    await prisma.organizacaoGestor.update({
-      where: {
-        id,
-      },
-
-      data: {
-        ativo: false,
-      },
-    });
-
     if (
-      professor?.usuarioId
+      resultado.tipo === "PROFESSOR_INVALIDO"
     ) {
-      await sincronizarMembroOrganizacaoLegada({
-        tipo:
-          String(
-            found.tipo
-          ) === "CLUBE"
-            ? "CLUBE"
-            : "ESCOLINHA",
-
-        ownerId:
-          found.ownerId,
-
-        usuarioId:
-          professor.usuarioId,
-
-        funcao:
-          FuncaoMembroOrganizacao.PROFESSOR,
-
-        permissoes:
-          null,
-
-        ativo:
-          true,
-
-        preservarMaiorFuncao:
-          false,
+      return res.status(409).json({
+        error:
+          "O vínculo não possui um professor válido.",
       });
     }
 
@@ -1386,6 +1728,19 @@ export async function removerGestor(
       ok: true,
     });
   } catch (e: any) {
+    console.error(
+      "[removerGestor]",
+      e,
+    );
+
+    if (e?.code === "P2034") {
+      return res.status(409).json({
+        code: "AUTHORIZATION_CONFLICT",
+        error:
+          "O vínculo foi alterado simultaneamente. Tente novamente.",
+      });
+    }
+
     return res.status(500).json({
       error:
         e?.message ||
@@ -1393,7 +1748,6 @@ export async function removerGestor(
     });
   }
 }
-
 
 export async function sairDaOrganizacao(
   req: AuthenticatedRequest,
@@ -1568,6 +1922,14 @@ export async function sairDaOrganizacao(
             tokenVersion: { increment: 1 },
           },
         });
+
+        await solicitarRevogacaoSessoesTx(
+          tx,
+          {
+            usuarioId,
+            motivo: "TOKEN_VERSION_ALTERADA",
+          },
+        );
 
         return {
           status: 200,

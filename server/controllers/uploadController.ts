@@ -1,4 +1,3 @@
-// server/controllers/uploadController.ts
 import { Request, Response } from "express";
 import multer from "multer";
 import path from "path";
@@ -111,10 +110,6 @@ export const uploadMidia = [
     { name: "file", maxCount: 1 },
   ]),
   async (req: Request, res: Response) => {
-    let localPathToCleanup: string | null = null;
-    let out720pToCleanup: string | null = null;
-    let thumbToCleanup: string | null = null;
-
     try {
       const filesAny = req.files as any;
       const file: Express.Multer.File | null =
@@ -128,7 +123,6 @@ export const uploadMidia = [
 
       const sizeBytes = file.size;
       const localPath = file.path;
-      localPathToCleanup = localPath;
 
       if (sizeBytes > MAX_FILE_BYTES) {
         fs.unlink(localPath, () => {});

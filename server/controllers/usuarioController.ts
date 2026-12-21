@@ -1,4 +1,3 @@
-// server/controllers/usuarioController
 import {
   Request,
   Response,
@@ -235,10 +234,6 @@ export const getUsuarioAssinatura =
       let consultaComoResponsavel =
         false;
 
-      /*
-       * RESPONSÁVEL CONSULTANDO
-       * A ASSINATURA DO ATLETA.
-       */
       if (atletaIdQuery) {
         const contextoResponsavel =
           await getActiveContext(
@@ -320,14 +315,6 @@ export const getUsuarioAssinatura =
           vinculo.atleta
             .usuarioId;
 
-        /*
-         * Não usamos o contexto
-         * atualmente selecionado pela
-         * criança.
-         *
-         * Queremos especificamente a
-         * assinatura do papel Atleta.
-         */
         const contextosAtleta =
           await listarActiveContexts(
             usuarioAlvoId
@@ -346,11 +333,6 @@ export const getUsuarioAssinatura =
         consultaComoResponsavel =
           true;
       } else {
-        /*
-         * FLUXO NORMAL:
-         * usuário consulta a própria
-         * assinatura ou Admin consulta.
-         */
         if (
           authUserId !== id &&
           !isAdmin
@@ -556,23 +538,11 @@ export const getUsuarioAssinatura =
       return res.json({
         hasAssinatura:
           true,
-
         isPro,
-
         reason:
           isPro
             ? "OK"
             : "EXPIRED_OR_NOT_ACTIVE",
-
-        /*
-         * Evitamos devolver dados
-         * financeiros completos da
-         * criança quando a consulta
-         * é feita pelo responsável.
-         *
-         * Para esta tela precisamos
-         * apenas de isPro.
-         */
         assinatura:
           consultaComoResponsavel
             ? null
@@ -593,43 +563,136 @@ export const getUsuarioAssinatura =
     }
   };
 
-export const buscarUsuarios = async (req: Request, res: Response) => {
+export const buscarUsuarios = async (
+  req: Request,
+  res: Response
+) => {
   try {
-    const q = String(req.query.q || "").trim();
+    const q = String(
+      req.query.q || ""
+    ).trim();
+
+    const finalidade = String(
+      req.query.finalidade || ""
+    ).trim().toLowerCase();
+
+    const buscaConvidados =
+      finalidade === "convidados";
 
     if (q.length < 2) {
-      return res.json({ items: [] });
+      return res.json({
+        items: [],
+      });
     }
 
-    const usuarios = await prisma.usuario.findMany({
-      where: {
-        OR: [
-          { nome: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } },
-          { nomeDeUsuario: { contains: q, mode: "insensitive" } },
-        ],
-      },
-      select: {
-        id: true,
-        nome: true,
-        nomeDeUsuario: true,
-        email: true,
-        tipo: true,
-        foto: true,
-      },
-      take: 10,
-      orderBy: {
-        nome: "asc",
-      },
-    });
+    if (q.length > 200) {
+      return res.status(400).json({
+        message: "Pesquisa muito longa.",
+      });
+    }
+
+    if (buscaConvidados) {
+      const usuarios =
+        await prisma.usuario.findMany({
+          where: {
+            deletedAt: null,
+            blockedAt: null,
+            status: "ATIVO",
+            verified: true,
+
+            OR: [
+              {
+                nome: {
+                  contains: q,
+                  mode: "insensitive",
+                },
+              },
+              {
+                nomeDeUsuario: {
+                  contains: q,
+                  mode: "insensitive",
+                },
+              },
+            ],
+          },
+
+          select: {
+            id: true,
+            nome: true,
+            nomeDeUsuario: true,
+            tipo: true,
+            foto: true,
+          },
+
+          take: 10,
+
+          orderBy: {
+            nome: "asc",
+          },
+        });
+
+      return res.json({
+        items: usuarios,
+      });
+    }
+
+    const usuarios =
+      await prisma.usuario.findMany({
+        where: {
+          deletedAt: null,
+          blockedAt: null,
+          status: "ATIVO",
+
+          OR: [
+            {
+              nome: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+            {
+              email: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+            {
+              nomeDeUsuario: {
+                contains: q,
+                mode: "insensitive",
+              },
+            },
+          ],
+        },
+
+        select: {
+          id: true,
+          nome: true,
+          nomeDeUsuario: true,
+          email: true,
+          tipo: true,
+          foto: true,
+        },
+
+        take: 10,
+
+        orderBy: {
+          nome: "asc",
+        },
+      });
 
     return res.json({
       items: usuarios,
     });
   } catch (error) {
-    console.error("Erro ao buscar usuários:", error);
+    console.error(
+      "Erro ao buscar usuários:",
+      error
+    );
+
     return res.status(500).json({
-      message: "Erro interno ao buscar usuários.",
+      message:
+        "Erro interno ao buscar usuários.",
     });
   }
 };

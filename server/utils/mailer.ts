@@ -1,4 +1,3 @@
-// server/utils/mailer
 import nodemailer from "nodemailer";
 
 type Transporter = nodemailer.Transporter;
@@ -31,8 +30,6 @@ function devTlsPatch() {
 export async function createTransport(): Promise<Transporter> {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
 
-  // Transporte isolado para testes do Billing.
-  // Não conecta a nenhum servidor SMTP.
   if (
     process.env.NODE_ENV === "test" &&
     process.env.BILLING_CUPOM_RESERVA_QA === "true"

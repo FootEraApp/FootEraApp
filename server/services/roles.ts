@@ -1,26 +1,14 @@
 import {
   StatusUsuarioPapel,
   TipoUsuario,
+  type Prisma,
 } from "@prisma/client";
-
 import { prisma } from "../prisma.js";
 
-export const PAPEIS_PESSOAIS = [
-  TipoUsuario.Atleta,
-  TipoUsuario.Professor,
-  TipoUsuario.Olheiro,
-  TipoUsuario.Creator,
-  TipoUsuario.Learning,
-  TipoUsuario.Responsavel,
-] as const;
+type DbClient =
+  typeof prisma | Prisma.TransactionClient;
 
-export const PAPEIS_ORGANIZACAO = [
-  TipoUsuario.Clube,
-  TipoUsuario.Escolinha,
-  TipoUsuario.Escola,
-  TipoUsuario.Marca,
-  TipoUsuario.Federacao,
-] as const;
+
 
 export function papelCanonico(
   papel: TipoUsuario,
@@ -86,9 +74,10 @@ export async function getRoles(
   statuses: StatusUsuarioPapel[] = [
     StatusUsuarioPapel.ATIVO,
   ],
+  db: DbClient = prisma,
 ): Promise<TipoUsuario[]> {
   const registros =
-    await prisma.usuarioPapel.findMany({
+    await db.usuarioPapel.findMany({
       where: {
         usuarioId,
       },
@@ -103,9 +92,6 @@ export async function getRoles(
       },
     });
 
-  // A partir do momento em que o usuário já possui
-  // registros em UsuarioPapel, essa tabela vira
-  // a fonte de verdade.
   if (registros.length > 0) {
     return Array.from(
       new Set(
@@ -124,8 +110,6 @@ export async function getRoles(
     );
   }
 
-  // Compatibilidade SOMENTE para usuário antigo
-  // que ainda não possui nenhuma linha em UsuarioPapel.
   if (
     !statuses.includes(
       StatusUsuarioPapel.ATIVO
@@ -135,7 +119,7 @@ export async function getRoles(
   }
 
   const usuario =
-    await prisma.usuario.findUnique({
+    await db.usuario.findUnique({
       where: {
         id: usuarioId,
       },
@@ -162,6 +146,7 @@ export async function hasRole(
   statuses: StatusUsuarioPapel[] = [
     StatusUsuarioPapel.ATIVO,
   ],
+  db: DbClient = prisma,
 ): Promise<boolean> {
   const papel =
     papelCanonico(
@@ -171,7 +156,8 @@ export async function hasRole(
   const papeis =
     await getRoles(
       usuarioId,
-      statuses
+      statuses,
+      db
     );
 
   return papeis.includes(
@@ -181,9 +167,10 @@ export async function hasRole(
 
 export async function getActiveRole(
   usuarioId: string,
+  db: DbClient = prisma,
 ): Promise<TipoUsuario | null> {
   const usuario =
-    await prisma.usuario.findUnique({
+    await db.usuario.findUnique({
       where: {
         id: usuarioId,
       },
@@ -201,14 +188,15 @@ export async function getActiveRole(
   );
 }
 
-
 export async function hasActiveRole(
   usuarioId: string,
   papelRecebido: TipoUsuario,
+  db: DbClient = prisma,
 ): Promise<boolean> {
   const papelAtivo =
     await getActiveRole(
       usuarioId,
+      db,
     );
 
   if (!papelAtivo) {
@@ -227,12 +215,15 @@ export async function hasActiveRole(
   return hasRole(
     usuarioId,
     papel,
+    [StatusUsuarioPapel.ATIVO],
+    db,
   );
 }
 
 export async function getProfileIdForRole(
   usuarioId: string,
   papelRecebido: TipoUsuario,
+  db: DbClient = prisma,
 ): Promise<string | null> {
   const papel =
     papelCanonico(papelRecebido);
@@ -240,7 +231,7 @@ export async function getProfileIdForRole(
   switch (papel) {
     case TipoUsuario.Atleta:
       return (
-        await prisma.atleta.findUnique({
+        await db.atleta.findUnique({
           where: {
             usuarioId,
           },
@@ -252,7 +243,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Professor:
       return (
-        await prisma.professor.findUnique({
+        await db.professor.findUnique({
           where: {
             usuarioId,
           },
@@ -264,7 +255,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Clube:
       return (
-        await prisma.clube.findUnique({
+        await db.clube.findUnique({
           where: {
             usuarioId,
           },
@@ -276,7 +267,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Escolinha:
       return (
-        await prisma.escolinha.findUnique({
+        await db.escolinha.findUnique({
           where: {
             usuarioId,
           },
@@ -288,7 +279,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Olheiro:
       return (
-        await prisma.olheiro.findUnique({
+        await db.olheiro.findUnique({
           where: {
             usuarioId,
           },
@@ -300,7 +291,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Learning:
       return (
-        await prisma.learningProfile.findUnique({
+        await db.learningProfile.findUnique({
           where: {
             usuarioId,
           },
@@ -312,7 +303,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Federacao:
       return (
-        await prisma.federacao.findUnique({
+        await db.federacao.findUnique({
           where: {
             usuarioId,
           },
@@ -324,7 +315,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Marca:
       return (
-        await prisma.marca.findUnique({
+        await db.marca.findUnique({
           where: {
             usuarioId,
           },
@@ -335,7 +326,7 @@ export async function getProfileIdForRole(
       )?.id ?? null;
 
     case TipoUsuario.Creator: {
-      const creator = await prisma.creator.findUnique({
+      const creator = await db.creator.findUnique({
         where: {
           usuarioId,
         },
@@ -361,7 +352,7 @@ export async function getProfileIdForRole(
 
     case TipoUsuario.Admin:
       return (
-        await prisma.administrador.findUnique({
+        await db.administrador.findUnique({
           where: {
             usuarioId,
           },

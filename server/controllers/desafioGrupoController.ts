@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { TipoMensagem } from "@prisma/client";
+import { TipoMensagem, TipoMembro } from "@prisma/client";
 import { AuthenticatedRequest } from "server/middlewares/auth.js";
 import { recomputePontuacaoAtleta } from "server/services/recomputePontuacao.js";
 import { prisma } from "../prisma.js";
@@ -24,7 +24,13 @@ export async function assignDesafioAoGrupo(req: AuthedRequest, res: Response) {
     const membro = await prisma.membroGrupo.findUnique({
       where: { grupoId_usuarioId: { grupoId, usuarioId: userId } },
     });
-    if (!membro) return res.status(403).json({ message: "Você não está neste grupo" });
+    if (!membro || membro.tipo !== TipoMembro.ADMIN) {
+      return res.status(403).json({
+        code: "SEM_PERMISSAO",
+        message:
+          "Somente administradores do grupo podem atribuir desafios.",
+      });
+    }
 
     const desafio = await prisma.desafioOficial.findUnique({
       where: { id: desafioOficialId },
@@ -33,41 +39,77 @@ export async function assignDesafioAoGrupo(req: AuthedRequest, res: Response) {
 
     const pontosSnapshot = desafio.pontuacao ?? 0;
 
-    const assignment = await prisma.desafioEmGrupo.create({
-      data: {
+    const membrosAtletas = await prisma.membroGrupo.findMany({
+      where: {
         grupoId,
-        desafioOficialId,
-        criadoPorId: userId,
-        dataExpiracao: prazo ? new Date(prazo) : desafio.prazoSubmissao ?? null,
-        pontosSnapshot,
-        bonus: pontosSnapshot * 2,
+        usuario: {
+          atleta: {
+            isNot: null,
+          },
+        },
       },
-      include: { desafioOficial: true },
+      select: {
+        usuarioId: true,
+      },
     });
 
-    const totalMembros = await prisma.membroGrupo.count({ where: { grupoId } });
+    if (membrosAtletas.length === 0) {
+      return res.status(400).json({
+        code: "GRUPO_SEM_ATLETAS",
+        message:
+          "O grupo precisa possuir pelo menos um atleta para receber desafios.",
+      });
+    }
 
-    await prisma.mensagemGrupo.create({
-      data: {
-        grupoId,
-        usuarioId: userId,
-        tipo: TipoMensagem.GRUPO_DESAFIO,
-        desafioEmGrupoId: assignment.id,
-        conteudo: `Desafio: ${assignment.desafioOficial.titulo} • Prazo: ${
-          assignment.dataExpiracao
-            ? assignment.dataExpiracao.toISOString().slice(0, 10)
-            : "sem prazo"
-        } • Pontos: ${pontosSnapshot} • Enviaram: 0/${totalMembros}`,
-        conteudoJson: {
-          titulo: assignment.desafioOficial.titulo,
-          prazo: assignment.dataExpiracao,
-          pontos: pontosSnapshot,
-          enviados: 0,
-          total: totalMembros,
-          linkSubmissao: `/submissao/grupo/${assignment.id}/${assignment.desafioOficialId}`,
-          desafioId: assignment.desafioOficialId,
-        } as any,
-      },
+    const totalMembros = membrosAtletas.length;
+
+    const assignment = await prisma.$transaction(async (tx) => {
+      const criada = await tx.desafioEmGrupo.create({
+        data: {
+          membros: {
+            connect: membrosAtletas.map((membro) => ({
+              id: membro.usuarioId,
+            })),
+          },
+          grupoId,
+          desafioOficialId,
+          criadoPorId: userId,
+          dataExpiracao: prazo
+            ? new Date(prazo)
+            : desafio.prazoSubmissao ?? null,
+          pontosSnapshot,
+          bonus: pontosSnapshot * 2,
+        },
+        include: { desafioOficial: true },
+      });
+
+      await tx.mensagemGrupo.create({
+        data: {
+          grupoId,
+          usuarioId: userId,
+          tipo: TipoMensagem.GRUPO_DESAFIO,
+          desafioEmGrupoId: criada.id,
+          conteudo:
+            `Desafio: ${criada.desafioOficial.titulo} • Prazo: ${
+              criada.dataExpiracao
+                ? criada.dataExpiracao.toISOString().slice(0, 10)
+                : "sem prazo"
+            } • Pontos: ${pontosSnapshot} • Enviaram: 0/${totalMembros}`,
+          conteudoJson: {
+            titulo: criada.desafioOficial.titulo,
+            prazo: criada.dataExpiracao,
+            pontos: pontosSnapshot,
+            enviados: 0,
+            total: totalMembros,
+            linkSubmissao:
+              `/submissao/grupo/${criada.grupoId}/${criada.desafioOficialId}` +
+              `?deg=${encodeURIComponent(criada.id)}`,
+            desafioId: criada.desafioOficialId,
+          } as any,
+        },
+      });
+
+      return criada;
     });
 
     res.json(assignment);
@@ -77,188 +119,1018 @@ export async function assignDesafioAoGrupo(req: AuthedRequest, res: Response) {
   }
 }
 
-export async function submeterDesafioGrupo(req: AuthedRequest, res: Response) {
+export async function submeterDesafioGrupo(
+  req: AuthedRequest,
+  res: Response
+) {
+  const userId = req.userId;
+
+  if (!userId) {
+    return res.status(401).json({
+      code: "NAO_AUTENTICADO",
+      message: "Faça login para enviar o desafio.",
+    });
+  }
+
+  const {
+    desafioEmGrupoId,
+    desafioId,
+    videoUrl,
+    observacao,
+  } = req.body ?? {};
+
+  if (
+    typeof desafioEmGrupoId !== "string" ||
+    !desafioEmGrupoId.trim() ||
+    typeof desafioId !== "string" ||
+    !desafioId.trim() ||
+    typeof videoUrl !== "string" ||
+    !videoUrl.trim()
+  ) {
+    return res.status(400).json({
+      code: "DADOS_INVALIDOS",
+      message:
+        "Desafio, atribuição e vídeo são obrigatórios.",
+    });
+  }
+
   try {
-    const { desafioEmGrupoId, desafioId, videoUrl, observacao } = req.body as {
-      desafioEmGrupoId: string;
-      desafioId: string;
-      videoUrl: string;
-      observacao?: string;
-    };
-    const userId = req.userId;
-    if (!userId) return res.status(401).json({ message: "unauthorized" });
+    const resultado = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT id
+          FROM "DesafioEmGrupo"
+          WHERE id = ${desafioEmGrupoId}
+          FOR UPDATE
+        `;
 
-    const assignment = await prisma.desafioEmGrupo.findUnique({
-      where: { id: desafioEmGrupoId },
-      include: { desafioOficial: true },
-    });
-    if (!assignment) return res.status(404).json({ message: "Assignment não encontrado" });
+        const assignment =
+          await tx.desafioEmGrupo.findUnique({
+            where: { id: desafioEmGrupoId },
+            include: {
+              desafioOficial: true,
+              membros: {
+                select: {
+                  id: true,
+                  atleta: {
+                    select: {
+                      id: true,
+                    },
+                  },
+                },
+              },
+            },
+          });
 
-    const membro = await prisma.membroGrupo.findUnique({
-      where: { grupoId_usuarioId: { grupoId: assignment.grupoId, usuarioId: userId } },
-    });
-    if (!membro) return res.status(403).json({ message: "Você não está neste grupo" });
+        if (!assignment) {
+          throw new Error("ATRIBUICAO_NAO_ENCONTRADA");
+        }
 
-    const ja = await prisma.submissaoDesafioEmGrupo.findUnique({
-      where: { desafioEmGrupoId_usuarioId: { desafioEmGrupoId, usuarioId: userId } },
-    });
-    if (ja) return res.status(409).json({ message: "Você já enviou este desafio" });
+        if (
+          assignment.desafioOficialId !== desafioId
+        ) {
+          throw new Error("DESAFIO_DIFERENTE");
+        }
 
-    const usuario = await prisma.usuario.findUnique({
-      where: { id: userId },
-      include: { atleta: true },
-    });
-    const atletaId = usuario?.atleta?.id;
-    if (!atletaId) return res.status(400).json({ message: "Somente atletas podem submeter" });
+        if (assignment.status !== "ativo") {
+          throw new Error("DESAFIO_INATIVO");
+        }
 
-    const sub = await prisma.submissaoDesafio.create({
-      data: {
-        atletaId,
-        desafioId,
-        videoUrl,
-        usuarioId: userId,
-        observacao,
-        aprovado: true,
-      },
-    });
+        if (
+          assignment.dataExpiracao &&
+          new Date() > assignment.dataExpiracao
+        ) {
+          throw new Error("DESAFIO_EXPIRADO");
+        }
 
-    const dentroPrazo = assignment.dataExpiracao
-      ? new Date() <= assignment.dataExpiracao
-      : true;
+        const participante = assignment.membros.find(
+          (membro) => membro.id === userId
+        );
 
-    const pontos =
-      assignment.pontosSnapshot ?? assignment.desafioOficial.pontuacao ?? 0;
+        if (!participante || !participante.atleta) {
+          throw new Error("USUARIO_FORA_DO_GRUPO");
+        }
 
-    const subGrupo = await prisma.submissaoDesafioEmGrupo.create({
-      data: {
-        submissaoDesafioId: sub.id,
-        desafioEmGrupoId,
-        usuarioId: userId,
-        dentroDoPrazo: dentroPrazo,
-        pontosGanhos: pontos,
-      },
-    });
-
-    await recomputePontuacaoAtleta(atletaId);
-    
-    const totalMembros = await prisma.membroGrupo.count({
-      where: { grupoId: assignment.grupoId },
-    });
-    const enviadosNoPrazo = await prisma.submissaoDesafioEmGrupo.count({
-      where: { desafioEmGrupoId, dentroDoPrazo: true },
-    });
-
-    await prisma.mensagemGrupo.create({
-      data: {
-        grupoId: assignment.grupoId,
-        usuarioId: userId,
-        tipo: TipoMensagem.GRUPO_DESAFIO,
-        desafioEmGrupoId,
-        conteudo: `Atualização: "${assignment.desafioOficial.titulo}" — ${enviadosNoPrazo}/${totalMembros} no prazo.`,
-        conteudoJson: {
-          titulo: assignment.desafioOficial.titulo,
-          enviados: enviadosNoPrazo,
-          total: totalMembros,
-          linkSubmissao: `/submissao/grupo/${desafioEmGrupoId}/${assignment.desafioOficialId}`,
-          desafioId: assignment.desafioOficialId,
-        } as any,
-      },
-    });
-
-    if (!assignment.bonusDado && totalMembros > 0 && enviadosNoPrazo >= totalMembros) {
-      const bonus = assignment.bonus ?? pontos;
-
-      await prisma.$transaction(async (tx) => {
-        await tx.submissaoDesafioEmGrupo.updateMany({
-          where: { desafioEmGrupoId },
-          data: { pontosGanhos: { increment: bonus } },
+        const usuario = await tx.usuario.findUnique({
+          where: { id: userId },
+          select: {
+            atleta: {
+              select: { id: true },
+            },
+          },
         });
 
-        await tx.desafioEmGrupo.update({
-          where: { id: desafioEmGrupoId },
-          data: { bonusDado: true },
+        const atletaId = usuario?.atleta?.id;
+
+        if (!atletaId) {
+          throw new Error("ATLETA_NAO_ENCONTRADO");
+        }
+
+        const anterior =
+          await tx.submissaoDesafioEmGrupo.findUnique({
+            where: {
+              desafioEmGrupoId_usuarioId: {
+                desafioEmGrupoId,
+                usuarioId: userId,
+              },
+            },
+            select: { id: true },
+          });
+
+        if (anterior) {
+          throw new Error("DESAFIO_JA_ENVIADO");
+        }
+
+
+        const pontos = Math.max(
+          0,
+          Number(
+            assignment.pontosSnapshot ??
+            assignment.desafioOficial.pontuacao ??
+            0
+          )
+        );
+
+        const submissao =
+          await tx.submissaoDesafio.create({
+            data: {
+              atletaId,
+              usuarioId: userId,
+              desafioId,
+              videoUrl: videoUrl.trim(),
+              observacao:
+                typeof observacao === "string"
+                  ? observacao
+                  : undefined,
+              aprovado: true,
+            },
+          });
+
+        const submissaoGrupo =
+          await tx.submissaoDesafioEmGrupo.create({
+            data: {
+              submissaoDesafioId: submissao.id,
+              desafioEmGrupoId,
+              usuarioId: userId,
+              aprovado: true,
+              dentroDoPrazo: true,
+              pontosGanhos: pontos,
+            },
+          });
+
+        const atletasDoGrupo = assignment.membros
+          .filter((membro) => Boolean(membro.atleta?.id))
+          .map((membro) => ({
+            usuarioId: membro.id,
+            atletaId: membro.atleta!.id,
+          }));
+
+        const usuarioIds = atletasDoGrupo.map(
+          (membro) => membro.usuarioId
+        );
+
+        const total = usuarioIds.length;
+
+        const enviados =
+          await tx.submissaoDesafioEmGrupo.count({
+            where: {
+              desafioEmGrupoId,
+              usuarioId: {
+                in: usuarioIds,
+              },
+              aprovado: true,
+              dentroDoPrazo: true,
+              submissaoDesafio: {
+                aprovado: true,
+              },
+            },
+          });
+
+        await tx.mensagemGrupo.create({
+          data: {
+            grupoId: assignment.grupoId,
+            usuarioId: userId,
+            tipo: TipoMensagem.GRUPO_DESAFIO,
+            desafioEmGrupoId,
+            conteudo:
+              `Atualização: "${assignment.desafioOficial.titulo}" ` +
+              `— ${enviados}/${total} concluíram.`,
+            conteudoJson: {
+              titulo: assignment.desafioOficial.titulo,
+              enviados,
+              total,
+              desafioId,
+              linkSubmissao:
+                `/submissao/grupo/${assignment.grupoId}` +
+                `/${desafioId}` +
+                `?deg=${encodeURIComponent(desafioEmGrupoId)}`,
+            } as any,
+          },
         });
-      });
 
-      const membros = await prisma.membroGrupo.findMany({
-        where: { grupoId: assignment.grupoId },
-        include: { usuario: { select: { atleta: { select: { id: true } } } } },
-      });
+        let bonusConcedido = false;
 
-      await Promise.all(
-        membros.map(m => m.usuario.atleta?.id
-          ? recomputePontuacaoAtleta(m.usuario.atleta.id)
-          : Promise.resolve())
-      );
+        if (
+          total > 0 &&
+          enviados === total &&
+          !assignment.bonusDado
+        ) {
+          const atualizado =
+            await tx.desafioEmGrupo.updateMany({
+              where: {
+                id: desafioEmGrupoId,
+                bonusDado: false,
+              },
+              data: {
+                bonusDado: true,
+              },
+            });
 
-      await prisma.mensagemGrupo.create({
-        data: {
-          grupoId: assignment.grupoId,
-          usuarioId: userId,
-          tipo: TipoMensagem.GRUPO_DESAFIO_BONUS,
-          desafioEmGrupoId,
-          conteudo: `BÔNUS liberado! Todos enviaram "${assignment.desafioOficial.titulo}" no prazo. +${bonus} pts para cada um.`,
-          conteudoJson: { titulo: assignment.desafioOficial.titulo, bonus } as any,
-        },
+          if (atualizado.count === 1) {
+            const bonus = Math.max(
+              0,
+              Number(assignment.bonus ?? 0)
+            );
+
+            await tx.submissaoDesafioEmGrupo.updateMany({
+              where: {
+                desafioEmGrupoId,
+                usuarioId: {
+                  in: usuarioIds,
+                },
+                aprovado: true,
+                dentroDoPrazo: true,
+                submissaoDesafio: {
+                  aprovado: true,
+                },
+                bonusRecebido: 0,
+              },
+              data: {
+                pontosGanhos: {
+                  increment: bonus,
+                },
+                bonusRecebido: {
+                  increment: bonus,
+                },
+              },
+            });
+
+            await tx.mensagemGrupo.create({
+              data: {
+                grupoId: assignment.grupoId,
+                usuarioId: userId,
+                tipo: TipoMensagem.GRUPO_DESAFIO_BONUS,
+                desafioEmGrupoId,
+                conteudo:
+                  `BÔNUS liberado! Todos concluíram ` +
+                  `"${assignment.desafioOficial.titulo}". ` +
+                  `+${bonus} pts por atleta.`,
+                conteudoJson: {
+                  titulo: assignment.desafioOficial.titulo,
+                  bonus,
+                } as any,
+              },
+            });
+
+            bonusConcedido = true;
+          }
+        }
+
+        const atletaIdsParaRecalcular =
+          bonusConcedido
+            ? atletasDoGrupo.map((membro) => membro.atletaId)
+            : [atletaId];
+
+        return {
+          submissaoGrupo,
+          bonusConcedido,
+          atletaIdsParaRecalcular,
+        };
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
+    );
+
+    const falhas: string[] = [];
+
+    for (const atletaId of new Set(
+      resultado.atletaIdsParaRecalcular
+    )) {
+      try {
+        await recomputePontuacaoAtleta(atletaId);
+      } catch (error) {
+        console.error(
+          "[submeterDesafioGrupo] Erro ao recalcular:",
+          atletaId,
+          error
+        );
+
+        falhas.push(atletaId);
+      }
+    }
+
+    return res.status(201).json({
+      ok: true,
+      message: "Desafio enviado com sucesso.",
+      submissao: resultado.submissaoGrupo,
+      bonusConcedido: resultado.bonusConcedido,
+      pontuacaoPendente: falhas.length > 0,
+    });
+  } catch (error: any) {
+    const codigo = error?.message;
+
+    if (
+      codigo === "DESAFIO_JA_ENVIADO" ||
+      error?.code === "P2002"
+    ) {
+      return res.status(409).json({
+        code: "DESAFIO_JA_ENVIADO",
+        message: "Você já enviou este desafio.",
       });
     }
 
-    res.json({ ok: true, submissao: subGrupo });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ message: "Falha ao submeter desafio do grupo" });
+    if (codigo === "USUARIO_FORA_DO_GRUPO") {
+      return res.status(403).json({
+        code: codigo,
+        message: "Você não participa desta atribuição de desafio.",
+      });
+    }
+
+    if (
+      codigo === "DESAFIO_EXPIRADO" ||
+      codigo === "DESAFIO_INATIVO"
+    ) {
+      return res.status(409).json({
+        code: codigo,
+        message:
+          codigo === "DESAFIO_EXPIRADO"
+            ? "O prazo deste desafio terminou."
+            : "Este desafio não está ativo.",
+      });
+    }
+
+    if (
+      codigo === "ATRIBUICAO_NAO_ENCONTRADA" ||
+      codigo === "DESAFIO_DIFERENTE" ||
+      codigo === "ATLETA_NAO_ENCONTRADO"
+    ) {
+      return res.status(400).json({
+        code: codigo,
+        message:
+          "Desafio ou atribuição inválidos.",
+      });
+    }
+
+    console.error(
+      "[submeterDesafioGrupo]",
+      error
+    );
+
+    return res.status(500).json({
+      code: "ERRO_SUBMISSAO",
+      message:
+        "Não foi possível enviar o desafio.",
+    });
   }
 }
 
-export async function getDesafioEmGrupo(req: Request, res: Response) {
+export async function getDesafioEmGrupo(
+  req: AuthedRequest,
+  res: Response
+) {
   try {
-    const { id } = req.params;
-    const d = await prisma.desafioEmGrupo.findUnique({
-      where: { id },
-      include: { desafioOficial: true },
-    });
-    if (!d) return res.status(404).json({ message: "não encontrado" });
-    const enviados = await prisma.submissaoDesafioEmGrupo.count({
-      where: { desafioEmGrupoId: id },
-    });
-    const total = await prisma.membroGrupo.count({ where: { grupoId: d.grupoId } });
+    const id = String(req.params.id ?? "");
+    const usuarioId = req.userId;
 
-    res.json({
-      id: d.id,
-      grupoId: d.grupoId,
-      titulo: d.desafioOficial.titulo,
-      pontos: d.pontosSnapshot ?? d.desafioOficial.pontuacao ?? 0,
-      prazo: d.dataExpiracao,
+    if (!usuarioId) {
+      return res.status(401).json({
+        code: "NAO_AUTENTICADO",
+        message: "Faça login para acessar este desafio.",
+      });
+    }
+
+    if (!id) {
+      return res.status(400).json({
+        code: "ID_OBRIGATORIO",
+        message: "Informe a atribuição do desafio.",
+      });
+    }
+
+    const atribuicao = await prisma.desafioEmGrupo.findUnique({
+      where: { id },
+      include: {
+        membros: {
+          select: {
+            id: true,
+          },
+        },
+        desafioOficial: true,
+      },
+    });
+
+    if (!atribuicao) {
+      return res.status(404).json({
+        code: "DESAFIO_NAO_ENCONTRADO",
+        message: "Desafio em grupo não encontrado.",
+      });
+    }
+
+    const participante = atribuicao.membros.some(
+      (membro) => membro.id === usuarioId
+    );
+
+    if (!participante) {
+      return res.status(403).json({
+        code: "NAO_PARTICIPANTE",
+        message: "Você não participa desta atribuição de desafio.",
+      });
+    }
+
+    const [enviados, total, minhaSubmissao] =
+      await Promise.all([
+        prisma.submissaoDesafioEmGrupo.count({
+          where: {
+            desafioEmGrupoId: id,
+            usuarioId: {
+              in: atribuicao.membros.map((membro) => membro.id),
+            },
+            aprovado: true,
+            dentroDoPrazo: true,
+            submissaoDesafio: { aprovado: true },
+          },
+        }),
+
+        Promise.resolve(atribuicao.membros.length),
+
+        prisma.submissaoDesafioEmGrupo.findUnique({
+          where: {
+            desafioEmGrupoId_usuarioId: {
+              desafioEmGrupoId: id,
+              usuarioId,
+            },
+          },
+          select: {
+            id: true,
+            dataEnvio: true,
+          },
+        }),
+      ]);
+
+    return res.json({
+      id: atribuicao.id,
+      grupoId: atribuicao.grupoId,
+      desafioId: atribuicao.desafioOficialId,
+      titulo: atribuicao.desafioOficial.titulo,
+      status: atribuicao.status,
+      pontos:
+        atribuicao.pontosSnapshot ??
+        atribuicao.desafioOficial.pontuacao ??
+        0,
+      prazo: atribuicao.dataExpiracao,
       enviados,
       total,
-      desafioId: d.desafioOficialId,
+      jaEnviado: Boolean(minhaSubmissao),
+      minhaSubmissao,
     });
-  } catch (e) {
-    res.status(500).json({ message: "erro" });
+  } catch (error) {
+    console.error(
+      "[getDesafioEmGrupo] Erro:",
+      error
+    );
+
+    return res.status(500).json({
+      code: "ERRO_BUSCAR_DESAFIO",
+      message: "Não foi possível carregar o desafio.",
+    });
   }
 }
 
-export const progressoDesafioEmGrupo = async (req: AuthenticatedRequest, res: Response) => {
+export const progressoDesafioEmGrupo = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
   try {
-    const { desafioEmGrupoId } = req.params as { desafioEmGrupoId: string };
+    const { desafioEmGrupoId } = req.params;
 
-    const deg = await prisma.desafioEmGrupo.findUnique({
-      where: { id: desafioEmGrupoId },
-      select: { grupoId: true },
-    });
-    if (!deg) return res.status(404).json({ error: "Desafio em grupo não encontrado" });
+    const usuarioId = req.userId;
 
-    const total = await prisma.membroGrupo.count({
-      where: { grupoId: deg.grupoId },
+    if (!usuarioId) {
+      return res.status(401).json({
+        code: "NAO_AUTENTICADO",
+        message: "Faça login para continuar.",
+      });
+    }
+
+    if (!desafioEmGrupoId) {
+      return res.status(400).json({
+        code: "ID_OBRIGATORIO",
+        message: "Informe o desafio.",
+      });
+    }
+
+    const desafio = await prisma.desafioEmGrupo.findUnique({
+      where: {
+        id: desafioEmGrupoId,
+      },
+      select: {
+        membros: {
+          select: {
+            id: true,
+          },
+        },
+        id: true,
+        grupoId: true,
+      },
     });
+
+    if (!desafio) {
+      return res.status(404).json({
+        code: "DESAFIO_NAO_ENCONTRADO",
+        message: "Desafio em grupo não encontrado.",
+      });
+    }
+
+    const participante = desafio.membros.some(
+      (membro) => membro.id === usuarioId
+    );
+
+    if (!participante) {
+      return res.status(403).json({
+        code: "NAO_PARTICIPANTE",
+        message: "Você não participa desta atribuição de desafio.",
+      });
+    }
+
+    const participantes = desafio.membros.map((membro) => membro.id);
+    const total = participantes.length;
 
     const enviados = await prisma.submissaoDesafioEmGrupo.count({
-      where: { desafioEmGrupoId },
+      where: {
+        desafioEmGrupoId,
+        usuarioId: { in: participantes },
+        aprovado: true,
+        dentroDoPrazo: true,
+        submissaoDesafio: { aprovado: true },
+      },
     });
 
-    res.json({ enviados, total });
-  } catch (e) {
-    console.error("Erro ao buscar progresso:", e);
-    res.status(500).json({ error: "Erro ao buscar progresso" });
+    return res.json({
+      enviados,
+      total,
+    });
+  } catch (error) {
+    console.error(
+      "[progressoDesafioEmGrupo]",
+      error
+    );
+
+    return res.status(500).json({
+      code: "ERRO_BUSCAR_PROGRESSO",
+      message:
+        "Não foi possível carregar o progresso.",
+    });
   }
 };
+
+type AcaoModeracaoDesafio =
+  | "INVALIDAR"
+  | "REVALIDAR";
+
+async function moderarSubmissaoDesafioGrupo(
+  req: AuthedRequest,
+  res: Response,
+  acao: AcaoModeracaoDesafio
+) {
+  const usuarioId = req.userId;
+  const submissaoId = String(
+    req.params.submissaoId ?? ""
+  );
+
+  if (!usuarioId) {
+    return res.status(401).json({
+      code: "NAO_AUTENTICADO",
+      message: "Faça login para continuar.",
+    });
+  }
+
+  if (!submissaoId) {
+    return res.status(400).json({
+      code: "SUBMISSAO_OBRIGATORIA",
+      message: "Informe a submissão.",
+    });
+  }
+
+  const motivo =
+    typeof req.body?.motivo === "string"
+      ? req.body.motivo.trim()
+      : "";
+
+  if (
+    acao === "INVALIDAR" &&
+    motivo.length < 5
+  ) {
+    return res.status(400).json({
+      code: "MOTIVO_OBRIGATORIO",
+      message:
+        "Informe o motivo da invalidação " +
+        "com pelo menos 5 caracteres.",
+    });
+  }
+
+  if (motivo.length > 1000) {
+    return res.status(400).json({
+      code: "MOTIVO_MUITO_LONGO",
+      message:
+        "O motivo deve ter no máximo 1000 caracteres.",
+    });
+  }
+
+  try {
+    const referencia =
+      await prisma.submissaoDesafioEmGrupo.findUnique({
+        where: {
+          id: submissaoId,
+        },
+        select: {
+          desafioEmGrupoId: true,
+        },
+      });
+
+    if (!referencia) {
+      return res.status(404).json({
+        code: "SUBMISSAO_NAO_ENCONTRADA",
+        message: "Submissão não encontrada.",
+      });
+    }
+
+    const resultado = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT id
+          FROM "DesafioEmGrupo"
+          WHERE id = ${referencia.desafioEmGrupoId}
+          FOR UPDATE
+        `;
+
+        const submissao =
+          await tx.submissaoDesafioEmGrupo.findUnique({
+            where: {
+              id: submissaoId,
+            },
+            include: {
+              submissaoDesafio: {
+                select: {
+                  id: true,
+                  atletaId: true,
+                  aprovado: true,
+                },
+              },
+              desafioEmGrupo: {
+                select: {
+                  id: true,
+                  grupoId: true,
+                  bonus: true,
+                  bonusDado: true,
+                },
+              },
+            },
+          });
+
+        if (!submissao) {
+          throw new Error("SUBMISSAO_NAO_ENCONTRADA");
+        }
+
+        const grupoId =
+          submissao.desafioEmGrupo.grupoId;
+
+        const administrador =
+          await tx.membroGrupo.findUnique({
+            where: {
+              grupoId_usuarioId: {
+                grupoId,
+                usuarioId,
+              },
+            },
+            select: {
+              tipo: true,
+            },
+          });
+
+        if (
+          !administrador ||
+          administrador.tipo !== TipoMembro.ADMIN
+        ) {
+          throw new Error("SEM_PERMISSAO");
+        }
+
+        const atualmenteValida =
+          submissao.aprovado === true &&
+          submissao.submissaoDesafio.aprovado === true;
+
+        const tornarValida =
+          acao === "REVALIDAR";
+
+        if (atualmenteValida === tornarValida) {
+          return {
+            alterado: false,
+            aprovado: tornarValida,
+            bonusAlterado: false,
+            atletaIds: [] as string[],
+          };
+        }
+
+        await tx.submissaoDesafioEmGrupo.update({
+          where: {
+            id: submissao.id,
+          },
+          data: tornarValida
+            ? {
+                aprovado: true,
+                invalidadoEm: null,
+                invalidadoPorId: null,
+                motivoInvalidacao: null,
+              }
+            : {
+                aprovado: false,
+                invalidadoEm: new Date(),
+                invalidadoPorId: usuarioId,
+                motivoInvalidacao: motivo,
+              },
+        });
+
+        await tx.submissaoDesafio.update({
+          where: {
+            id: submissao.submissaoDesafioId,
+          },
+          data: {
+            aprovado: tornarValida,
+          },
+        });
+
+        const atribuicaoParticipantes =
+          await tx.desafioEmGrupo.findUniqueOrThrow({
+            where: { id: submissao.desafioEmGrupoId },
+            select: {
+              membros: { select: { id: true } },
+            },
+          });
+
+        const usuarioIds = atribuicaoParticipantes.membros.map(
+          (membro) => membro.id
+        );
+        const total = usuarioIds.length;
+
+        const enviadosValidos =
+          await tx.submissaoDesafioEmGrupo.count({
+            where: {
+              desafioEmGrupoId:
+                submissao.desafioEmGrupoId,
+              usuarioId: {
+                in: usuarioIds,
+              },
+              aprovado: true,
+              dentroDoPrazo: true,
+              submissaoDesafio: {
+                aprovado: true,
+              },
+            },
+          });
+
+        const todosConcluiram =
+          total > 0 &&
+          enviadosValidos === total;
+
+        const atribuicao =
+          await tx.desafioEmGrupo.findUniqueOrThrow({
+            where: {
+              id: submissao.desafioEmGrupoId,
+            },
+            select: {
+              bonus: true,
+              bonusDado: true,
+            },
+          });
+
+        const bonus = Math.max(
+          0,
+          Number(atribuicao.bonus ?? 0)
+        );
+
+        let bonusAlterado = false;
+
+        if (
+          atribuicao.bonusDado &&
+          !todosConcluiram
+        ) {
+          const submissoesComBonus =
+            await tx.submissaoDesafioEmGrupo.findMany({
+              where: {
+                desafioEmGrupoId:
+                  submissao.desafioEmGrupoId,
+                bonusRecebido: {
+                  gt: 0,
+                },
+              },
+              select: {
+                id: true,
+                bonusRecebido: true,
+              },
+            });
+
+          for (const registro of submissoesComBonus) {
+            await tx.submissaoDesafioEmGrupo.update({
+              where: {
+                id: registro.id,
+              },
+              data: {
+                pontosGanhos: {
+                  decrement: registro.bonusRecebido,
+                },
+                bonusRecebido: 0,
+              },
+            });
+          }
+
+          await tx.desafioEmGrupo.update({
+            where: {
+              id: submissao.desafioEmGrupoId,
+            },
+            data: {
+              bonusDado: false,
+            },
+          });
+
+          bonusAlterado = true;
+        }
+
+        if (
+          !atribuicao.bonusDado &&
+          todosConcluiram
+        ) {
+          await tx.submissaoDesafioEmGrupo.updateMany({
+            where: {
+              desafioEmGrupoId:
+                submissao.desafioEmGrupoId,
+              usuarioId: {
+                in: usuarioIds,
+              },
+              aprovado: true,
+              dentroDoPrazo: true,
+              bonusRecebido: 0,
+              submissaoDesafio: {
+                aprovado: true,
+              },
+            },
+            data: {
+              pontosGanhos: {
+                increment: bonus,
+              },
+              bonusRecebido: {
+                increment: bonus,
+              },
+            },
+          });
+
+          await tx.desafioEmGrupo.update({
+            where: {
+              id: submissao.desafioEmGrupoId,
+            },
+            data: {
+              bonusDado: true,
+            },
+          });
+
+          bonusAlterado = true;
+        }
+
+        const participacoes =
+          await tx.submissaoDesafioEmGrupo.findMany({
+            where: {
+              desafioEmGrupoId:
+                submissao.desafioEmGrupoId,
+            },
+            select: {
+              submissaoDesafio: {
+                select: {
+                  atletaId: true,
+                },
+              },
+            },
+          });
+
+        const atletaIds = Array.from(
+          new Set([
+            submissao.submissaoDesafio.atletaId,
+            ...participacoes.map(
+              (p) => p.submissaoDesafio.atletaId
+            ),
+          ])
+        );
+
+        return {
+          alterado: true,
+          aprovado: tornarValida,
+          bonusAlterado,
+          atletaIds,
+        };
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
+    );
+
+    const falhas: string[] = [];
+
+    for (const atletaId of resultado.atletaIds) {
+      try {
+        await recomputePontuacaoAtleta(atletaId);
+      } catch (error) {
+        console.error(
+          "[moderacaoDesafioGrupo] Erro ao recalcular:",
+          atletaId,
+          error
+        );
+
+        falhas.push(atletaId);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      alterado: resultado.alterado,
+      aprovado: resultado.aprovado,
+      bonusAlterado: resultado.bonusAlterado,
+      pontuacaoPendente: falhas.length > 0,
+      message:
+        !resultado.alterado
+          ? "A submissão já estava neste estado."
+          : tornarMensagemModeracao(
+              resultado.aprovado
+            ),
+    });
+  } catch (error: any) {
+    const codigo = error?.message;
+
+    if (codigo === "SEM_PERMISSAO") {
+      return res.status(403).json({
+        code: codigo,
+        message:
+          "Somente administradores deste grupo " +
+          "podem moderar submissões.",
+      });
+    }
+
+    if (
+      codigo === "SUBMISSAO_NAO_ENCONTRADA"
+    ) {
+      return res.status(404).json({
+        code: codigo,
+        message: "Submissão não encontrada.",
+      });
+    }
+
+    console.error(
+      "[moderacaoDesafioGrupo]",
+      error
+    );
+
+    return res.status(500).json({
+      code: "ERRO_MODERACAO",
+      message:
+        "Não foi possível atualizar a submissão.",
+    });
+  }
+}
+
+function tornarMensagemModeracao(
+  aprovado: boolean
+): string {
+  return aprovado
+    ? "Submissão revalidada com sucesso."
+    : "Submissão invalidada com sucesso.";
+}
+
+export async function invalidarSubmissaoDesafioGrupo(
+  req: AuthedRequest,
+  res: Response
+) {
+  return moderarSubmissaoDesafioGrupo(
+    req,
+    res,
+    "INVALIDAR"
+  );
+}
+
+export async function revalidarSubmissaoDesafioGrupo(
+  req: AuthedRequest,
+  res: Response
+) {
+  return moderarSubmissaoDesafioGrupo(
+    req,
+    res,
+    "REVALIDAR"
+  );
+}

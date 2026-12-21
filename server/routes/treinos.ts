@@ -1,4 +1,3 @@
-// server/routes/treinos
 import { Router } from "express";
 import { authenticateToken } from "server/middlewares/auth.js";
 import {
@@ -50,6 +49,13 @@ import {
   removerFavoritoTreino,
   iniciarTreinoPublico,
   obterLimiteDiarioTreinos,
+  pausarTreinoAgendado,
+  retomarTreinoAgendado,
+  consultarTempoTreinoAgendado,
+  consultarExecucaoMetodologia,
+  consultarProgressoExerciciosTreino,
+  atualizarProgressoExercicioTreino,
+  listarExecucoesEmAndamento,
 } from "server/controllers/treinosController.js";
 import { criarAvaliacaoTreino } from "../controllers/avaliacoesTreinoController.js";
 import { requireElencoOwner } from "server/middlewares/membership.js";
@@ -100,7 +106,10 @@ router.post(
 );
 router.delete("/agendados/:id", excluirTreinoAgendado);
 router.post("/agendados/:id/complete", concluirTreino);
-
+router.get(
+  "/agendados/em-andamento",
+  listarExecucoesEmAndamento
+);
 router.get("/agendados", getTreinosAgendados);
 
 router.put("/agendados/:id", atualizarAgendamento);
@@ -123,6 +132,10 @@ router.put(
   "/programados/:id",
   requireAdminOrTreinoOwner,
   atualizarTreinoProgramadoCompat
+);
+router.get(
+  "/programados/:id/execucao-metodologia",
+  consultarExecucaoMetodologia
 );
 router.post("/programados/:id/iniciar-via-metodologia", iniciarTreinoViaMetodologia);
 router.delete(
@@ -147,11 +160,22 @@ router.post("/submissoes/:id/validar", validarSubmissaoTreino);
 router.get("/submissoes", listarSubmissoesParaValidacao);
 router.post("/:id/start", iniciarTreinoAgendado);
 router.post("/:id/finish", finalizarTreinoAgendado);
+router.post("/:id/pausar", pausarTreinoAgendado);
+router.post("/:id/retomar", retomarTreinoAgendado);
+router.get("/:id/tempo", consultarTempoTreinoAgendado);
 router.get("/:treinoId/status", getTreinoStatus);
 router.get("/disponiveis", treinosDisponiveis);
 router.get("/publicos-professores-parceiros", treinosPublicosProfessoresParceiros);
 router.get("/atletas-vinculados", atletasVinculados);
 router.post("/restaurar", restaurarTreinos);
+router.get(
+  "/:id/exercicios/progresso",
+  consultarProgressoExerciciosTreino
+);
+router.patch(
+  "/:id/exercicios/progresso",
+  atualizarProgressoExercicioTreino
+);
 router.patch("/exercicios/personalizados/:id", atualizarExercicioPersonalizado);
 router.delete("/exercicios/personalizados/:id", deletarExercicioPersonalizado);
 router.get("/exercicios/personalizados", listarExerciciosPersonalizados);

@@ -1,4 +1,3 @@
-// server/routes/treinosSalvos
 import express from 'express';
 import {
   criarTreinoSalvo,
@@ -7,7 +6,6 @@ import {
   deletarTreinoSalvo,
   limparTreinosSalvosExpirados,
 } from '../controllers/treinosSalvosController.js';
-import { requireUsage } from '../services/usage.js';
 import { authenticateToken } from '../middlewares/auth.js';
 
 const router = express.Router();

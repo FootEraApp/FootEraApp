@@ -37,14 +37,14 @@ export default function PaginaSubmissao() {
 
   const [, navigate] = useLocation();
   const [treinoAgendadoId, setTreinoAgendadoId] = useState<string | null>(null);
-  const [treinoProgramadoId, setTreinoProgramadoId] = useState<string | null>(null);
+  const [, setTreinoProgramadoId] = useState<string | null>(null);
   const [desafioId, setDesafioId] = useState<string | null>(null);
-  const [modeParam, setModeParam] = useState<"camera" | "galeria" | null>(null);
+  const [, setModeParam] = useState<"camera" | "galeria" | null>(null);
   const [atletaId, setAtletaId] = useState<string | null>(null);
-  const [observacao, setObservacao] = useState("");
+  const [observacao] = useState("");
   const [tempoTexto, setTempoTexto] = useState("");
   const [tempoSegFixado, setTempoSegFixado] = useState<number | null>(null);
-  const [reps, setReps] = useState<string>("");
+  const [reps] = useState<string>("");
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sessaoId, setSessaoId] = useState<string | null>(null);
@@ -72,19 +72,17 @@ export default function PaginaSubmissao() {
       }[]
     >([]);
   const isSessaoTreino = Boolean(sessaoId);
-  const [isRecording, setIsRecording] = useState(false);
+  const [] = useState(false);
   const [attemptsUsed, setAttemptsUsed] = useState<number>(0);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
-  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
-  const [recError, setRecError] = useState<string | null>(null);
+  const [, setRecordedBlob] = useState<Blob | null>(null);
+  const [, setRecError] = useState<string | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const arquivoInputRef = useRef<HTMLInputElement | null>(null);
   const [treinoMode, setTreinoMode] = useState<"upload" | "live">("upload");
   const [treinoIsRecording, setTreinoIsRecording] = useState(false);
-  const [treinoRecordedBlob, setTreinoRecordedBlob] = useState<Blob | null>(null);
+  const [, setTreinoRecordedBlob] = useState<Blob | null>(null);
   const [treinoRecordedUrl, setTreinoRecordedUrl] = useState<string | null>(null);
   const [treinoRecError, setTreinoRecError] = useState<string | null>(null);
   const [metodologiaId, setMetodologiaId] = useState<string | null>(null);
@@ -193,17 +191,6 @@ export default function PaginaSubmissao() {
     });
   }
 
-  async function idbPut(key: string, value: SavedVideo) {
-    const db = await openIDB();
-    const tx = db.transaction(IDB_STORE, "readwrite");
-    tx.objectStore(IDB_STORE).put(value, key);
-    await new Promise<void>((res, rej) => {
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-      tx.onabort = () => rej(tx.error);
-    });
-    db.close();
-  }
 
   async function idbGet(key: string): Promise<SavedVideo | null> {
     const db = await openIDB();
@@ -217,31 +204,9 @@ export default function PaginaSubmissao() {
     return val;
   }
 
-  async function idbDel(key: string) {
-    const db = await openIDB();
-    const tx = db.transaction(IDB_STORE, "readwrite");
-    tx.objectStore(IDB_STORE).delete(key);
-    await new Promise<void>((res, rej) => {
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-      tx.onabort = () => rej(tx.error);
-    });
-    db.close();
-  }
 
   const videoKey = (dId: string, aId: string) => `desafioVideo:${dId}:${aId}`;
 
-  async function saveRecordedVideo(dId: string, aId: string, blob: Blob) {
-    try {
-      await idbPut(videoKey(dId, aId), {
-        blob,
-        type: blob.type || "video/webm",
-        createdAt: Date.now(),
-      });
-    } catch (e) {
-      console.warn("Falha ao salvar vídeo no IDB", e);
-    }
-  }
 
   async function loadRecordedVideo(dId: string, aId: string): Promise<Blob | null> {
     try {
@@ -253,11 +218,6 @@ export default function PaginaSubmissao() {
     }
   }
 
-  async function clearRecordedVideo(dId: string, aId: string) {
-    try {
-      await idbDel(videoKey(dId, aId));
-    } catch {}
-  }
 
   function pickBestMimeType(): string | undefined {
     const recAny = MediaRecorder as any;
@@ -536,88 +496,7 @@ export default function PaginaSubmissao() {
     };
   }, [desafioId, atletaId]);
 
-  async function startRecording() {
-    setRecError(null);
-    try {
-      if (!("MediaRecorder" in window)) {
-        setRecError(
-          "Seu navegador não suporta gravação direta. Tente atualizar o navegador."
-        );
-        return;
-      }
-      if (attemptsUsed >= ATTEMPT_LIMIT) {
-        setRecError("Limite de 2 tentativas atingido.");
-        return;
-      }
 
-      chunksRef.current = [];
-      setRecordedBlob(null);
-      if (recordedUrl) {
-        URL.revokeObjectURL(recordedUrl);
-        setRecordedUrl(null);
-      }
-
-      const stream = await openMediaStream(true);
-      mediaStreamRef.current = stream;
-
-      if (liveVideoRef.current) {
-        (liveVideoRef.current as any).srcObject = stream;
-        await liveVideoRef.current.play().catch(() => {});
-      }
-
-      const best = pickBestMimeType();
-      const recorder = best
-        ? new MediaRecorder(stream, { mimeType: best })
-        : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (ev: BlobEvent) => {
-        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-
-      recorder.onstop = async () => {
-        try {
-          const blob = new Blob(chunksRef.current, { type: best || undefined });
-          setRecordedBlob(blob);
-          const url = URL.createObjectURL(blob);
-          setRecordedUrl(url);
-          setIsRecording(false);
-
-          setAttemptsUsed((prev) => {
-            const next = Math.min(ATTEMPT_LIMIT, prev + 1);
-            if (isDesafio && desafioId && atletaId) {
-              saveAttempts(desafioId, atletaId, next);
-            }
-            return next;
-          });
-
-          if (desafioId && atletaId) {
-            await saveRecordedVideo(desafioId, atletaId, blob);
-          }
-        } catch {
-          setRecError("Falha ao processar o vídeo gravado.");
-        } finally {
-          stopStream();
-        }
-      };
-
-      recorder.start(1000);
-      setIsRecording(true);
-    } catch (err: any) {
-      console.error(err);
-      setRecError(describeGUMError(err));
-    }
-  }
-
-  function stopRecording() {
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== "inactive") {
-      rec.stop();
-    } else {
-      setIsRecording(false);
-      stopStream();
-    }
-  }
 
   function stopStream() {
     const s = mediaStreamRef.current;
@@ -630,17 +509,6 @@ export default function PaginaSubmissao() {
     }
   }
 
-  async function descartarETentarDeNovo() {
-    if (attemptsUsed >= ATTEMPT_LIMIT) return;
-    if (recordedUrl) {
-      URL.revokeObjectURL(recordedUrl);
-      setRecordedUrl(null);
-    }
-    setRecordedBlob(null);
-    if (desafioId && atletaId) {
-      await clearRecordedVideo(desafioId, atletaId);
-    }
-  }
 
   function handleArquivoInput(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] || null;

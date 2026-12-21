@@ -1,4 +1,3 @@
-// client/src/components/perfil/perfilProfessor
 import { useEffect, useMemo, useState, useCallback, ReactNode } from "react";
 import { toast } from "@/lib/toast";
 import axios from "axios";
@@ -18,6 +17,14 @@ import Avatar from "../shared/Avatar.js";
 import TurmasManager from "../turmas/TurmasManager.js";
 import ProfilePostsSection from "../perfil/ProfilePostsSection.js";
 import ProfileReplaysSection from "./ProfileReplaysSection.js";
+import EventoPerfilCard from "../eventos/EventoPerfilCard.js";
+import {
+  type EventoPerfilItem,
+  extrairEventosPerfil,
+  unificarEventosPerfil,
+  filtrarProximosEventosPerfil,
+} from "../../utils/eventosPerfil.js";
+import MeusPapeisCard from "../context/MeusPapeisCard.js";
 
 const ACHIEVEMENTS: Record<
   string,
@@ -66,7 +73,6 @@ type CertificadoResumo = {
   codigoValidacao: string;
   pdfUrl?: string | null;
 };
-type Props = { idDaUrl?: string };
 type UsuarioMin = {
   id: string;
   nome: string;
@@ -166,19 +172,6 @@ type TreinoCriado = {
   papel?: "Criador" | "Colaborador";
 };
 
-type EventoPerfilItem = {
-  id: string;
-  origem: "EVENTO" | "AULA_AO_VIVO";
-  titulo: string;
-  descricao?: string | null;
-  data: string;
-  tipoLabel: string;
-  status: string;
-  cidade?: string | null;
-  estado?: string | null;
-  totalParticipantes?: number | null;
-};
-
 function pickPontuacao(raw: any): number | null {
   const candidates = [
     raw?.pontuacaoTotal,
@@ -276,7 +269,7 @@ export default function PerfilProfessor({
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoItem[] | null>(
     null,
   );
-  const [atividades, setAtividades] = useState<AtividadeRecente[] | null>(null);
+  const [, setAtividades] = useState<AtividadeRecente[] | null>(null);
   const [privacidade, setPrivacidade] = useState<{
     mostrarEmail: boolean;
   } | null>(null);
@@ -328,6 +321,13 @@ export default function PerfilProfessor({
   );
 
   const professorId = data?.professor?.id;
+
+  const professorUsuarioId = String(
+    data?.usuario?.id ??
+    data?.professor?.usuarioId ??
+    ""
+  ).trim();
+
   const todasOrganizacoes =
     useMemo(() => {
       const mapa =
@@ -410,12 +410,6 @@ export default function PerfilProfessor({
     },
   ];
 
-  const owner = useMemo(() => {
-    const { clubeId, escolinhaId } = data?.professor ?? {};
-    if (clubeId) return { tipo: "Clube" as const, id: clubeId };
-    if (escolinhaId) return { tipo: "Escolinha" as const, id: escolinhaId };
-    return undefined;
-  }, [data?.professor?.clubeId, data?.professor?.escolinhaId]);
 
   const rawToken =
     Storage.token ||
@@ -456,95 +450,63 @@ export default function PerfilProfessor({
       setEventosErro("");
 
       try {
-        const resposta =
-          await axios.get(
+        const [
+          respostaEventos,
+          respostaAulas,
+        ] = await Promise.all([
+          professorUsuarioId
+
+            ? axios.get(
+                `${API.BASE_URL}/api/eventos`,
+                {
+                  params: {
+                    creatorUsuarioId:
+                      professorUsuarioId,
+
+                    creatorTipo:
+                      "Professor",
+                  },
+                }
+              )
+
+            : Promise.resolve({
+                data: [],
+              }),
+
+          axios.get(
             `${API.BASE_URL}/api/aulas-ao-vivo/publicas/contexto`,
             {
               params: {
-                contextoKind:
-                  "PERSONAL",
+                contextoKind: "PERSONAL",
 
-                contextoTipo:
-                  "Professor",
+                contextoTipo: "Professor",
 
                 contextoPerfilId:
                   professorId,
               },
             }
-          );
+          ),
+        ]);
 
         if (cancelado) {
           return;
         }
 
-        const payload =
-          resposta.data;
+        const todos =
+          filtrarProximosEventosPerfil(
+            unificarEventosPerfil(
+              extrairEventosPerfil(
+                respostaEventos.data
+              ),
 
-        const aulasArray =
-          Array.isArray(payload)
-            ? payload
-            : Array.isArray(
-                  payload?.items
-                )
-              ? payload.items
-              : Array.isArray(
-                    payload?.data
-                  )
-                ? payload.data
-                : [];
-
-        const aulasAoVivo:
-          EventoPerfilItem[] =
-          aulasArray.map(
-            (aula: any) => ({
-              id:
-                String(aula.id),
-
-              origem:
-                "AULA_AO_VIVO",
-
-              titulo:
-                String(
-                  aula.titulo ??
-                    "Aula ao vivo"
-                ),
-
-              descricao:
-                aula.descricao ??
-                null,
-
-              data:
-                String(
-                  aula.dataInicio ??
-                    ""
-                ),
-
-              tipoLabel:
-                "Aula ao vivo",
-
-              status:
-                String(
-                  aula.status ??
-                    "AGENDADA"
-                ),
-
-              cidade:
-                null,
-
-              estado:
-                null,
-
-              totalParticipantes:
-                typeof aula.totalParticipantes ===
-                "number"
-                  ? aula.totalParticipantes
-                  : null,
-            })
+              extrairEventosPerfil(
+                respostaAulas.data
+              )
+            )
           );
 
-        setEventos(
-          aulasAoVivo
-        );
+        setEventos(todos);
+
       } catch (erro: any) {
         if (cancelado) {
           return;
@@ -579,6 +541,7 @@ export default function PerfilProfessor({
   }, [
     aba,
     professorId,
+    professorUsuarioId,
   ]);
 
   useEffect(() => {
@@ -1564,6 +1527,11 @@ export default function PerfilProfessor({
 
       {aba === "visao" && (
         <div className="mt-5 px-3 sm:px-4 grid gap-5 sm:gap-6">
+
+          {isOwn && (
+            <MeusPapeisCard />
+          )}
+
           <SectionCard
             title="Informações do Professor"
             right={
@@ -2396,26 +2364,23 @@ export default function PerfilProfessor({
 
       {aba === "eventos" && (
         <div className="mt-4 px-3 sm:px-4 grid gap-4">
+          {isOwn && <div className="flex flex-wrap gap-2"><Link href="/eventos/novo" className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white">+ Criar evento</Link><Link href="/eventos/minhas-lives" className="rounded-lg border border-green-200 px-4 py-2 text-sm">Ver todos os eventos</Link></div>}
+
           <SectionCard
-            title="Aulas ao vivo"
+            title="Eventos e aulas ao vivo"
             right={
               <div className="flex flex-wrap gap-2">
-                {eventos.length > 5 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMostrarTodosEventos(
-                        (anterior) =>
-                          !anterior
-                      )
-                    }
-                    className="rounded-lg border border-green-200 px-3 py-2 text-sm font-semibold text-green-900 hover:bg-green-50"
-                  >
-                    {mostrarTodosEventos
-                      ? "Mostrar menos"
-                      : "Ver todas as aulas"}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMostrarTodosEventos((anterior) => !anterior)
+                  }
+                  className="rounded-lg border border-green-200 px-3 py-2 text-sm font-semibold text-green-900 hover:bg-green-50"
+                >
+                  {mostrarTodosEventos
+                    ? "Mostrar menos"
+                    : `Ver todos os eventos (${eventos.length})`}
+                </button>
               </div>
             }
           >
@@ -2427,79 +2392,22 @@ export default function PerfilProfessor({
               <div className="text-sm text-red-600">{eventosErro}</div>
             ) : eventosVisiveis.length > 0 ? (
               <ul className="grid grid-cols-1 gap-3">
-                {eventosVisiveis.map((evento) => {
-                  const dataEvento = evento.data
-                    ? new Date(evento.data).toLocaleString("pt-BR", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "Data não informada";
-
-                  const local = [evento.cidade, evento.estado]
-                    .filter(Boolean)
-                    .join(" - ");
-
-                  const participantes =
-                    typeof evento.totalParticipantes ===
-                    "number"
-                      ? `${evento.totalParticipantes} participantes`
-                      : "";
-
-                  const href =
-                    `/learning/live?aulaId=${encodeURIComponent(
-                      evento.id
-                    )}`;
-
-                  return (
-                    <li key={`${evento.origem}:${evento.id}`}>
-                      <Link
-                        href={href}
-                        className="flex items-center gap-3 rounded-xl border border-green-100 bg-white/70 p-3 hover:bg-green-50"
-                      >
-                        <CalendarClock className="h-5 w-5 shrink-0 text-green-700" />
-
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-semibold text-green-900">
-                            {evento.titulo}
-                          </div>
-
-                          <div className="text-xs text-green-900/70">
-                            {[
-                              evento.tipoLabel,
-                              dataEvento,
-                              local,
-                              participantes,
-                            ]
-                              .filter(Boolean)
-                              .join(" • ")}
-                          </div>
-
-                          {evento.descricao ? (
-                            <div className="mt-1 line-clamp-2 text-xs text-green-900/70">
-                              {evento.descricao}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="rounded-full border border-green-200 bg-green-50 px-2 py-1 text-[11px] text-green-900">
-                            {String(evento.status || "Evento").replaceAll(
-                              "_",
-                              " ",
-                            )}
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-green-700" />
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {eventosVisiveis.map(evento => (
+                  <li
+                    key={
+                      evento.eventoId
+                        ? `evento:${evento.eventoId}`
+                        : `aula:${evento.aulaAoVivoId}`
+                    }
+                  >
+                    <EventoPerfilCard
+                      evento={evento}
+                    />
+                  </li>
+                ))}
               </ul>
             ) : (
-              <EmptyState text="Nenhuma aula ao vivo futura cadastrada." />
+              <EmptyState text="Nenhum evento ou aula ao vivo futura cadastrada." />
             )}
           </SectionCard>
           {professorId ? (

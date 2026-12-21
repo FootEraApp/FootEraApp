@@ -1,4 +1,3 @@
-// server/controllers/perfilController
 import { Request, Response } from "express";
 import {
   Categoria,
@@ -6,9 +5,7 @@ import {
   MetodologiaAssinaturaStatus,
   StatusUsuarioPapel,
   TipoUsuario,
-  TipoOrganizacao,
-  StatusResponsavelAtleta
-} from "@prisma/client";
+  TipoOrganizacao} from "@prisma/client";
 import { AuthenticatedRequest } from "../middlewares/auth.js";
 import { requireUsage } from "server/lib/usage.js";
 import {
@@ -56,60 +53,8 @@ type AtividadeUI = {
 const DEFAULT_AVATAR = "/assets/usuarios/footera-logo-fundo-verde.png";
 const PONTOS_POR_INDICACAO_APROVADA = 10;
 
-const PLANOS_PRINCIPAIS_BILLING = [
-  "ATLETA_PRO",
-  "ATLETA_LEARNING_1",
-  "ATLETA_LEARNING_3",
 
-  "PROFESSOR_PRO",
-  "PROFESSOR_LEARNING_1",
-  "PROFESSOR_LEARNING_3",
 
-  "OLHEIRO_PRO",
-
-  "ORGANIZACOES_PRO",
-  "ORGANIZACOES_LEARNING_3",
-
-  "LEARNING_3",
-
-  "ATLETA_METODO_1",
-] as const;
-
-function normalizarTipoPlanoPrincipal(tipo: string | null | undefined) {
-  return String(tipo || "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
-
-function planosPrincipaisPermitidosPorTipo(
-  tipoRaw: string | null | undefined,
-): string[] {
-  const tipo = normalizarTipoPlanoPrincipal(tipoRaw);
-
-  if (tipo === "learning" || tipo === "marca" || tipo === "federacao") {
-    return ["LEARNING_3"];
-  }
-
-  if (tipo === "atleta") {
-    return ["ATLETA_PRO", "ATLETA_LEARNING_1", "ATLETA_LEARNING_3"];
-  }
-
-  if (tipo === "professor") {
-    return ["PROFESSOR_PRO", "PROFESSOR_LEARNING_1", "PROFESSOR_LEARNING_3"];
-  }
-
-  if (tipo === "olheiro") {
-    return ["OLHEIRO_PRO"];
-  }
-
-  if (tipo === "clube" || tipo === "escolinha" || tipo === "escola") {
-    return ["ORGANIZACOES_PRO", "ORGANIZACOES_LEARNING_3"];
-  }
-
-  return [];
-}
 
 const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:3001";
 const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:5173";
@@ -198,9 +143,6 @@ function sanitizarUsuarioPerfil(usuario: any, podeMostrarEmail: boolean) {
   };
 }
 
-function inicioDoDia(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
 
 function calcularIdadePorDataNascimento(dataNascimento: Date) {
   const hoje = new Date();
@@ -359,20 +301,33 @@ function pontosDesafioInd(s: any) {
 }
 
 function pontosGrupo(p: any): number {
-  const baseCandidates = [
-    p?.pontosGanhos,
-    p?.desafioEmGrupo?.pontosAcumulados,
-    p?.desafioEmGrupo?.pontosSnapshot,
-  ];
-  const base =
-    baseCandidates
-      .map((v) => Number(v))
-      .find((v) => Number.isFinite(v) && v > 0) ?? 0;
+  if (
+    p?.aprovado === false ||
+    p?.submissaoDesafio?.aprovado === false
+  ) {
+    return 0;
+  }
 
-  const bonus = Number(p?.desafioEmGrupo?.bonus) || 0;
-  const bonusDado = !!p?.desafioEmGrupo?.bonusDado;
+  const pontosRegistrados = p?.pontosGanhos;
 
-  return base + (bonusDado ? bonus : 0);
+  if (
+    pontosRegistrados !== null &&
+    pontosRegistrados !== undefined
+  ) {
+    const valor = Number(pontosRegistrados);
+
+    return Number.isFinite(valor)
+      ? Math.max(0, valor)
+      : 0;
+  }
+
+  const snapshot = Number(
+    p?.desafioEmGrupo?.pontosSnapshot ?? 0
+  );
+
+  return Number.isFinite(snapshot)
+    ? Math.max(0, snapshot)
+    : 0;
 }
 
 async function getParticipacoesGrupo(usuarioId: string, atletaId: string) {
@@ -382,6 +337,11 @@ async function getParticipacoesGrupo(usuarioId: string, atletaId: string) {
         OR: [{ usuarioId }, { submissaoDesafio: { atletaId } }],
       },
       include: {
+        submissaoDesafio: {
+          select: {
+            aprovado: true,
+          },
+        },
         desafioEmGrupo: {
           include: {
             grupo: true,
@@ -813,11 +773,6 @@ export const getPerfilUsuarioMe =
           });
       }
 
-      /*
-       * Quando o contexto ativo é
-       * organizacional, /perfil/me
-       * representa a organização.
-       */
       if (
         activeContext.kind ===
         "ORGANIZATION"
@@ -873,11 +828,6 @@ export const getPerfilUsuarioMe =
         }
       }
 
-      /*
-       * Só sincroniza categoria quando
-       * o perfil ativo é realmente
-       * Atleta.
-       */
       if (
         activeContext
           .tipoUsuario ===
@@ -961,28 +911,6 @@ export const getBadgesMe = async (req: AuthenticatedRequest, res: Response) => {
   return getBadges(req as any, res);
 };
 
-export const getTreinosPorUsuario = async (req: Request, res: Response) => {
-  const { id } = req.params;
-
-  try {
-    const treinos = await prisma.treinoRealizado.findMany({
-      where: { usuarioId: id },
-      include: { treino: true },
-      orderBy: { dataExpiracao: "desc" },
-    });
-
-    const resultado = treinos.map((t: any) => ({
-      titulo: t.treino?.nome || "Treino",
-      dataExpiracao: t.dataExpiracao,
-      local: t.local || "Local não informado",
-    }));
-
-    return res.json(resultado);
-  } catch (err) {
-    console.error("Erro ao buscar treinos:", err);
-    return res.status(500).json({ message: "Erro ao buscar treinos." });
-  }
-};
 
 export const getAtividadesRecentes = async (
   req: AuthenticatedRequest,
@@ -2147,7 +2075,6 @@ export const getPerfilUsuario = async (req: Request, res: Response) => {
 
     const viewerId = (req as any)?.userId ? String((req as any).userId) : null;
     const isOwnProfile = !!viewerId && viewerId === usuario.id;
-    const isAdmin = isAdminFromReq(req);
 
     const papelRecebido = Array.isArray(req.query?.papel)
       ? req.query.papel[0]
@@ -2212,8 +2139,6 @@ export const getPerfilUsuario = async (req: Request, res: Response) => {
         (papel) => papel === String(usuario.tipo),
       );
 
-      // Compatibilidade temporária com usuários antigos que ainda não tenham
-      // recebido a linha correspondente na tabela UsuarioPapel.
       if (!papelDoUsuario && !papelPrincipalEquivalente) {
         return res.status(404).json({
           code: "PROFILE_ROLE_NOT_FOUND",
@@ -2615,8 +2540,6 @@ export const getPerfilUsuario = async (req: Request, res: Response) => {
         "Responsavel";
     }
 
-    // Um papel PENDENTE ainda não possui sua tabela específica. Retornamos o
-    // papel solicitado com formulário vazio para que o proprietário o configure.
     if (tipoSolicitado && !tipoPerfil) {
       tipoPerfil = tipoSolicitado;
       dadosEspecificos = {};
@@ -3057,11 +2980,6 @@ export const atualizarPerfil = async (
       usuario = {
         ...usuario,
 
-        /*
-        * Menor de 12 não pode alterar
-        * sozinho dados de identidade,
-        * contato ou endereço.
-        */
         email:
           usuarioAtual.email,
 
@@ -3107,13 +3025,6 @@ export const atualizarPerfil = async (
     if (edicaoGerenciada) {
       usuario = {
         ...usuario,
-
-        /*
-        * O responsável pode editar
-        * o perfil do atleta, mas não
-        * as credenciais/identidade
-        * sensíveis da conta.
-        */
         email:
           usuarioAtual.email,
 
@@ -3293,13 +3204,6 @@ export const atualizarPerfil = async (
       }
     }
 
-
-    // Primeira definição do nascimento:
-    // permitida apenas se o cadastro ainda não possui data.
-    //
-    // O updateMany condicional evita sobrescrever uma data
-    // que tenha sido definida por outra requisição concorrente.
-
     if (
       usuarioAtual.dataNascimento === null &&
       dataNascimentoFinal !== null
@@ -3312,9 +3216,6 @@ export const atualizarPerfil = async (
           },
           data: {
             dataNascimento: dataNascimentoFinal,
-
-            // A primeira definição não libera o cupom
-            // imediatamente. Aplica 30 dias de carência.
             aniversarioElegivelApartirDe: new Date(
               Date.now() + 30 * 24 * 60 * 60 * 1000
             ),
@@ -5563,8 +5464,6 @@ export const upgradeLearningProfile = async (
             req.body?.dataNascimento
           );
 
-        // Bloqueia a linha da conta para serializar
-        // duas operações de cadastro simultâneas.
         await tx.$queryRaw`
           SELECT "id"
           FROM "Usuario"
@@ -5745,10 +5644,6 @@ export const upgradeLearningProfile = async (
             TipoUsuario.Professor
           );
 
-          // NOVO:
-          // se esta mesma conta já possuir
-          // Clube ou Escolinha, cria os pivôs
-          // ProfessorClube / ProfessorEscolinha.
           await sincronizarProfessorProprio({
             usuarioId,
             tx,

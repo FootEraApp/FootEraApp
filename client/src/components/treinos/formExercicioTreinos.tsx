@@ -1,4 +1,3 @@
-// client/src/components/treinos/formExercicioTreinos
 import { toast } from "@/lib/toast";
 "use client";
 

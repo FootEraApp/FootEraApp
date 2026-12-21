@@ -1,6 +1,4 @@
-
 import { Prisma } from "@prisma/client";
-
 import type {
   EstornoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
@@ -32,12 +30,12 @@ export function avaliarListaEstornosCompensacaoEvento(
     pagamentoId: entrada.pagamentoId,
     decisao,
     motivo,
-    quantidadeEstornos: entrada.estornos.length,
+    quantidadeEstornos:
+      Array.isArray(entrada.estornos)
+        ? entrada.estornos.length
+        : 0,
     totalAprovado: totalAprovado.toFixed(2),
     totalPendente: totalPendente.toFixed(2),
-
-    // Nenhuma classificação autoriza estorno
-    // ou atualização financeira automática.
     executarNovoEstorno: false,
     atualizarPagamento: false,
     confirmarCompensacao: false,
@@ -106,9 +104,6 @@ export function avaliarListaEstornosCompensacaoEvento(
         ? ""
         : String(estorno.payment_id).trim();
 
-    // Exigir vínculo explícito ao pagamento.
-    // Não aceitar o pagamento apenas porque
-    // ele foi usado no caminho da URL.
     if (
       !/^\d+$/.test(id) ||
       ids.has(id) ||

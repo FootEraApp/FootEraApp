@@ -5,6 +5,8 @@ import {
   assignDesafioAoGrupo,
   submeterDesafioGrupo,
   getDesafioEmGrupo,
+  invalidarSubmissaoDesafioGrupo,
+  revalidarSubmissaoDesafioGrupo,
 } from "../controllers/desafioGrupoController.js";
 import {
   criarGrupo,
@@ -20,6 +22,16 @@ import {
 
 const router = express.Router();
 
+router.patch(
+  "/desafios-grupo/submissoes/:submissaoId/invalidar",
+  authenticateToken,
+  invalidarSubmissaoDesafioGrupo
+);
+router.patch(
+  "/desafios-grupo/submissoes/:submissaoId/revalidar",
+  authenticateToken,
+  revalidarSubmissaoDesafioGrupo
+);
 router.post("/desafios-grupo/:desafioEmGrupoId/submissoes", authenticateToken, submeterDesafioGrupo);
 router.get("/me", authenticateToken, listarMeusGrupos);
 router.get("/:grupoId/usuarios-adicionaveis", authenticateToken, listarUsuariosAdicionaveisNoGrupo);

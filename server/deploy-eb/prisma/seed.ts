@@ -123,7 +123,7 @@ async function main() {
     )
   ) as Record<string, string>;
 
-  const clube1 = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { nomeDeUsuario: 'clube_footera' },
     update: {},
     create: {
@@ -160,7 +160,7 @@ async function main() {
     }
   });
 
-  const clube2 = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { nomeDeUsuario: 'clube_teste' },
     update: {},
     create: {
@@ -418,7 +418,7 @@ async function main() {
     },
   });
 
-  const olheiroJoao = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { nomeDeUsuario: 'olheiro_joao' },
     update: {},
     create: {
@@ -444,7 +444,7 @@ async function main() {
     }
   });
 
-  const atletaLucas = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { nomeDeUsuario: 'lucas.ferreira' },
     update: {},
     create: {
@@ -479,7 +479,7 @@ async function main() {
     }
   });
 
-  const atletaAna = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { nomeDeUsuario: 'ana.mendes' },
     update: {},
     create: {

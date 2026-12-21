@@ -82,16 +82,3 @@ export function montarExerciciosParaPayload(lista: ExItemUI[]): ExPayload[] {
     })
     .filter(isExPayload);
 }
-
-export function parseRepeticoesStr(str?: string) {
-  if (!str) return { series: "", repeticoes: "" };
-
-  const trimmed = str.trim();
-  const m = trimmed.match(/^(\d+)\s*[xX]\s*(\d+)$/);
-
-  if (!m) {
-    return { series: "", repeticoes: trimmed };
-  }
-
-  return { series: m[1], repeticoes: m[2] };
-}

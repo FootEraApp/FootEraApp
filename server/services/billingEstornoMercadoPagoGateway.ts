@@ -1,24 +1,15 @@
-// server/services/billingEstornoMercadoPagoGateway.ts
 import { prisma } from "../prisma.js";
 import { Prisma } from "@prisma/client";
-
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
 import {
   consultarEstornosPagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
-
-/**
- * Gateway de consulta dos estornos de eventos.
- *
- * SEGURANÇA:
- * - Consulta somente estornos existentes.
- * - Não cria novas solicitações de estorno.
- * - Não altera o banco de dados.
- * - Não confirma compensações.
- * - Não concede nem revoga benefícios.
- *
- * O envio real permanece desabilitado até
- * a homologação da operação externa.
- */
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
 export type EvidenciaEstornoMercadoPago = {
   pagamentoProviderRef: string;
@@ -219,7 +210,6 @@ export async function testarTransporteEstornoMercadoPagoQa(
           Accept: "application/json",
         },
 
-        // Reembolso TOTAL: não informar amount.
         body: "{}",
         signal:
           AbortSignal.timeout(10000),
@@ -236,8 +226,6 @@ export async function testarTransporteEstornoMercadoPagoQa(
   }
 
   if (!response.ok) {
-    // HTTP com erro não comprova que o estorno
-    // deixou de ser executado pelo provedor.
     return {
         ...resultadoBase,
         resultado: "DESCONHECIDO",
@@ -375,10 +363,26 @@ export async function executarPostEstornoAutorizadoMercadoPago(
     );
   }
 
-  // A autorização será consumida antes do POST.
-  // A transação NÃO inclui nenhuma chamada HTTP.
   const autorizada = await prisma.$transaction(
     async (tx) => {
+      const bloqueio = await tx.$queryRaw<
+        Array<{ id: string }>
+      >`
+        SELECT "id"
+        FROM "Pagamento"
+        WHERE "id" = ${args.pagamentoId}
+        FOR UPDATE
+      `;
+
+      if (bloqueio.length !== 1) {
+        return false;
+      }
+
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        args.pagamentoId
+      );
+
       const compensacao =
         await tx.billingCompensacaoEvento.findUnique({
           where: {
@@ -391,11 +395,20 @@ export async function executarPostEstornoAutorizadoMercadoPago(
           },
         });
 
+      if (!compensacao) {
+        return false;
+      }
+
       const tentativa =
-        compensacao?.historicoTentativas[0];
+        compensacao.historicoTentativas[0];
+
+      const recurso =
+        identificarRecursoCompensavel(
+          compensacao.pendencia,
+          compensacao.pagamento.plano,
+        );
 
       if (
-        !compensacao ||
         compensacao.status !==
           "AGUARDANDO_CONFIRMACAO" ||
         compensacao.tentativas !== 1 ||
@@ -434,14 +447,11 @@ export async function executarPostEstornoAutorizadoMercadoPago(
         !compensacao.pagamento.valor.equals(
           compensacao.valor
         ) ||
-        compensacao.pagamento.plano !==
-          `EVENTO:${compensacao.pendencia.eventoId}` ||
+        !recurso ||
         compensacao.pendencia.pagamentoId !==
           args.pagamentoId ||
         compensacao.pendencia.providerRef !==
           args.pagamentoProviderRef ||
-        compensacao.pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
           compensacao.pendencia.status
         ) ||
@@ -454,21 +464,21 @@ export async function executarPostEstornoAutorizadoMercadoPago(
         return false;
       }
 
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: { pagamentoId: args.pagamentoId },
-        });
-
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId: compensacao.pendencia.eventoId,
-            usuarioId: compensacao.pagamento.usuarioId,
-            status: { not: "CANCELADA" },
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
+            pagamentoId: args.pagamentoId,
+            usuarioId:
+              compensacao.pagamento.usuarioId,
+            recurso,
           },
-        });
+        );
 
-      if (beneficios !== 0 || inscricoes !== 0) {
+      if (
+        acessos.possuiBeneficio ||
+        acessos.possuiAcesso
+      ) {
         return false;
       }
 
@@ -496,8 +506,7 @@ export async function executarPostEstornoAutorizadoMercadoPago(
       ) {
         return false;
       }
-      // Apenas uma chamada concorrente pode
-      // transformar NULL em data.
+
       const consumida =
         await tx.billingCompensacaoTentativa.updateMany({
           where: {
@@ -545,8 +554,6 @@ export async function executarPostEstornoAutorizadoMercadoPago(
     );
   }
 
-  // A autorização já foi persistida.
-  // Daqui em diante, uma falha não libera novo POST.
   const base = {
     pagamentoProviderRef: args.pagamentoProviderRef,
   };
@@ -665,11 +672,4 @@ export async function executarPostEstornoAutorizadoMercadoPago(
     statusHttp: resposta.status,
     motivo: "RESPOSTA_APROVADA_REQUER_GET",
   };
-}
-
-export async function solicitarEstornoMercadoPago():
-  Promise<never> {
-  throw new Error(
-    "BILLING_ESTORNO_ENVIO_REAL_DESABILITADO"
-  );
 }

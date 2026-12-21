@@ -1,4 +1,7 @@
-
+import {
+  identificarRecursoCompensavel,
+  consultarImpedimentosCompensacao,
+} from "./billingCompensacaoRecursoService.js";
 import { prisma } from "../prisma.js";
 import { Prisma } from "@prisma/client";
 import {
@@ -6,18 +9,11 @@ import {
 } from "./billingCompensacaoEventoVerificadaService.js";
 import {
   consultarEvidenciaEstornoMercadoPago,
-  testarTransporteEstornoMercadoPagoQa,
   executarPostEstornoAutorizadoMercadoPago,
 } from "./billingEstornoMercadoPagoGateway.js";
 import {
   finalizarCompensacaoEventoVerificada,
 } from "./billingCompensacaoEventoFinalizacaoService.js";
-import {
-  iniciarTentativaCompensacaoQa,
-  reservarChaveOperacaoCompensacaoQa,
-  registrarIntencaoEnvioEstornoQa,
-  avaliarRetomadaCompensacaoQa,
-} from "./billingCompensacaoEventoTentativaQaService.js";
 import {
   consultarEstornosPagamentoMercadoPago,
 } from "./billingConciliacaoMercadoPagoService.js";
@@ -26,6 +22,9 @@ import {
   consumirAutorizacaoEstornoNaAquisicao,
   validarAutorizacaoEstornoAntesDoPreparo,
 } from "./billingEstornoAdministrativoService.js";
+import {
+  exigirAusenciaVendaCreatorCompensacaoTx,
+} from "./billingCancelamentoInscricaoProtecaoService.js";
 
 function validarAmbienteEnvioQa(): void {
   let db: URL;
@@ -84,147 +83,7 @@ function validarPagamentoId(pagamentoId: string): void {
   }
 }
 
-/**
- * Prepara, adquire, reserva e registra intenção.
- *
- * Não executar duas vezes para tentar novamente
- * um envio externo.
- *
- * As funções internas fazem aquisição condicional.
- * Se qualquer etapa falhar, nenhuma chamada externa
- * será feita e a situação deverá ser conciliada.
- */
-export async function prepararIntencaoEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
 
-  const preparada =
-    await prepararCompensacaoEventoVerificada(
-      pagamentoId
-    );
-
-  if (
-    preparada.compensacao.pagamentoId !== pagamentoId
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_PREPARACAO_DIVERGENTE"
-    );
-  }
-
-  const aquisicao =
-    await iniciarTentativaCompensacaoQa(pagamentoId);
-
-  if (!aquisicao.adquirida) {
-    const retomada =
-      await avaliarRetomadaCompensacaoQa(pagamentoId);
-
-    return {
-      pagamentoId,
-      executouEstorno: false,
-      intencaoRegistrada: false,
-      requerConciliacao: true,
-      motivo: "TENTATIVA_JA_EXISTENTE",
-      retomada,
-    };
-  }
-
-  const reserva =
-    await reservarChaveOperacaoCompensacaoQa(
-      pagamentoId
-    );
-
-  if (!reserva.reservada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_RESERVA_NAO_CONFIRMADA"
-    );
-  }
-
-  const chaveEsperada =
-    `footera-evento-refund-${pagamentoId}`;
-
-  if (reserva.chaveIdempotencia !== chaveEsperada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_CHAVE_DIVERGENTE"
-    );
-  }
-
-  const intencao =
-    await registrarIntencaoEnvioEstornoQa(
-      pagamentoId
-    );
-
-  if (!intencao.registrada) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_INTENCAO_NAO_CONFIRMADA"
-    );
-  }
-
-  if (
-    intencao.chaveIdempotencia !== chaveEsperada ||
-    intencao.operacaoExternaExecutada !== false
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_ESTADO_INVALIDO"
-    );
-  }
-
-  const retomada =
-    await avaliarRetomadaCompensacaoQa(
-      pagamentoId
-    );
-
-  if (
-    retomada.motivo !==
-      "INTENCAO_PERSISTIDA_SEM_CONFIRMACAO" ||
-    retomada.podeEnviarEstorno !== false ||
-    retomada.podeRepetirEstorno !== false
-  ) {
-    throw new Error(
-      "BILLING_COMPENSACAO_ENVIO_RETOMADA_INCONSISTENTE"
-    );
-  }
-
-  return {
-    pagamentoId,
-    compensacaoId: intencao.compensacaoId,
-    tentativaId: intencao.tentativaId,
-    chaveIdempotencia: chaveEsperada,
-
-    intencaoRegistrada: true,
-    executouEstorno: false,
-    requerConciliacao: true,
-
-    motivo: "INTENCAO_QA_REGISTRADA_SEM_ENVIO",
-    retomada,
-  };
-}
-
-/**
- * Consulta o estado da compensação em QA.
- *
- * Apenas observação.
- * Nunca reenvia um estorno.
- */
-export async function consultarRetomadaEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
-
-  const retomada =
-    await avaliarRetomadaCompensacaoQa(
-      pagamentoId
-    );
-
-  return {
-    ...retomada,
-    executarNovoEstorno: false,
-    atualizarPagamento: false,
-    confirmarCompensacao: false,
-  };
-}
 
 function validarAmbienteEstornoReal(): void {
   if (
@@ -260,9 +119,6 @@ export async function prepararEnvioEstornoReal(
   validarAmbienteEstornoReal();
   validarPagamentoId(pagamentoId);
 
-  // Comprova previamente que o pagamento externo
-  // está elegível à compensação.
-  // Não envia estorno ao Mercado Pago.
   const preparada =
     await prepararCompensacaoEventoVerificada(
       pagamentoId
@@ -309,6 +165,11 @@ export async function prepararEnvioEstornoReal(
         );
       }
 
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        pagamentoId
+      );
+
       const c =
         await tx.billingCompensacaoEvento.findUnique({
           where: { pagamentoId },
@@ -331,6 +192,12 @@ export async function prepararEnvioEstornoReal(
       const valorCentavos =
         c.valor.mul(100).toNumber();
 
+      const recurso =
+        identificarRecursoCompensavel(
+          c.pendencia,
+          c.pagamento.plano,
+        );
+
       if (
         c.status !== "PREPARADA" ||
         c.tentativas !== 0 ||
@@ -343,16 +210,13 @@ export async function prepararEnvioEstornoReal(
         c.pagamento.provider !== "MERCADOPAGO" ||
         c.pagamento.providerRef !== c.providerRef ||
         !/^\d+$/.test(c.providerRef) ||
-        c.pagamento.plano !==
-          `EVENTO:${c.pendencia.eventoId}` ||
+        !recurso ||
         c.pendencia.pagamentoId !== pagamentoId ||
         c.pendencia.providerRef !== c.providerRef ||
         !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
         c.pendencia.status
         ) ||
         c.pendencia.resolvidoEm !== null ||
-        c.pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         c.moeda !== "BRL" ||
         c.pagamento.moeda !== "BRL" ||
         c.pendencia.moeda !== "BRL" ||
@@ -366,25 +230,19 @@ export async function prepararEnvioEstornoReal(
         );
       }
 
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: { pagamentoId },
-        });
-
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId: c.pendencia.eventoId,
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
+            pagamentoId,
             usuarioId: c.pagamento.usuarioId,
-            status: {
-              not: "CANCELADA",
-            },
+            recurso,
           },
-        });
+        );
 
       if (
-        beneficios !== 0 ||
-        inscricoes !== 0
+        acessos.possuiBeneficio ||
+        acessos.possuiAcesso
       ) {
         throw new Error(
           "BILLING_ESTORNO_ACESSO_EXISTENTE"
@@ -501,11 +359,8 @@ export async function consultarRetomadaEstornoReal(
       tentativa?.requisicaoEnviadaEm ?? null,
     operacaoExternaExecutada:
       tentativa?.operacaoExternaExecutada ?? false,
-
-    // Reentrada é sempre somente leitura.
     podeEnviarNovoEstorno: false,
     podeRepetirEstorno: false,
-
     requerConciliacao:
       c.status !== "CONFIRMADA",
   };
@@ -551,6 +406,11 @@ async function executarAquisicaoEnvioEstorno(
         );
       }
 
+      await exigirAusenciaVendaCreatorCompensacaoTx(
+        tx,
+        pagamentoId
+      );
+
       const c =
         await tx.billingCompensacaoEvento.findUnique({
           where: { pagamentoId },
@@ -576,6 +436,12 @@ async function executarAquisicaoEnvioEstorno(
       const centavos =
         c.valor.mul(100).toNumber();
 
+      const recurso =
+        identificarRecursoCompensavel(
+          c.pendencia,
+          c.pagamento.plano,
+        );
+
       if (
         c.status !== "AGUARDANDO_CONFIRMACAO" ||
         c.confirmadoEm !== null ||
@@ -599,16 +465,13 @@ async function executarAquisicaoEnvioEstorno(
         c.pagamento.provider !== "MERCADOPAGO" ||
         c.pagamento.providerRef !== c.providerRef ||
         !/^\d+$/.test(c.providerRef) ||
-        c.pagamento.plano !==
-          `EVENTO:${c.pendencia.eventoId}` ||
+        !recurso ||
         c.pendencia.pagamentoId !== pagamentoId ||
         c.pendencia.providerRef !== c.providerRef ||
         c.pendencia.resolvidoEm !== null ||
         !["PENDENTE_ANALISE", "EM_ANALISE"].includes(
           c.pendencia.status
         ) ||
-        c.pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         c.moeda !== "BRL" ||
         c.pagamento.moeda !== "BRL" ||
         c.pendencia.moeda !== "BRL" ||
@@ -625,21 +488,20 @@ async function executarAquisicaoEnvioEstorno(
         };
       }
 
-      const beneficios =
-        await tx.pagamentoBeneficio.count({
-          where: { pagamentoId },
-        });
-
-      const inscricoes =
-        await tx.inscricaoEvento.count({
-          where: {
-            eventoId: c.pendencia.eventoId,
+      const acessos =
+        await consultarImpedimentosCompensacao(
+          tx,
+          {
+            pagamentoId,
             usuarioId: c.pagamento.usuarioId,
-            status: { not: "CANCELADA" },
+            recurso,
           },
-        });
+        );
 
-      if (beneficios !== 0 || inscricoes !== 0) {
+      if (
+        acessos.possuiBeneficio ||
+        acessos.possuiAcesso
+      ) {
         throw new Error(
           "BILLING_ENVIO_ACESSO_FINANCEIRO_EXISTENTE"
         );
@@ -731,16 +593,6 @@ export async function adquirirExecucaoEnvioEstornoReal(
   );
 }
 
-export async function adquirirExecucaoEnvioEstornoQa(
-  pagamentoId: string
-) {
-  await validarBancoRealQa();
-
-  return executarAquisicaoEnvioEstorno(
-    pagamentoId,
-    "QA"
-  );
-}
 
 
 type ModoRegistroEstorno = "REAL" | "QA";
@@ -789,8 +641,6 @@ async function persistirResultadoEstornoConfirmado(
     );
   }
 
-  // A verificação acontece ANTES da transação.
-  // Nenhum HTTP é executado dentro do FOR UPDATE.
   const evidencia = await verificarEvidencia({
     pagamentoProviderRef: compensacao.providerRef,
     estornoProviderRef,
@@ -798,8 +648,6 @@ async function persistirResultadoEstornoConfirmado(
     moeda: compensacao.moeda,
   });
 
-  // A resposta do verificador também é validada
-  // por este núcleo, independentemente do modo.
   if (
     evidencia.pagamentoProviderRef !==
       compensacao.providerRef ||
@@ -850,8 +698,6 @@ async function persistirResultadoEstornoConfirmado(
       const chaveEsperada =
         `footera-evento-refund-${pagamentoId}`;
 
-      // A evidência obtida anteriormente não pode
-      // ser aplicada a uma compensação que mudou.
       if (
         atual.providerRef !==
           compensacao.providerRef ||
@@ -869,13 +715,13 @@ async function persistirResultadoEstornoConfirmado(
         atual.pagamento.provider !== "MERCADOPAGO" ||
         atual.pagamento.providerRef !==
           atual.providerRef ||
-        atual.pagamento.plano !==
-          `EVENTO:${atual.pendencia.eventoId}` ||
+        !identificarRecursoCompensavel(
+          atual.pendencia,
+          atual.pagamento.plano,
+        ) ||
         atual.pendencia.pagamentoId !== pagamentoId ||
         atual.pendencia.providerRef !==
           atual.providerRef ||
-        atual.pendencia.motivo !==
-          "BILLING_EVENT_CAPACITY_EXCEEDED" ||
         !atual.pagamento.valor.equals(atual.valor) ||
         !atual.pendencia.valor.equals(atual.valor) ||
         atual.pagamento.moeda !== "BRL" ||
@@ -886,8 +732,6 @@ async function persistirResultadoEstornoConfirmado(
         );
       }
 
-      // Permite consultar novamente a mesma evidência
-      // antes da finalização.
       if (
         atual.status === "AGUARDANDO_CONFIRMACAO" &&
         atual.tentativas === 1 &&
@@ -981,13 +825,6 @@ async function persistirResultadoEstornoConfirmado(
   );
 }
 
-/**
- * Produção: somente evidência consultada
- * diretamente no Mercado Pago.
- *
- * Nunca confia em dados de evidência recebidos
- * de um cliente HTTP ou de uma rota pública.
- */
 export async function registrarResultadoEnvioEstornoReal(
   pagamentoId: string,
   estornoProviderRef: string
@@ -1004,30 +841,6 @@ export async function registrarResultadoEnvioEstornoReal(
   );
 }
 
-/**
- * QA: permite testar o mesmo núcleo transacional
- * com uma evidência inteiramente simulada.
- *
- * Não consulta o Mercado Pago.
- * Não envia POST.
- * Não finaliza compensação.
- *
- * Só funciona no banco footera_billing_qa.
- */
-export async function registrarResultadoEnvioEstornoQa(
-  pagamentoId: string,
-  estornoProviderRef: string,
-  evidenciaSimulada: EvidenciaEstornoValidada
-) {
-  await validarBancoRealQa();
-
-  return persistirResultadoEstornoConfirmado(
-    pagamentoId,
-    estornoProviderRef,
-    "QA",
-    async () => evidenciaSimulada
-  );
-}
 
 export async function conciliarEstornoReal(
   pagamentoId: string
@@ -1085,7 +898,7 @@ export async function conciliarEstornoReal(
         investigacao,
     };
     }
-    
+
     if (!retomada.operacaoExternaExecutada) {
     await registrarResultadoEnvioEstornoReal(
         pagamentoId,
@@ -1250,121 +1063,6 @@ export async function investigarEstornoSemReferenciaReal(
     };
 }
 
-/**
- * Fluxo integrado QA:
- * aquisição exclusiva -> POST interceptado ->
- * validação -> persistência da evidência simulada.
- *
- * Nunca usa o token real.
- * Nunca finaliza pagamentos.
- * Nunca executa uma segunda requisição após
- * uma tentativa adquirida.
- *
- * Não registrar em controllers, rotas ou schedulers.
- */
-export async function executarFluxoEstornoIntegradoQa(
-  pagamentoId: string,
-  fetchSimulado: typeof fetch,
-  evidenciaSimulada: EvidenciaEstornoValidada
-) {
-  await validarBancoRealQa();
-  validarPagamentoId(pagamentoId);
-
-  if (
-    process.env.ENABLE_EVENT_REFUNDS_REAL === "true"
-  ) {
-    throw new Error(
-      "BILLING_FLUXO_INTEGRADO_QA_INSEGURO"
-    );
-  }
-
-  const aquisicao =
-    await adquirirExecucaoEnvioEstornoQa(pagamentoId);
-
-  if (!aquisicao.adquirida) {
-    return {
-      pagamentoId,
-      adquirida: false as const,
-      executouTransporte: false,
-      requerConciliacao: true,
-      motivo: aquisicao.motivo,
-    };
-  }
-
-  // Somente a aquisição vencedora chega aqui.
-  // Token fictício e fetch injetado.
-  const resultado =
-    await testarTransporteEstornoMercadoPagoQa({
-      pagamentoProviderRef:
-        aquisicao.pagamentoProviderRef,
-      chaveIdempotencia:
-        aquisicao.chaveIdempotencia,
-      valorEsperadoCentavos:
-        aquisicao.valorCentavos,
-      token: "TOKEN_QA_FICTICIO",
-      fetchImpl: fetchSimulado,
-    });
-
-  if (
-    resultado.resultado !== "CONFIRMADO" ||
-    !resultado.estornoProviderRef
-  ) {
-    return {
-      pagamentoId,
-      adquirida: true as const,
-      executouTransporte: true,
-      requerConciliacao: true,
-      motivo: resultado.motivo,
-      resultado: resultado.resultado,
-      estornoProviderRef:
-        resultado.estornoProviderRef,
-    };
-  }
-
-  // O retorno do transporte e a evidência simulada
-  // precisam identificar exatamente o mesmo estorno.
-  if (
-    evidenciaSimulada.estornoProviderRef !==
-      resultado.estornoProviderRef ||
-    evidenciaSimulada.pagamentoProviderRef !==
-      aquisicao.pagamentoProviderRef ||
-    evidenciaSimulada.status !== "approved" ||
-    evidenciaSimulada.moeda !== aquisicao.moeda ||
-    !new Prisma.Decimal(
-      evidenciaSimulada.valor
-    ).mul(100).equals(
-      aquisicao.valorCentavos
-    )
-  ) {
-    return {
-      pagamentoId,
-      adquirida: true as const,
-      executouTransporte: true,
-      requerConciliacao: true,
-      motivo: "EVIDENCIA_SIMULADA_DIVERGENTE",
-      resultado: "DESCONHECIDO" as const,
-    };
-  }
-
-  const registro =
-    await registrarResultadoEnvioEstornoQa(
-      pagamentoId,
-      resultado.estornoProviderRef,
-      evidenciaSimulada
-    );
-
-  return {
-    pagamentoId,
-    adquirida: true as const,
-    executouTransporte: true,
-    requerConciliacao: false,
-    motivo: "EVIDENCIA_QA_PERSISTIDA",
-    resultado: resultado.resultado,
-    estornoProviderRef:
-      resultado.estornoProviderRef,
-    registro,
-  };
-}
 
 export async function executarEstornoRealControlado(
   pagamentoId: string,
@@ -1374,8 +1072,6 @@ export async function executarEstornoRealControlado(
   validarPagamentoId(pagamentoId);
   await validarExecutorEstorno(executorId);
 
-  // Impede repetir o preparo de uma compensação
-  // que já possui tentativa.
   const existente =
     await prisma.billingCompensacaoEvento.findUnique({
       where: { pagamentoId },
@@ -1399,8 +1095,6 @@ export async function executarEstornoRealControlado(
     };
   }
 
-  // Bloqueia o preparo antes de criar uma tentativa
-  // quando não existe aprovação administrativa válida.
   await validarAutorizacaoEstornoAntesDoPreparo(
     pagamentoId,
     executorId
@@ -1422,17 +1116,14 @@ export async function executarEstornoRealControlado(
       motivo: aquisicao.motivo,
     };
   }
-  
-  // A aquisição já foi persistida.
-  // Qualquer falha posterior exige conciliação.
-  // Nunca executar novamente o POST.
+
   let resposta: Awaited<
     ReturnType<
       typeof executarPostEstornoAutorizadoMercadoPago
     >
   >;
 
-  try {    
+  try {
     resposta =
     await executarPostEstornoAutorizadoMercadoPago({
         pagamentoId,

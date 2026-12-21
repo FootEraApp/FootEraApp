@@ -86,67 +86,7 @@ function extrairConquista(
   };
 }
 
-function papelDoContexto(
-  contextoKey?: string | null
-) {
-  const key =
-    String(
-      contextoKey ?? ""
-    ).trim();
 
-  if (
-    !key.startsWith(
-      "personal:"
-    )
-  ) {
-    return null;
-  }
-
-  return (
-    key.slice(
-      "personal:".length
-    ) || null
-  );
-}
-
-function getAutorHref(
-  post:
-    | PostagemComUsuario
-    | null
-    | undefined
-) {
-  if (!post) {
-    return "#";
-  }
-
-  if (post.organizacao?.id) {
-    return `/organizacao/${encodeURIComponent(
-      post.organizacao.id
-    )}`;
-  }
-
-  const usuarioId =
-    post.usuario?.id ??
-    post.usuarioId ??
-    "";
-
-  const papel =
-    papelDoContexto(
-      post.autorContextoKey
-    ) ??
-    post.usuario?.tipo ??
-    null;
-
-  return papel
-    ? `/perfil/${encodeURIComponent(
-        usuarioId
-      )}?papel=${encodeURIComponent(
-        papel
-      )}`
-    : `/perfil/${encodeURIComponent(
-        usuarioId
-      )}`;
-}
 
 function PostUnico(): JSX.Element {
   const [match, params] = useRoute<{ id: string }>("/post/:id");
@@ -789,7 +729,6 @@ function PostUnico(): JSX.Element {
             shadow-sm
           "
         >
-          {/* CABEÇALHO */}
           <div className="flex items-center gap-3 px-5 pt-5">
             {linkAutor ? (
               <Link
@@ -882,7 +821,6 @@ function PostUnico(): JSX.Element {
             )}
           </div>
 
-          {/* REPOST */}
           {post.repostOf && (
             <p className="px-5 pt-3 text-xs text-gray-500">
               Repostou de{" "}
@@ -896,7 +834,6 @@ function PostUnico(): JSX.Element {
             </p>
           )}
 
-          {/* CONTEÚDO */}
           <div className="px-5 pb-5 pt-4">
             {post.repostOf ? (
               <>
@@ -1089,7 +1026,6 @@ function PostUnico(): JSX.Element {
                 </video>
               )}
 
-            {/* AÇÕES */}
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4">
               <button
                 type="button"
@@ -1222,7 +1158,6 @@ function PostUnico(): JSX.Element {
           </div>
         </article>
 
-        {/* COMENTÁRIOS */}
         <section
           id="comentarios-post"
           className="

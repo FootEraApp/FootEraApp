@@ -120,6 +120,10 @@ function categoriaHabilitadaPorPreferencia(
       ? params.toUpperCase()
       : String(params?.tipo ?? "").toUpperCase();
 
+  if (tipo === "EVENTO") {
+    return prefs.notifEventos;
+  }
+
   const tituloNotificacao =
     typeof params === "string"
       ? ""
@@ -252,7 +256,7 @@ export async function enviarPushParaUsuario(params: {
     badge: "/icon-192.png",
   });
 
-  const results = await Promise.allSettled(
+  await Promise.allSettled(
     subscriptions.map(async (sub) => {
       try {
         await webpush.sendNotification(
@@ -291,6 +295,49 @@ export async function enviarPushParaUsuario(params: {
   );
 }
 
+export async function distribuirNotificacaoPersistida(
+  notificacaoId: string,
+) {
+  const notificacao =
+    await prisma.notificacao.findUnique({
+      where: {
+        id: notificacaoId,
+      },
+    });
+
+  if (!notificacao) {
+    return;
+  }
+
+  const ambienteQa =
+    process.env.NODE_ENV === "test" ||
+    process.env.FOOTERA_QA_EVENTOS === "true";
+
+  await Promise.allSettled([
+    recomputeAndEmitBadge(
+      notificacao.usuarioId
+    ),
+  ]);
+
+  if (ambienteQa) {
+    return;
+  }
+
+  const payload = {
+    usuarioId: notificacao.usuarioId,
+    titulo: notificacao.titulo,
+    mensagem: notificacao.mensagem,
+    tipo: notificacao.tipo,
+    link: notificacao.link,
+    notificacaoId: notificacao.id,
+  };
+
+  await Promise.allSettled([
+    enviarPushParaUsuario(payload),
+    enviarPushNativoParaUsuario(payload),
+  ]);
+}
+
 export async function criarNotificacaoEEnviarPush(params: {
   usuarioId: string;
   titulo: string;
@@ -317,7 +364,6 @@ export async function criarNotificacaoEEnviarPush(params: {
   let not;
 
   if (!params.agrupamentoKey) {
-    // Notificações normais continuam independentes.
     not = await prisma.notificacao.create({
       data: {
         ...dados,
@@ -328,8 +374,6 @@ export async function criarNotificacaoEEnviarPush(params: {
     const agrupamentoKey = params.agrupamentoKey;
 
     try {
-      // Primeira mensagem da conversa:
-      // cria um único aviso.
       not = await prisma.notificacao.create({
         data: {
           ...dados,
@@ -346,8 +390,6 @@ export async function criarNotificacaoEEnviarPush(params: {
         throw erro;
       }
 
-      // Se o aviso anterior já foi lido,
-      // reativa esse mesmo registro.
       const reativacao =
         await prisma.notificacao.updateMany({
           where: {
@@ -364,14 +406,9 @@ export async function criarNotificacaoEEnviarPush(params: {
           },
         });
 
-      // Só envia outro push quando começa
-      // um novo ciclo de notificação.
       enviarPush = reativacao.count > 0;
 
       if (!enviarPush) {
-        // Já existe um aviso não lido:
-        // atualiza o texto, sem criar outro
-        // e sem enviar outro push.
         await prisma.notificacao.updateMany({
           where: {
             agrupamentoKey,
@@ -404,8 +441,6 @@ export async function criarNotificacaoEEnviarPush(params: {
     );
   }
 
-  // Não repete push enquanto o mesmo
-  // aviso permanecer não lido.
   if (enviarPush) {
     const resultados = await Promise.allSettled([
       enviarPushParaUsuario({

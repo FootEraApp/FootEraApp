@@ -1,4 +1,3 @@
-// client/src/pages/learning/create.tsx
 import { toast } from "@/lib/toast";
 import React, { useEffect, useMemo, useState, useContext } from "react";
 import { useLocation } from "wouter";
@@ -24,7 +23,6 @@ import {
   createMetodologiaEstruturaItens,
   deleteMetodologiaEstruturaItens,
   uploadMetodologiaFile,
-  listMinhasMetodologiasCriadas,
   updateMetodologiaAvulsa,
   getMetodologiaAvulsaById,
   createMetodologiaAvulsaCompleta,
@@ -211,9 +209,6 @@ function toInputDate(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 
 const SAO_PAULO_TZ = "America/Sao_Paulo";
 
@@ -497,6 +492,12 @@ export default function LearningCreatePage() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<1 | 2>(1);
   const [saving, setSaving] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState<string | null>(null);
+
+  function mostrarErroCriacao(mensagem: string) {
+    setErroSalvar(mensagem);
+    mostrarErroCriacao(mensagem);
+  }
   const [tipoMetodologia, setTipoMetodologia] = useState<LearningMetodoTipo | null>(null);
   const [estruturaTipo, setEstruturaTipo] = useState<LearningEstruturaTipo | null>(null);
   const [titulo, setTitulo] = useState("");
@@ -975,7 +976,7 @@ export default function LearningCreatePage() {
 
         setEstruturas(estruturasMapped.length ? estruturasMapped : [emptyEstrutura(item.estruturaTipo)]);
       } catch (e: any) {
-        toast.error(e?.message || "Falha ao carregar metodologia para edição.");
+        mostrarErroCriacao(e?.message || "Falha ao carregar metodologia para edição.");
         navigate("/learning");
       } finally {
         if (ativo) setLoadingExisting(false);
@@ -1281,7 +1282,7 @@ export default function LearningCreatePage() {
         treinosVinculados,
       });
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao carregar treinos.");
+      mostrarErroCriacao(e?.message || "Falha ao carregar treinos.");
     } finally {
       setTreinosLoading(false);
     }
@@ -1305,7 +1306,7 @@ export default function LearningCreatePage() {
     } catch (e: any) {
       setCapaUrl("");
       setCapaPreviewUrl(null);
-      toast.error(e?.message || "Falha ao enviar capa.");
+      mostrarErroCriacao(e?.message || "Falha ao enviar capa.");
     } finally {
       setUploadingCover(false);
     }
@@ -1376,7 +1377,7 @@ export default function LearningCreatePage() {
             }),
       });
 
-      toast.error(e?.message || "Falha ao enviar arquivo.");
+      mostrarErroCriacao(e?.message || "Falha ao enviar arquivo.");
     } finally {
       URL.revokeObjectURL(localPreview);
     }
@@ -1384,39 +1385,39 @@ export default function LearningCreatePage() {
 
   function validar() {
     if (!tipoMetodologia || !estruturaTipo) {
-      toast.error("Escolha o tipo da metodologia.");
+      mostrarErroCriacao("Escolha o tipo da metodologia.");
       return false;
     }
 
     if (!titulo.trim()) {
-      toast.error("Informe o nome da metodologia.");
+      mostrarErroCriacao("Informe o nome da metodologia.");
       return false;
     }
 
     if (!estruturas.length) {
-      toast.error("Adicione pelo menos uma trilha ou módulo.");
+      mostrarErroCriacao("Adicione pelo menos uma trilha ou módulo.");
       return false;
     }
 
     for (const [indexEstrutura, estrutura] of estruturas.entries()) {
       if (!estrutura.titulo?.trim()) {
-        toast.error(`Preencha o título da ${estruturaTipo === "TRILHA" ? "trilha" : "módulo"} ${indexEstrutura + 1}.`);
+        mostrarErroCriacao(`Preencha o título da ${estruturaTipo === "TRILHA" ? "trilha" : "módulo"} ${indexEstrutura + 1}.`);
         return false;
       }
 
       if (estruturaTipo === "TRILHA") {
         if (!estrutura.duracaoSemanas || estrutura.duracaoSemanas <= 0) {
-          toast.error(`Defina a duração da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
+          mostrarErroCriacao(`Defina a duração da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
           return false;
         }
         if (!estrutura.treinosPorSemana || estrutura.treinosPorSemana <= 0) {
-          toast.error(`Defina os treinos por semana da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
+          mostrarErroCriacao(`Defina os treinos por semana da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
           return false;
         }
         const modo = estrutura.modoExecucao;
 
         if (!modo) {
-          toast.error(`Escolha o modo de execução da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
+          mostrarErroCriacao(`Escolha o modo de execução da trilha "${estrutura.titulo || indexEstrutura + 1}".`);
           return false;
         }
 
@@ -1435,7 +1436,7 @@ export default function LearningCreatePage() {
 
         if (modo === "PRAZO_SUGERIDO") {
           if (!estrutura.prazoFinal) {
-            toast.error(`A trilha "${estrutura.titulo}" precisa de prazo final no modo "Com prazo sugerido".`);
+            mostrarErroCriacao(`A trilha "${estrutura.titulo}" precisa de prazo final no modo "Com prazo sugerido".`);
             return false;
           }
 
@@ -1443,30 +1444,30 @@ export default function LearningCreatePage() {
           prazoFinal.setHours(0, 0, 0, 0);
 
           if (prazoFinal < minFinal) {
-            toast.error(`O prazo final da trilha "${estrutura.titulo}" deve ser no mínimo 2 semanas a partir de hoje.`);
+            mostrarErroCriacao(`O prazo final da trilha "${estrutura.titulo}" deve ser no mínimo 2 semanas a partir de hoje.`);
             return false;
           }
 
           if (prazoFinal > maxFinal) {
-            toast.error(`O prazo final da trilha "${estrutura.titulo}" não pode passar de 8 semanas a partir de hoje.`);
+            mostrarErroCriacao(`O prazo final da trilha "${estrutura.titulo}" não pode passar de 8 semanas a partir de hoje.`);
             return false;
           }
 
           const diff = prazoFinal.getTime() - hoje.getTime();
           if (Math.abs(diff - prazoEsperadoMs) > toleranciaMs) {
-            toast.error(`O prazo final da trilha "${estrutura.titulo}" deve ficar próximo da duração do ciclo (${semanas} semanas).`);
+            mostrarErroCriacao(`O prazo final da trilha "${estrutura.titulo}" deve ficar próximo da duração do ciclo (${semanas} semanas).`);
             return false;
           }
         }
 
         if (modo === "DESAFIO_FECHADO") {
           if (!estrutura.prazoInicio) {
-            toast.error(`A trilha "${estrutura.titulo}" precisa de prazo de início.`);
+            mostrarErroCriacao(`A trilha "${estrutura.titulo}" precisa de prazo de início.`);
             return false;
           }
 
           if (!estrutura.prazoFinal) {
-            toast.error(`A trilha "${estrutura.titulo}" precisa de prazo final.`);
+            mostrarErroCriacao(`A trilha "${estrutura.titulo}" precisa de prazo final.`);
             return false;
           }
 
@@ -1476,62 +1477,64 @@ export default function LearningCreatePage() {
           prazoFinal.setHours(0, 0, 0, 0);
 
           if (prazoInicio < minInicio) {
-            toast.error(`O prazo de início da trilha "${estrutura.titulo}" não pode estar no passado.`);
+            mostrarErroCriacao(
+              `O prazo de início da trilha "${estrutura.titulo}" não pode estar no passado.`
+            );
             return false;
           }
 
           if (prazoInicio > maxInicio) {
-            toast.error(`O prazo de início da trilha "${estrutura.titulo}" não pode passar de 6 semanas a partir de hoje.`);
+            mostrarErroCriacao(`O prazo de início da trilha "${estrutura.titulo}" não pode passar de 6 semanas a partir de hoje.`);
             return false;
           }
 
           if (prazoFinal < minFinal) {
-            toast.error(`O prazo final da trilha "${estrutura.titulo}" deve ser no mínimo 2 semanas a partir de hoje.`);
+            mostrarErroCriacao(`O prazo final da trilha "${estrutura.titulo}" deve ser no mínimo 2 semanas a partir de hoje.`);
             return false;
           }
 
           if (prazoFinal > maxFinal) {
-            toast.error(`O prazo final da trilha "${estrutura.titulo}" não pode passar de 8 semanas a partir de hoje.`);
+            mostrarErroCriacao(`O prazo final da trilha "${estrutura.titulo}" não pode passar de 8 semanas a partir de hoje.`);
             return false;
           }
 
           if (prazoFinal <= prazoInicio) {
-            toast.error(`Na trilha "${estrutura.titulo}", o prazo final precisa ser maior que o prazo de início.`);
+            mostrarErroCriacao(`Na trilha "${estrutura.titulo}", o prazo final precisa ser maior que o prazo de início.`);
             return false;
           }
 
           const diff = prazoFinal.getTime() - prazoInicio.getTime();
           if (Math.abs(diff - prazoEsperadoMs) > toleranciaMs) {
-            toast.error(`O intervalo entre início e fim da trilha "${estrutura.titulo}" deve ficar próximo da duração do ciclo (${semanas} semanas).`);
+            mostrarErroCriacao(`O intervalo entre início e fim da trilha "${estrutura.titulo}" deve ficar próximo da duração do ciclo (${semanas} semanas).`);
             return false;
           }
         }
       }
 
       if (!estrutura.itens.length) {
-        toast.error(`Adicione ao menos um item em "${estrutura.titulo || indexEstrutura + 1}".`);
+        mostrarErroCriacao(`Adicione ao menos um item em "${estrutura.titulo || indexEstrutura + 1}".`);
         return false;
       }
 
       for (const [indexItem, item] of estrutura.itens.entries()) {
         if (item.tipo !== "TREINO" && !item.titulo?.trim()) {
-          toast.error(`Preencha o título do item ${indexItem + 1} da estrutura "${estrutura.titulo}".`);
+          mostrarErroCriacao(`Preencha o título do item ${indexItem + 1} da estrutura "${estrutura.titulo}".`);
           return false;
         }
 
         if (item.tipo === "TREINO" && !item.treinoProgramadoId?.trim()) {
-          toast.error(`O item ${indexItem + 1} da estrutura "${estrutura.titulo}" precisa ter um treino selecionado.`);
+          mostrarErroCriacao(`O item ${indexItem + 1} da estrutura "${estrutura.titulo}" precisa ter um treino selecionado.`);
           return false;
         }
 
         if ((item.tipo === "VIDEO" || item.tipo === "AULA") && !item.videoUrl?.trim()) {
-          toast.error(`O item "${item.titulo}" precisa ter vídeo.`);
+          mostrarErroCriacao(`O item "${item.titulo}" precisa ter vídeo.`);
           return false;
         }
 
         if (item.tipo === "AULA_AO_VIVO") {
           if (!item.aulaAoVivo?.dataInicio) {
-            toast.error(`A aula ao vivo "${item.titulo}" precisa ter data e horário de início.`);
+            mostrarErroCriacao(`A aula ao vivo "${item.titulo}" precisa ter data e horário de início.`);
             return false;
           }
 
@@ -1547,49 +1550,49 @@ export default function LearningCreatePage() {
             : null;
 
           if (Number.isNaN(inicio.getTime())) {
-            toast.error(`A data de início da aula ao vivo "${item.titulo}" é inválida.`);
+            mostrarErroCriacao(`A data de início da aula ao vivo "${item.titulo}" é inválida.`);
             return false;
           }
 
           if (fim && fim <= inicio) {
-            toast.error(`A data final da aula ao vivo "${item.titulo}" precisa ser maior que a data de início.`);
+            mostrarErroCriacao(`A data final da aula ao vivo "${item.titulo}" precisa ser maior que a data de início.`);
             return false;
           }
         
 
         if (inscricaoInicio && Number.isNaN(inscricaoInicio.getTime())) {
-          toast.error(`O início das inscrições da aula ao vivo "${item.titulo}" é inválido.`);
+          mostrarErroCriacao(`O início das inscrições da aula ao vivo "${item.titulo}" é inválido.`);
           return false;
         }
 
         if (inscricaoFim && Number.isNaN(inscricaoFim.getTime())) {
-          toast.error(`O fim das inscrições da aula ao vivo "${item.titulo}" é inválido.`);
+          mostrarErroCriacao(`O fim das inscrições da aula ao vivo "${item.titulo}" é inválido.`);
           return false;
         }
 
         if (inscricaoInicio && !inscricaoFim) {
-          toast.error(`Informe também o fim das inscrições da aula ao vivo "${item.titulo}".`);
+          mostrarErroCriacao(`Informe também o fim das inscrições da aula ao vivo "${item.titulo}".`);
           return false;
         }
 
         if (!inscricaoInicio && inscricaoFim) {
-          toast.error(`Informe também o início das inscrições da aula ao vivo "${item.titulo}".`);
+          mostrarErroCriacao(`Informe também o início das inscrições da aula ao vivo "${item.titulo}".`);
           return false;
         }
 
         if (inscricaoInicio && inscricaoFim && inscricaoFim <= inscricaoInicio) {
-          toast.error(`O fim das inscrições da aula ao vivo "${item.titulo}" precisa ser depois do início.`);
+          mostrarErroCriacao(`O fim das inscrições da aula ao vivo "${item.titulo}" precisa ser depois do início.`);
           return false;
         }
 
         if (inscricaoFim && inscricaoFim >= inicio) {
-          toast.error(`O fim das inscrições da aula ao vivo "${item.titulo}" precisa ser antes do início da aula.`);
+          mostrarErroCriacao(`O fim das inscrições da aula ao vivo "${item.titulo}" precisa ser antes do início da aula.`);
           return false;
         }
       }
 
         if (item.tipo === "MATERIAL" && !item.arquivoUrl?.trim() && !item.materialUrl?.trim()) {
-          toast.error(`O item "${item.titulo}" precisa ter arquivo ou link do material.`);
+          mostrarErroCriacao(`O item "${item.titulo}" precisa ter arquivo ou link do material.`);
           return false;
         }
       }
@@ -1663,12 +1666,39 @@ export default function LearningCreatePage() {
   }
 
   async function salvarTudo() {
-    if (!validar() || !tipoMetodologia || !estruturaTipo) return;
+    if (saving) return;
+
+    setErroSalvar(null);
+
+    if (!validar()) {
+      return;
+    }
+
+    if (!tipoMetodologia || !estruturaTipo) {
+      mostrarErroCriacao(
+        "Selecione o tipo e o formato da metodologia."
+      );
+      return;
+    }
 
     if (destinoMetodologia === "AVULSA") {
-      const preco = Number(precoAssinaturaMensal);
-      if (!precoAssinaturaMensal || !Number.isFinite(preco) || preco <= 0) {
-        throw new Error("Informe um preço mensal válido para a metodologia avulsa.");
+      const textoPreco = precoAssinaturaMensal
+        .trim()
+        .replace(",", ".");
+
+      const preco = Number(textoPreco);
+
+      if (
+        textoPreco === "" ||
+        !Number.isFinite(preco) ||
+        preco < 0 ||
+        !/^\d+(\.\d{1,2})?$/.test(textoPreco) ||
+        preco > 99999999.99
+      ) {
+        mostrarErroCriacao(
+          "Informe um preço válido. Use 0 para gratuita ou um valor positivo com até duas casas decimais."
+        );
+        return;
       }
     }
 
@@ -1757,9 +1787,7 @@ export default function LearningCreatePage() {
         })),
       };
 
-      // Em uma edição, nunca enviar o campo "ativo".
-      // A publicação é controlada pelo backend e pelo administrador.
-      const { ativo: _ativoCriacao, ...payloadEdicao } = payloadBase;
+      const { ativo: _ativoCriacao } = payloadBase;
 
       if (!editMetodologiaId) {
         if (destinoMetodologia === "LEARNING") {
@@ -1767,7 +1795,9 @@ export default function LearningCreatePage() {
         } else {
           await createMetodologiaAvulsaCompleta({
             ...payloadBase,
-            precoAssinaturaMensal: Number(precoAssinaturaMensal),
+            precoAssinaturaMensal: Number(
+              precoAssinaturaMensal.trim().replace(",", ".")
+            ),
           });
         }
 
@@ -1783,7 +1813,9 @@ export default function LearningCreatePage() {
       if (origemAtual === "avulsa" && destinoMetodologia === "AVULSA") {
         await updateMetodologiaAvulsa(editMetodologiaId, {
           ...payloadBase,
-          precoAssinaturaMensal: Number(precoAssinaturaMensal),
+          precoAssinaturaMensal: Number(
+            precoAssinaturaMensal.trim().replace(",", ".")
+          ),
         });
 
         localStorage.removeItem(LEARNING_DRAFT_KEY);
@@ -1843,7 +1875,9 @@ export default function LearningCreatePage() {
             body: JSON.stringify({
               ...payloadBase,
               ativo: false,
-              precoAssinaturaMensal: Number(precoAssinaturaMensal),
+              precoAssinaturaMensal: Number(
+                precoAssinaturaMensal.trim().replace(",", ".")
+              ),
             }),
           }
         );
@@ -2020,23 +2054,71 @@ export default function LearningCreatePage() {
       localStorage.removeItem(LEARNING_DRAFT_KEY);
       navigate(`/learning/${metodologiaId}`);
     } catch (e: any) {
-      const msg =
-        e?.response?.data?.message ||
-        e?.data?.message ||
-        e?.message ||
-        "Esse título já existe em outra metodologia criada por você. Se quiser criá-la, mude o título.";
+      console.error("[METODOLOGIAS] Erro ao salvar:", e);
 
-      const code =
-        e?.response?.data?.code ||
-        e?.data?.code ||
-        null;
+      const codigo = String(
+        e?.response?.data?.code ??
+        e?.data?.code ??
+        e?.code ??
+        ""
+      );
 
-      if (code === "METODOLOGIA_NOME_DUPLICADO_DO_MESMO_CRIADOR") {
-        toast.error(msg);
-        return;
+      const mensagemServidor =
+        e?.response?.data?.message ??
+        e?.response?.data?.detail ??
+        e?.data?.message ??
+        e?.message;
+
+      const textoErro = String(mensagemServidor ?? "");
+      const textoNormalizado = textoErro.toLowerCase();
+
+      let mensagemEspecifica = "";
+
+      if (
+        /duplicad|já existe|already exists|unique constraint/i.test(
+          textoNormalizado
+        )
+      ) {
+        mensagemEspecifica =
+          "Já existe uma metodologia com esse nome. Escolha outro título.";
+      } else if (
+        /passado|data anterior|past date/i.test(textoNormalizado)
+      ) {
+        mensagemEspecifica =
+          "Uma das datas informadas está no passado. Revise as datas de início e término das trilhas, módulos e aulas.";
+      } else if (
+        /data.*inválid|invalid date|prazo final/i.test(textoNormalizado)
+      ) {
+        mensagemEspecifica =
+          "As datas informadas são inválidas. Confira os prazos de início e término.";
       }
 
-      toast.error(msg);
+      const mensagens: Record<string, string> = {
+        METODOLOGIA_NOME_DUPLICADO_DO_MESMO_CRIADOR:
+          "Você já possui uma metodologia com esse nome. Escolha outro título.",
+
+        CRIACAO_METODOLOGIA_BLOQUEADA:
+          "Seu perfil atual não possui permissão para criar metodologias.",
+
+        UNAUTHENTICATED:
+          "Sua sessão expirou. Entre novamente para continuar.",
+
+        PRECO_METODOLOGIA_INVALIDO:
+          "Informe um preço válido. Use R$ 0,00 para gratuita ou um valor positivo.",
+
+        P2002:
+          "Já existe um registro com essas informações. Revise os dados e tente novamente.",
+      };
+
+      const mensagem =
+        mensagens[codigo] ||
+        mensagemEspecifica ||
+        (typeof mensagemServidor === "string" &&
+        mensagemServidor.trim()
+          ? mensagemServidor
+          : "Não foi possível salvar a metodologia. Tente novamente.");
+
+      mostrarErroCriacao(mensagem);
       return;
     } finally {
       setSaving(false);
@@ -2093,7 +2175,6 @@ export default function LearningCreatePage() {
     );
   }
 
-  const hojeInput = toInputDate(startOfToday());
   const minInicioInput = toInputDate(addDays(startOfToday(), 0));
   const maxInicioInput = toInputDate(addDays(startOfToday(), 42));
   const minFinalInput = toInputDate(addDays(startOfToday(), 14));
@@ -2229,7 +2310,7 @@ export default function LearningCreatePage() {
               {destinoMetodologia === "AVULSA" ? (
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    Assinatura mensal preço*
+                    Preço mensal da metodologia*
                   </label>
                   <input
                     type="number"
@@ -2240,6 +2321,10 @@ export default function LearningCreatePage() {
                     placeholder="Ex.: 29.90"
                     className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Digite 0 para disponibilizar gratuitamente ou informe
+                    o valor mensal que deseja cobrar, em reais.
+                  </p>
                 </div>
               ) : null}
 
@@ -3525,6 +3610,30 @@ export default function LearningCreatePage() {
             <Plus className="w-4 h-4" />
             {estruturaTipo === "TRILHA" ? "Nova trilha" : "Novo módulo"}
           </button>
+
+          {erroSalvar && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800"
+            >
+              <p className="font-bold">
+                Não foi possível salvar a metodologia
+              </p>
+
+              <p className="mt-1 text-sm">
+                {erroSalvar}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setErroSalvar(null)}
+                className="mt-3 text-sm font-semibold underline"
+              >
+                Fechar aviso
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <button

@@ -275,15 +275,3 @@ export async function login(req: Request, res: Response) {
     return res.status(500).json({ message: "Erro no servidor" });
   }
 }
-
-export const validateToken = async (req: Request, res: Response) => {
-  const token = req.headers.authorization?.split(" ")[1];
-  if (!token) return res.status(401).json({ message: "Token ausente" });
-
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    res.json({ valid: true, decoded });
-  } catch {
-    res.status(401).json({ message: "Token inválido ou expirado" });
-  }
-};

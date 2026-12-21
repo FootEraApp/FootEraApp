@@ -769,7 +769,6 @@ router.delete("/:id", async (req, res) => {
     }
 
     const {
-      usuarioId,
       olheiroId,
     } =
       contextoOlheiro;

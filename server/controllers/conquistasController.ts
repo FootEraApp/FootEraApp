@@ -1,6 +1,5 @@
-// server/controller/conquistascontroller.tsx
 import { Request, Response } from "express";
-import {  
+import {
   TipoUsuario,
   ConquistaOwnerTipo,
   TipoMidia,
@@ -221,9 +220,6 @@ async function getConquistaOwnerPorTipo(
       ).toLowerCase(),
     ];
 
-    /*
-     * Compatibilidade Escola <-> Escolinha
-     */
     if (
       tipo === "escola" &&
       owner.ownerTipo ===
@@ -325,20 +321,20 @@ export async function syncConquistasDoUsuario(
     ownerId,
   } = owner;
 
-  let treinosConcluidos = 0;          
-  let submissoesTreinoTotal = 0;      
-  let pontosTotal = 0;                
-  let pontosPerformance = 0;          
-  let pontosDisciplina = 0;           
-  let pontosResponsabilidade = 0;     
-  let desafiosConcluidos = 0;         
-  let desafiosGrupoConcluidos = 0;     
-  let treinosCriados = 0;             
-  let eventosCriados = 0;             
-  let atletasVinculados = 0;          
-  let submissoesRecebidas = 0;         
-  let desafiosGrupoCriados = 0;      
-  let desafiosAprovadosDoGrupo = 0;    
+  let treinosConcluidos = 0;
+  let submissoesTreinoTotal = 0;
+  let pontosTotal = 0;
+  let pontosPerformance = 0;
+  let pontosDisciplina = 0;
+  let pontosResponsabilidade = 0;
+  let desafiosConcluidos = 0;
+  let desafiosGrupoConcluidos = 0;
+  let treinosCriados = 0;
+  let eventosCriados = 0;
+  let atletasVinculados = 0;
+  let submissoesRecebidas = 0;
+  let desafiosGrupoCriados = 0;
+  let desafiosAprovadosDoGrupo = 0;
   let conteudosLearningCriados = 0;
   let perfilInstitucionalCompleto = 0;
   let lastTreinoId: string | null = null;
@@ -421,7 +417,7 @@ export async function syncConquistasDoUsuario(
           treinoAgendado: {
             is: {
               treinoProgramado: {
-                is: whereTreinos, 
+                is: whereTreinos,
               },
             },
           },
@@ -559,10 +555,6 @@ export async function syncConquistasDoUsuario(
 
     if (tipo === "METODOLOGIA" || codigo.startsWith("metodologia_")) {
       const isAvulsa = codigo.startsWith("metodologia_avulsa_");
-      const isMetodologiaNormal =
-        codigo.startsWith("metodologia_") &&
-        !codigo.startsWith("metodologia_avulsa_") &&
-        !codigo.startsWith("metodologia_learning_");
       const refId = codigo
         .replace(/^metodologia_avulsa_/, "")
         .replace(/^metodologia_learning_/, "")
@@ -638,7 +630,7 @@ export async function syncConquistasDoUsuario(
     let atual = 0;
     let refTipo: string | null = null;
     let refId: string | null = null;
-  
+
     if (codigo.startsWith("ath_train_")) atual = treinosConcluidos;
     else if (codigo === "ath_first_submit") atual = submissoesTreinoTotal;
     else if (codigo.startsWith("ath_chal_")) atual = desafiosConcluidos;
@@ -969,7 +961,7 @@ export async function getCertificadosCount(req: AuthReq, res: Response) {
 export async function getConquistasCount(req: AuthenticatedRequest, res: Response) {
   try {
     const ownerTipo = String(req.query.ownerTipo || "").trim();
-    const ownerId = String(req.query.ownerId || "").trim();   
+    const ownerId = String(req.query.ownerId || "").trim();
 
     if (!ownerTipo || !ownerId) {
       return res.status(400).json({ message: "ownerTipo e ownerId são obrigatórios" });
@@ -1446,5 +1438,3 @@ export async function getConquistaById(req: Request, res: Response) {
     return res.status(500).json({ conquista: null });
   }
 }
-
-export const __prisma = prisma;

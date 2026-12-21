@@ -1,4 +1,3 @@
-// client/src/pages/tutorial
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import BottomNav from "@/components/layout/BottomNav.js";
@@ -273,9 +272,6 @@ export default function TutorialPage() {
 
   const capituloVazio = itensFiltrados.length === 0;
 
-  function marcarConcluido(id: string) {
-    setConcluidos((prev) => ({ ...prev, [id]: !prev[id] }));
-  }
 
   return (
     <div className="min-h-screen bg-[#F6F2E8]">

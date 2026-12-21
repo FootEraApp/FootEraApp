@@ -1,4 +1,3 @@
-// client/src/components/agenda/AgendaTreinos
 import { toast } from "@/lib/toast";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -154,12 +153,6 @@ function isValidHHMM(v: string) {
   return /^\d{2}:\d{2}$/.test(v);
 }
 
-function clampToMinIfToday(v: string, hasTodaySelected: boolean) {
-  if (!hasTodaySelected) return v;
-
-  const minNow = hhmmNow();
-  return v < minNow ? minNow : v;
-}
 
 function isPastDayISO(dayISO: string) {
   return dayISO < todayISO();
@@ -336,13 +329,6 @@ function agruparAgendadosPorTreinoEDia(
   });
 }
 
-function statusLabel(s?: string | null) {
-  const v = String(s || "").toUpperCase();
-  if (v === "COMPLETED" || v === "CONCLUIDO" || v === "CONCLUÍDO") return "Concluído";
-  if (v === "IN_PROGRESS" || v === "EM_ANDAMENTO") return "Em andamento";
-  if (v === "EXPIRED" || v === "EXPIRADO" || v === "PERDIDO") return "Perdido";
-  return "Pendente";
-}
 
 function isCompleted(s?: string | null) {
   const v = String(s || "").toUpperCase();
@@ -559,13 +545,6 @@ export function useAgendaTreinos({
           payload
         );
 
-      /*
-      * O fetchProgramados fornecido pela tela
-      * já vem filtrado pelo activeContext
-      * no backend.
-      *
-      * Não filtramos novamente pelo Storage.
-      */
       setTreinosMeus(
         meus
       );
@@ -845,7 +824,6 @@ export default function AgendaTreinos({
     setAlunosDoTreino,
     carregarAlunosDoTreinoTurma,
     alunosCountByKey,
-    setAlunosCountByKey,
   } = useAgendaTreinos({
     open,
     title,
@@ -884,9 +862,6 @@ export default function AgendaTreinos({
     return selectedDays.includes(t);
   }, [selectedDays]);
 
-  const minTimeToday = useMemo(() => {
-    return hhmmNow();
-  }, [hasTodaySelected]); 
   
   useEffect(() => {
     if (!open) return;
@@ -1061,13 +1036,26 @@ export default function AgendaTreinos({
       toast.success("Treino(s) agendado(s) com sucesso!");
       setAba("agenda");
     } catch (e: any) {
-      const msg =
-        e?.response?.data?.message ||
-        (e?.response?.status === 409
-          ? "Já existe treino agendado em um dos dias selecionados."
-          : null) ||
-        "Erro ao agendar treinos.";
-      toast.error(msg);
+      const dados = e?.response?.data;
+      const codigo = String(dados?.code ?? "");
+
+      let mensagem = "";
+
+      if (codigo === "SESSAO_DUPLICADA") {
+        mensagem =
+          "Este treino já está agendado para esta turma " +
+          "na mesma data e horário. Escolha outro horário ou outro treino.";
+      } else {
+        mensagem =
+          dados?.message ||
+          dados?.error ||
+          e?.message ||
+          (e?.response?.status === 409
+            ? "Já existe um agendamento conflitante."
+            : "Erro ao agendar treinos.");
+      }
+
+      toast.error(mensagem);
     } finally {
       setSalvandoAgenda(false);
     }

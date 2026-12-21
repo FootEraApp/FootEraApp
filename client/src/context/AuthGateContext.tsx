@@ -22,7 +22,6 @@ import {
   limparFluxoAuthPendente,
   type PendingAuthAction,
 } from "../utils/authSession.js";
-import { read } from "fs";
 
 type AuthGateOptions = {
   title?: string;

@@ -1,4 +1,3 @@
-// server/routes/metodologiasRoutes.ts
 import { Router } from "express";
 import { authenticateToken, optionalAuthenticateToken } from "../middlewares/auth.js";
 import {
@@ -36,6 +35,9 @@ import {
   listarFavoritosLearning,
   alternarFavoritoLearning,
   removerFavoritoLearning,
+  consultarProgressoVideoMetodologia,
+  salvarProgressoVideoMetodologia,
+  registrarReproducaoVideoMetodologia,
 } from "../controllers/metodologiasController.js";
 import { uploadMetodologiaS3 } from "../controllers/metodologiasUploadController.js";
 import { uploadToS3 } from "../middlewares/s3Upload.js";
@@ -114,12 +116,29 @@ router.post(
   concluirItemMetodologia
 );
 
+router.get(
+  "/:id/videos/:itemId/progresso",
+  authenticateToken,
+  consultarProgressoVideoMetodologia
+);
+
+router.patch(
+  "/:id/videos/:itemId/progresso",
+  authenticateToken,
+  salvarProgressoVideoMetodologia
+);
+
+router.post(
+  "/:id/videos/:itemId/reproducao",
+  authenticateToken,
+  registrarReproducaoVideoMetodologia
+);
+
 router.post(
   "/:id/concluir-item",
   authenticateToken,
   concluirItemMetodologia
 );
-
 router.post(
   "/:metodologiaId/itens",
   authenticateToken,

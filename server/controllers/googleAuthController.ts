@@ -501,17 +501,13 @@ export async function googleCompleteRegistration(req: Request, res: Response) {
   const {
     preCadastroToken,
     nome,
-    senha,
     tipo,
-    nomeDeUsuario,
     cidade,
     estado,
     pais,
     bairro,
     cep,
     cpf,
-    idade,
-    categorias,
     areaFormacao,
     cref,
     statusCref,
@@ -921,10 +917,6 @@ export async function googleCompleteRegistration(req: Request, res: Response) {
           });
       }
 
-      /*
-      * Criança e responsável não podem
-      * compartilhar a mesma conta/e-mail.
-      */
       if (
         responsavelEmailFinal ===
         emailNorm

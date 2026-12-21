@@ -1,4 +1,3 @@
-// server/index.ts
 import express from "express";
 import cors from "cors";
 import path, { dirname } from "path";
@@ -46,14 +45,19 @@ import { gerarSnapshotRanking } from "./jobs/rankingSnapshot.js";
 import { startExpiredTrainingsJob } from "./jobs/expiredTrainings.js";
 import { authenticateToken } from "./middlewares/auth.js";
 import { limparTreinosSalvosExpirados } from "./controllers/treinosSalvosController.js";
-import { PrismaClient } from "@prisma/client";
 import { purgeDeletedAccounts } from "./jobs/purgeDeletedAccounts.js";
 import { startNotificationScheduler } from "./services/notificationScheduler.js";
 import {
   iniciarWorkerChatAudio,
 } from "./services/chatAudioWorkerService.js";
 import { startReplayScheduler } from "./services/replayScheduler.js";
+import {
+  startLiveTransmissaoScheduler,
+} from "./services/liveTransmissaoScheduler.js";
 import { startMaintenanceScheduler } from "./services/maintenanceScheduler.js";
+import {
+  startLivePlaybackScheduler,
+} from "./services/livePlaybackScheduler.js";
 
 import adminUsuariosRoutes from "./routes/adminUsuarios.js";
 import adminCorrecaoNascimentoRoutes from "./routes/adminCorrecaoNascimento.js";
@@ -146,7 +150,10 @@ import permissoesRoutes from "./routes/permissoesRoutes.js";
 import gerenciarOrganizacoesRoutes from "./routes/gerenciarOrganizacoesRoutes.js";
 import dashboardOrganizacaoRoutes from "./routes/dashboardOrganizacao.js";
 import { processExpiringSubscriptions } from "./controllers/billingController.js";
-import { prisma as prismaBilling } from "./prisma.js";
+import {
+  prisma,
+  prisma as prismaBilling,
+} from "./prisma.js";
 import {
   consultarPagamentoMercadoPago,
   classificarConciliacaoMercadoPago,
@@ -161,19 +168,26 @@ import usuarioPapelRoutes from "./routes/usuarioPapel.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const prisma = new PrismaClient();
-
 const app = express();
 app.set("trust proxy", 1);
 const server = http.createServer(app);
 setupSocket(server);
 ensureUploadDirs();
 
-if (process.env.NODE_ENV !== "test") {
+const QA_EVENTOS =
+  process.env.FOOTERA_QA_EVENTOS === "true";
+
+const executarRotinasAutomaticas =
+  process.env.NODE_ENV !== "test" &&
+  !QA_EVENTOS;
+
+if (executarRotinasAutomaticas) {
   startExpiredTrainingsJob();
   startNotificationScheduler();
   startMaintenanceScheduler();
   startReplayScheduler();
+  startLiveTransmissaoScheduler();
+  startLivePlaybackScheduler();
 
   iniciarWorkerChatAudio();
   iniciarWorkerDocumentosNascimento();
@@ -307,7 +321,62 @@ app.use(
   })
 );
 
-app.get("/api/health", (_req, res) => res.status(200).json({ ok: true }));
+app.get("/api/health", async (_req, res) => {
+  if (
+    process.env.NODE_ENV !== "test" ||
+    process.env.FOOTERA_QA_EVENTOS !== "true"
+  ) {
+    return res.status(200).json({
+      ok: true,
+    });
+  }
+
+  try {
+    const bancos = await prismaBilling.$queryRaw<
+      Array<{ nome: string }>
+    >`
+      SELECT current_database() AS nome
+    `;
+
+    const url = new URL(
+      process.env.DATABASE_URL ?? ""
+    );
+
+    const grupo2Qa =
+      bancos[0]?.nome === "footera_billing_qa" &&
+      url.protocol === "postgresql:" &&
+      ["localhost", "127.0.0.1"].includes(url.hostname) &&
+      url.port === "5433" &&
+      url.pathname === "/footera_billing_qa" &&
+      !process.env.MP_ACCESS_TOKEN &&
+      process.env.BILLING_CUPOM_RESERVA_QA === "true" &&
+      process.env.BILLING_CANCELAMENTO_COM_COMPRADORES_QA === "true" &&
+      [
+        "ENABLE_BILLING_SCHEDULER",
+        "ENABLE_MP_CONCILIACAO_SCHEDULER",
+        "ENABLE_EVENT_REFUNDS_REAL",
+        "ENABLE_EVENT_REFUNDS_LIVE_HOMOLOGATED",
+        "BILLING_REFUND_OPERATIONAL_EXECUTION_ENABLED",
+        "ENABLE_ACCOUNT_PURGE",
+        "BILLING_CANCELAMENTO_REAL_HABILITADO",
+        "BILLING_CANCELAMENTO_REGISTRO_REAL_HABILITADO",
+      ].every(
+        nome => process.env[nome] === "false"
+      );
+
+    return res.status(
+      grupo2Qa ? 200 : 503
+    ).json({
+      ok: grupo2Qa,
+      grupo2Qa,
+    });
+  } catch {
+    return res.status(503).json({
+      ok: false,
+      grupo2Qa: false,
+    });
+  }
+});
 app.get("/", (_req, res) => res.send("FootEra API está ativa!"));
 app.get("/resetar-senha", (req, res) => {
   const qs = req.originalUrl.split("?")[1] || "";
@@ -440,7 +509,7 @@ server.listen({ port: PORT, host: "0.0.0.0" }, () => {
   }
 });
 
-if (process.env.NODE_ENV !== "test") {
+if (executarRotinasAutomaticas) {
   cron.schedule("0 4 * * *", async () => {
   const now = new Date();
   await prisma.atletaHistoricoVinculo.deleteMany({
@@ -448,7 +517,7 @@ if (process.env.NODE_ENV !== "test") {
   });
 })};
 
-if (process.env.NODE_ENV !== "test") {
+if (executarRotinasAutomaticas) {
 cron.schedule("30 3 * * *", async () => {
   if (
     process.env.ENABLE_ACCOUNT_PURGE !== "true"
@@ -495,7 +564,7 @@ cron.schedule("0 2 * * *", async () => {
 process.on("unhandledRejection", (reason) => console.error("Unhandled Rejection:", reason));
 process.on("uncaughtException", (err) => console.error("Uncaught Exception:", err));
 
-if (process.env.NODE_ENV !== "test") {
+if (executarRotinasAutomaticas) {
   setInterval(async () => {
     try {
       await limparTreinosSalvosExpirados(
@@ -512,6 +581,7 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 const BILLING_SCHEDULER_ENABLED =
+  !QA_EVENTOS &&
   process.env.NODE_ENV === "production" &&
   process.env.ENABLE_BILLING_SCHEDULER === "true";
 
@@ -566,6 +636,7 @@ if (BILLING_SCHEDULER_ENABLED) {
 }
 
 const MP_CONCILIACAO_SCHEDULER_ENABLED =
+  !QA_EVENTOS &&
   process.env.NODE_ENV === "production" &&
   process.env.ENABLE_MP_CONCILIACAO_SCHEDULER === "true";
 
@@ -605,7 +676,6 @@ async function revisarPagamentosMercadoPago() {
       const referencia =
         pagamento.providerRef ?? "";
 
-      // Preferencias nao sao IDs de pagamento.
       if (!/^\d+$/.test(referencia)) {
         continue;
       }
@@ -638,8 +708,6 @@ async function revisarPagamentosMercadoPago() {
           }
         );
 
-        // SOMENTE DIAGNOSTICO.
-        // Nao aprova nem cancela neste scheduler.
       } catch (error) {
         console.error(
           "[mp-conciliacao] Falha na consulta:",

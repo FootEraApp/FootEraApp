@@ -1,11 +1,8 @@
-// client/src/components/admin/CorrecoesNascimentoAdmin.tsx
-
 import {
   useCallback,
   useEffect,
   useState,
 } from "react";
-
 import { API } from "../../config.js";
 
 type Status =
