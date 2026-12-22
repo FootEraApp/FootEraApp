@@ -19,7 +19,9 @@ export async function recuperarExclusoesChatAudio(
       process.env.ENABLE_CHAT_AUDIO === "true" &&
       process.env.ENABLE_CHAT_AUDIO_LOCAL === "true" &&
       process.env.ENABLE_CHAT_AUDIO_WORKER === "false" &&
-      !process.env.AWS_S3_CHAT_AUDIO_BUCKET?.trim();
+      !process.env.AWS_S3_CHAT_AUDIO_BUCKET?.trim() &&
+      process.env.AWS_S3_PRIVATE_PREFIXES_CONFIRMED !==
+        "true";
 
     if (!ambienteQaCorreto) {
       throw new Error("CHAT_AUDIO_QA_ENV_INVALID");

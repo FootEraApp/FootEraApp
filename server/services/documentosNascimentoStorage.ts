@@ -22,52 +22,52 @@ const cliente = new S3Client({
 });
 
 function obterBucketPrivado(): string {
-  const privado = String(
-    process.env.AWS_S3_PRIVATE_BUCKET ?? ""
+  const bucket = String(
+    process.env.AWS_S3_BUCKET ?? ""
   ).trim();
 
-  const publicos = [
-    process.env.AWS_S3_BUCKET,
-    process.env.AWS_BUCKET_NAME,
-  ]
-    .map((valor) => String(valor ?? "").trim())
-    .filter(Boolean);
-
   if (
-    !privado ||
-    privado === "SEU_BUCKET_PRIVADO_QA" ||
-    privado === "nome-do-bucket-privado" ||
-    privado === "nome-do-bucket-privado-qa"
+    !bucket ||
+    bucket === "SEU_BUCKET_PRIVADO_QA" ||
+    bucket === "nome-do-bucket-privado" ||
+    bucket === "nome-do-bucket-privado-qa"
   ) {
     throw new Error(
       "BIRTH_PRIVATE_BUCKET_NOT_CONFIGURED"
     );
   }
 
-  const compartilhamentoAutorizado =
-    process.env.NODE_ENV === "production" &&
-    process.env.ENABLE_BIRTH_SHARED_BUCKET === "true" &&
-    privado === process.env.AWS_S3_BUCKET?.trim();
+  const bucketAnterior = String(
+    process.env.AWS_S3_PRIVATE_BUCKET ?? ""
+  ).trim();
 
   if (
-    publicos.includes(privado) &&
-    !compartilhamentoAutorizado
+    bucketAnterior &&
+    bucketAnterior !== bucket
   ) {
     throw new Error(
-      "BIRTH_PRIVATE_BUCKET_MUST_BE_SEPARATE"
+      "BIRTH_PRIVATE_BUCKET_MIGRATION_REQUIRED"
     );
   }
 
   if (
     process.env.NODE_ENV === "test" &&
-    process.env.CONFIRMAR_BUCKET_DOCUMENTOS_QA !== privado
+    process.env.CONFIRMAR_BUCKET_DOCUMENTOS_QA !== bucket
   ) {
     throw new Error(
       "BIRTH_PRIVATE_BUCKET_QA_NOT_CONFIRMED"
     );
   }
 
-  return privado;
+  if (
+    process.env.AWS_S3_PRIVATE_PREFIXES_CONFIRMED !== "true"
+  ) {
+    throw new Error(
+      "BIRTH_PRIVATE_PREFIXES_NOT_CONFIRMED"
+    );
+  }
+
+  return bucket;
 }
 
 export type ArmazenamentoNascimentoQA = {

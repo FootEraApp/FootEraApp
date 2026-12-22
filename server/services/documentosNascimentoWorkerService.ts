@@ -8,6 +8,9 @@ import {
 import {
   prepararRetencaoDocumentoNascimento,
 } from "./documentosNascimentoRetencaoService.js";
+import {
+  documentosNascimentoDisponiveis,
+} from "./documentosNascimentoStorage.js";
 
 const INTERVALO_MS = 5 * 60_000;
 
@@ -19,20 +22,19 @@ let executando = false;
 
 function workerHabilitado(): boolean {
   return (
-    process.env.NODE_ENV ===
-      "production" &&
+    process.env.NODE_ENV === "production" &&
+
     process.env.ENABLE_BIRTH_DOCUMENT_WORKER ===
       "true" &&
+
     process.env.ENABLE_BIRTH_DOCUMENT_UPLOAD ===
       "true" &&
+
     Boolean(
-      process.env.AWS_S3_PRIVATE_BUCKET
-        ?.trim()
+      process.env.CLAMAV_SOCKET_PATH?.trim()
     ) &&
-    Boolean(
-      process.env.CLAMAV_SOCKET_PATH
-        ?.trim()
-    )
+
+    documentosNascimentoDisponiveis()
   );
 }
 

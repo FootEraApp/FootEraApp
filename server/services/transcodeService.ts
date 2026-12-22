@@ -15,7 +15,9 @@ function shouldUseS3() {
 
   const key = String(process.env.AWS_ACCESS_KEY_ID || "").trim();
   const secret = String(process.env.AWS_SECRET_ACCESS_KEY || "").trim();
-  const bucket = String(process.env.AWS_S3_BUCKET || process.env.S3_BUCKET || "").trim();
+  const bucket = String(
+    process.env.AWS_S3_BUCKET ?? ""
+  ).trim();
 
   return !!key && !!secret && !!bucket;
 }

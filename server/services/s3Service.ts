@@ -13,15 +13,16 @@ AWS.config.update({
 
 const s3 = new AWS.S3();
 
-function getBucketName() {
+function getBucketName(): string {
   const bucket =
-    process.env.AWS_S3_BUCKET ||
-    process.env.AWS_BUCKET_NAME; 
+    process.env.AWS_S3_BUCKET?.trim();
+
   if (!bucket) {
     throw new Error(
-      "Bucket S3 não configurado. Defina AWS_S3_BUCKET (ou AWS_BUCKET_NAME) no .env."
+      "Bucket S3 não configurado. Defina AWS_S3_BUCKET no .env."
     );
   }
+
   return bucket;
 }
 
@@ -34,7 +35,6 @@ export const s3Service = {
       Key: key,
       Body: file.buffer,
       ContentType: file.mimetype,
-      ACL: "public-read",
     };
 
     const result = await s3.upload(params).promise();
@@ -55,7 +55,6 @@ export async function uploadToS3(
     Key: key,
     Body: buffer,
     ContentType: contentType,
-    ACL: "public-read",
   };
 
   const result = await s3.upload(params).promise();

@@ -41,50 +41,36 @@ export function chatAudioDisponivel(): boolean {
     return true;
   }
 
-  const bucketAudio =
-    process.env.AWS_S3_CHAT_AUDIO_BUCKET?.trim();
-
-  const bucketDocumentos =
-    process.env.AWS_S3_PRIVATE_BUCKET?.trim();
-
-  if (!bucketAudio) {
+  try {
+    bucket();
+    return true;
+  } catch {
     return false;
   }
-
-  if (
-    bucketDocumentos &&
-    bucketAudio === bucketDocumentos
-  ) {
-    console.error(
-      "[chat-audio] O bucket de áudio deve ser separado do bucket de documentos."
-    );
-
-    return false;
-  }
-
-  return true;
 }
 
 function bucket(): string {
   if (process.env.ENABLE_CHAT_AUDIO !== "true") {
     throw new Error("CHAT_AUDIO_DISABLED");
   }
-  const b = process.env.AWS_S3_CHAT_AUDIO_BUCKET?.trim();
+
+  const b = process.env.AWS_S3_BUCKET?.trim();
 
   if (!b) {
     throw new Error("CHAT_AUDIO_BUCKET_NOT_CONFIGURED");
   }
 
-  const bucketDocumentos =
-    process.env.AWS_S3_PRIVATE_BUCKET?.trim();
+  const bucketAnterior =
+    process.env.AWS_S3_CHAT_AUDIO_BUCKET?.trim();
+
+  if (bucketAnterior && bucketAnterior !== b) {
+    throw new Error("CHAT_AUDIO_BUCKET_MIGRATION_REQUIRED");
+  }
 
   if (
-    bucketDocumentos &&
-    b === bucketDocumentos
+    process.env.AWS_S3_PRIVATE_PREFIXES_CONFIRMED !== "true"
   ) {
-    throw new Error(
-      "CHAT_AUDIO_BUCKET_MUST_BE_SEPARATE"
-    );
+    throw new Error("CHAT_AUDIO_PRIVATE_PREFIX_NOT_CONFIRMED");
   }
 
   return b;

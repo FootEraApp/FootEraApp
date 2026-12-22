@@ -20,7 +20,6 @@ export const uploadFile = async (file: Express.Multer.File, folder: string): Pro
     Key: filename,
     Body: fileStream,
     ContentType: file.mimetype,
-    ACL: "public-read",
   };
 
   await s3.upload(params).promise();

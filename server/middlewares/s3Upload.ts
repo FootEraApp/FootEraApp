@@ -46,21 +46,114 @@ export const uploadToS3 = multer({
   }),
 });
 
-export const deleteFromS3 = async (fileUrl: string) => {
+function obterChaveMidiaS3(
+  fileUrl: string
+): string | null {
+  const bucket =
+    process.env.AWS_S3_BUCKET?.trim();
+
+  const region =
+    process.env.AWS_REGION?.trim() ||
+    "us-east-1";
+
+  if (!bucket) {
+    return null;
+  }
+
   try {
-    const urlParts = fileUrl.split(".com/");
-    const key = urlParts[1];
+    const url = new URL(fileUrl);
 
-    if (!key) return;
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.port
+    ) {
+      return null;
+    }
 
-    const command = new DeleteObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET!,
-      Key: key,
-    });
+    const endpoints = [
+      "s3.amazonaws.com",
+      `s3.${region}.amazonaws.com`,
+      `s3-${region}.amazonaws.com`,
+    ];
+
+    const host = url.hostname;
+
+    let rawKey: string;
+
+    if (
+      endpoints.some(
+        (endpoint) =>
+          host === `${bucket}.${endpoint}`
+      )
+    ) {
+      rawKey = url.pathname.slice(1);
+    } else if (
+      endpoints.includes(host) &&
+      url.pathname.startsWith(`/${bucket}/`)
+    ) {
+      rawKey = url.pathname.slice(
+        bucket.length + 2
+      );
+    } else {
+      return null;
+    }
+
+    const key = decodeURIComponent(rawKey);
+
+    const chaveMidiaPermitida =
+      /^(?:metodologias\/(?:videos|capas)|exercicios\/videos|videos|cards|posts|midias|posters)\/[^/\\\u0000-\u001f]+$/
+        .test(key);
+
+    return chaveMidiaPermitida
+      ? key
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const deleteFromS3 = async (
+  fileUrl: string
+): Promise<void> => {
+  try {
+    const bucket =
+      process.env.AWS_S3_BUCKET?.trim();
+
+    if (!bucket) {
+      console.error(
+        "[s3Upload] Bucket S3 não configurado."
+      );
+
+      return;
+    }
+
+    const key = obterChaveMidiaS3(fileUrl);
+
+    if (!key) {
+      console.warn(
+        "[s3Upload] Exclusão recusada: URL ou prefixo não permitido."
+      );
+
+      return;
+    }
+
+    const command =
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      });
 
     await s3.send(command);
-    console.log(`Arquivo removido do S3: ${key}`);
+
+    console.log(
+      `Arquivo removido do S3: ${key}`
+    );
   } catch (error) {
-    console.error("Erro ao deletar arquivo do S3:", error);
+    console.error(
+      "Erro ao deletar arquivo do S3:",
+      error
+    );
   }
 };
